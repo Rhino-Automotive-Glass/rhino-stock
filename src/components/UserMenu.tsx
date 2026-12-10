@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import Link from "next/link";
 import { signOut } from "@/app/lib/auth/actions";
 import { ThemeToggle } from "@/components/theme";
 
@@ -43,6 +44,13 @@ export function UserMenu() {
 
         {menuOpen && (
           <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 z-50">
+            <Link
+              href="/account/password"
+              onClick={() => setMenuOpen(false)}
+              className="block w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+            >
+              Cambiar contraseña
+            </Link>
             <button
               onClick={() => {
                 setMenuOpen(false);

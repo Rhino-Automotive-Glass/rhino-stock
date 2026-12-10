@@ -1,6 +1,21 @@
 
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Authentication
+
+Login, signup, password reset and the email-link callback (`/auth/callback`) come from
+`@rhino-automotive-glass/auth-ui`, shared by every Rhino app; `src/proxy.ts` uses its
+`createAuthProxy`. The package is on GitHub Packages, so installs need a token with
+`read:packages` (see `.npmrc`):
+
+```bash
+export NPM_TOKEN=$(gh auth token)
+npm install
+```
+
+Vercel needs `NPM_TOKEN` too. `.env.local` needs `NEXT_PUBLIC_SUPABASE_URL` and
+`NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+
 ## Getting Started
 
 First, run the development server:
