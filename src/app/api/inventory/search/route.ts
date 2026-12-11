@@ -1,7 +1,7 @@
 import { createClient } from '@/app/lib/supabase/server'
 import { NextResponse } from 'next/server'
 
-const EXTERNAL_API_URL = 'https://rhino-product-code-description.vercel.app/api/products/search'
+const EXTERNAL_API_URL = 'https://code.app.rhinoautoglass.mx/api/products/search'
 
 export async function GET(request: Request) {
   const supabase = await createClient()
