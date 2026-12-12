@@ -24,6 +24,12 @@ const SECTIONS: {
     isAllowed: ({ canPrint }) => canPrint,
   },
   {
+    href: "/escanear",
+    label: "Escanear",
+    icon: "M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2M4 12h16",
+    isAllowed: ({ canScan }) => canScan,
+  },
+  {
     href: "/lista-inventario",
     label: "Inventario",
     icon: "M4 6h16M4 10h16M4 14h16M4 18h16",

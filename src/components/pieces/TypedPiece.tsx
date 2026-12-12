@@ -1,0 +1,47 @@
+"use client";
+
+import { useState } from "react";
+import { parseTypedPiece } from "@/app/lib/pieces/labels";
+
+/** For a label the camera cannot read. */
+export function TypedPiece({ onScan }: { onScan: (pieceId: number) => void }) {
+  const [text, setText] = useState("");
+  const [isInvalid, setIsInvalid] = useState(false);
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const pieceId = parseTypedPiece(text);
+    setIsInvalid(pieceId === null);
+    if (pieceId === null) return;
+    setText("");
+    onScan(pieceId);
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-2">
+      <label htmlFor="numero" className="block text-sm font-medium text-gray-700 dark:text-gray-200">
+        Número de la etiqueta
+      </label>
+      <div className="flex gap-2">
+        <input
+          id="numero"
+          inputMode="numeric"
+          autoComplete="off"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          placeholder="000123"
+          aria-invalid={isInvalid}
+          className="input-base"
+        />
+        <button type="submit" className="btn btn-md border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white">
+          Agregar
+        </button>
+      </div>
+      {isInvalid && (
+        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          Escribe solo el número, por ejemplo 000123
+        </p>
+      )}
+    </form>
+  );
+}

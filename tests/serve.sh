@@ -21,4 +21,5 @@ case "$NEXT_PUBLIC_SUPABASE_URL" in
 esac
 
 export NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY NEXT_TELEMETRY_DISABLED=1
+node scripts/copy-wasm.mjs
 exec node_modules/.bin/next dev -p 3100

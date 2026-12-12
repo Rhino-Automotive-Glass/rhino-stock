@@ -47,3 +47,6 @@ next-env.d.ts
 # browser tests
 /test-results/
 /playwright-report/
+
+# QR reader, copied from node_modules by scripts/copy-wasm.mjs
+/public/zxing_reader.wasm
