@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import type { InventoryItem } from "@/types/inventory";
+import type { StockPermissions } from "@/app/lib/auth/permissions";
 import { EditInventoryModal } from "./EditInventoryModal";
 
 interface InventoryTableProps {
   items: InventoryItem[];
   currentUserEmail: string;
-  isAdmin?: boolean;
-  canVerify?: boolean;
+  permissions: StockPermissions;
   onUpdate: (id: string, data: Partial<InventoryItem>) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onToggleVerified: (id: string, verified: boolean) => Promise<void>;
@@ -17,8 +17,7 @@ interface InventoryTableProps {
 export function InventoryTable({
   items,
   currentUserEmail,
-  isAdmin,
-  canVerify,
+  permissions: { canCreate, canAdjust, canConfirm, canDelete },
   onUpdate,
   onDelete,
   onToggleVerified,
@@ -26,6 +25,8 @@ export function InventoryTable({
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [verifyingIds, setVerifyingIds] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const hasActions = canAdjust || canDelete;
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString("es-MX", {
@@ -40,8 +41,11 @@ export function InventoryTable({
   const handleDelete = async (id: string) => {
     if (confirm("¿Está seguro que desea eliminar este registro?")) {
       setDeletingId(id);
+      setError(null);
       try {
         await onDelete(id);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Error al eliminar el registro");
       } finally {
         setDeletingId(null);
       }
@@ -59,8 +63,11 @@ export function InventoryTable({
     if (verifyingIds.includes(id)) return;
 
     setVerifyingIds((prev) => [...prev, id]);
+    setError(null);
     try {
       await onToggleVerified(id, verified);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error al actualizar el registro");
     } finally {
       setVerifyingIds((prev) => prev.filter((verifyingId) => verifyingId !== id));
     }
@@ -85,15 +92,26 @@ export function InventoryTable({
         <h3 className="mt-4 text-lg font-medium text-gray-900 dark:text-white">
           No hay registros
         </h3>
-        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-          Comienza agregando un nuevo registro de inventario.
-        </p>
+        {canCreate && (
+          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            Comienza agregando un nuevo registro de inventario.
+          </p>
+        )}
       </div>
     );
   }
 
   return (
     <>
+      {error && (
+        <div
+          role="alert"
+          className="mb-4 p-3 rounded-lg bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800"
+        >
+          <span className="text-sm text-red-700 dark:text-red-300">{error}</span>
+        </div>
+      )}
+
       <div className="overflow-x-auto">
         <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
           <thead className="bg-gray-50 dark:bg-gray-800">
@@ -134,18 +152,21 @@ export function InventoryTable({
               >
                 Fecha
               </th>
-              <th
-                scope="col"
-                className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider"
-              >
-                Actions
-              </th>
+              {hasActions && (
+                <th
+                  scope="col"
+                  className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider"
+                >
+                  Actions
+                </th>
+              )}
             </tr>
           </thead>
           <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
             {items.map((item) => {
               const hasBothCounts = item.unidades != null && item.unidades_2 != null;
               const hasCountMismatch = hasBothCounts && item.unidades !== item.unidades_2;
+              const canEditItem = canAdjust && (canConfirm || !item.confirmado_por);
 
               return (
               <tr
@@ -167,7 +188,7 @@ export function InventoryTable({
                   </span>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-center">
-                  {isAdmin ? (
+                  {canConfirm ? (
                     <div className="flex items-center justify-center gap-1.5">
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-200">
                         {item.unidades ?? "—"}
@@ -225,7 +246,7 @@ export function InventoryTable({
                       type="checkbox"
                       checked={!!item.confirmado_por}
                       onChange={(e) => handleVerifyToggle(item.id, e.target.checked)}
-                      disabled={!canVerify}
+                      disabled={!canConfirm}
                       className="h-5 w-5 text-blue-600 focus:ring-blue-500 border-gray-300 dark:border-gray-600 rounded disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                       aria-label="Mark as verified"
                     />
@@ -272,66 +293,72 @@ export function InventoryTable({
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
                   {formatDate(item.created_at)}
                 </td>
-                <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                  <div className="flex items-center justify-end gap-2">
-                    <button
-                      onClick={() => setEditingItem(item)}
-                      className="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 transition-colors"
-                      aria-label="Edit item"
-                    >
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        className="h-5 w-5"
-                        viewBox="0 0 20 20"
-                        fill="currentColor"
-                      >
-                        <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" />
-                      </svg>
-                    </button>
-                    <button
-                      onClick={() => handleDelete(item.id)}
-                      disabled={deletingId === item.id}
-                      className="text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 transition-colors disabled:opacity-50"
-                      aria-label="Delete item"
-                    >
-                      {deletingId === item.id ? (
-                        <svg
-                          className="animate-spin h-5 w-5"
-                          xmlns="http://www.w3.org/2000/svg"
-                          fill="none"
-                          viewBox="0 0 24 24"
+                {hasActions && (
+                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                    <div className="flex items-center justify-end gap-2">
+                      {canEditItem && (
+                        <button
+                          onClick={() => setEditingItem(item)}
+                          className="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 transition-colors"
+                          aria-label="Edit item"
                         >
-                          <circle
-                            className="opacity-25"
-                            cx="12"
-                            cy="12"
-                            r="10"
-                            stroke="currentColor"
-                            strokeWidth="4"
-                          />
-                          <path
-                            className="opacity-75"
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            className="h-5 w-5"
+                            viewBox="0 0 20 20"
                             fill="currentColor"
-                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                          />
-                        </svg>
-                      ) : (
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          className="h-5 w-5"
-                          viewBox="0 0 20 20"
-                          fill="currentColor"
-                        >
-                          <path
-                            fillRule="evenodd"
-                            d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z"
-                            clipRule="evenodd"
-                          />
-                        </svg>
+                          >
+                            <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" />
+                          </svg>
+                        </button>
                       )}
-                    </button>
-                  </div>
-                </td>
+                      {canDelete && (
+                        <button
+                          onClick={() => handleDelete(item.id)}
+                          disabled={deletingId === item.id}
+                          className="text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 transition-colors disabled:opacity-50"
+                          aria-label="Delete item"
+                        >
+                          {deletingId === item.id ? (
+                            <svg
+                              className="animate-spin h-5 w-5"
+                              xmlns="http://www.w3.org/2000/svg"
+                              fill="none"
+                              viewBox="0 0 24 24"
+                            >
+                              <circle
+                                className="opacity-25"
+                                cx="12"
+                                cy="12"
+                                r="10"
+                                stroke="currentColor"
+                                strokeWidth="4"
+                              />
+                              <path
+                                className="opacity-75"
+                                fill="currentColor"
+                                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                              />
+                            </svg>
+                          ) : (
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              className="h-5 w-5"
+                              viewBox="0 0 20 20"
+                              fill="currentColor"
+                            >
+                              <path
+                                fillRule="evenodd"
+                                d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z"
+                                clipRule="evenodd"
+                              />
+                            </svg>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                )}
               </tr>
             );
             })}

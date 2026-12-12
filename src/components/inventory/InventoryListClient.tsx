@@ -3,16 +3,16 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { InventoryItem } from "@/types/inventory";
+import type { StockPermissions } from "@/app/lib/auth/permissions";
 import { InventoryTable } from "./InventoryTable";
 
 interface InventoryListClientProps {
   initialItems: InventoryItem[];
   currentUserEmail: string;
-  isAdmin?: boolean;
-  canVerify?: boolean;
+  permissions: StockPermissions;
 }
 
-export function InventoryListClient({ initialItems, currentUserEmail, isAdmin, canVerify }: InventoryListClientProps) {
+export function InventoryListClient({ initialItems, currentUserEmail, permissions }: InventoryListClientProps) {
   const router = useRouter();
   const [items, setItems] = useState<InventoryItem[]>(initialItems);
 
@@ -27,7 +27,7 @@ export function InventoryListClient({ initialItems, currentUserEmail, isAdmin, c
 
     if (!response.ok) {
       const error = await response.json();
-      throw new Error(error.error || "Error updating item");
+      throw new Error(error.error || "Error al actualizar el registro");
     }
 
     const updatedItem = await response.json();
@@ -44,7 +44,7 @@ export function InventoryListClient({ initialItems, currentUserEmail, isAdmin, c
 
     if (!response.ok) {
       const error = await response.json();
-      throw new Error(error.error || "Error deleting item");
+      throw new Error(error.error || "Error al eliminar el registro");
     }
 
     setItems((prev) => prev.filter((item) => item.id !== id));
@@ -64,8 +64,7 @@ export function InventoryListClient({ initialItems, currentUserEmail, isAdmin, c
     <InventoryTable
       items={items}
       currentUserEmail={currentUserEmail}
-      isAdmin={isAdmin}
-      canVerify={canVerify}
+      permissions={permissions}
       onUpdate={handleUpdate}
       onDelete={handleDelete}
       onToggleVerified={handleToggleVerified}

@@ -18,11 +18,12 @@ export function EditInventoryModal({
   onClose,
   onSave,
 }: EditInventoryModalProps) {
+  // Creator edits their own count (unidades), editor edits unidades_2
+  const countField = isCreator ? "unidades" : "unidades_2";
   const [formData, setFormData] = useState({
     etiquetado: item.etiquetado,
     ubicacion: item.ubicacion,
-    // Creator edits their own count (unidades), editor edits unidades_2
-    countValue: isCreator ? (item.unidades ?? 0) : (item.unidades_2 ?? 0),
+    countValue: item[countField] ?? 0,
   });
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,17 +52,12 @@ export function EditInventoryModal({
     setError(null);
 
     try {
-      // Send the count to the correct field based on role
-      const saveData: Partial<InventoryItem> = {
-        etiquetado: formData.etiquetado,
-        ubicacion: formData.ubicacion,
-      };
+      // Send only what changed: the server records who wrote each field
+      const saveData: Partial<InventoryItem> = {};
 
-      if (isCreator) {
-        saveData.unidades = formData.countValue;
-      } else {
-        saveData.unidades_2 = formData.countValue;
-      }
+      if (formData.etiquetado !== item.etiquetado) saveData.etiquetado = formData.etiquetado;
+      if (formData.ubicacion !== item.ubicacion) saveData.ubicacion = formData.ubicacion;
+      if (formData.countValue !== item[countField]) saveData[countField] = formData.countValue;
 
       await onSave(saveData);
     } catch (err) {
