@@ -197,6 +197,26 @@ BEGIN
   PERFORM pg_temp.fails('unknown confirmation', format('SELECT public.scan_stock_piece_in(%s, ''A14'', gen_random_uuid(), ''force'')', p), '22023');
 END $$;
 
+-- Counting -------------------------------------------------------------------
+DO $$
+DECLARE ps bigint[]; who text;
+BEGIN
+  PERFORM pg_temp.act_as('editor');
+  ps := pg_temp.print(4);
+  PERFORM public.scan_stock_piece_in(ps[1], 'count-1', gen_random_uuid());
+  PERFORM public.scan_stock_piece_in(ps[2], 'count-1', gen_random_uuid());
+  PERFORM public.scan_stock_piece_in(ps[3], 'count-2', gen_random_uuid());
+  PERFORM public.scan_stock_pieces_out(ps[3:3], 'sold', gen_random_uuid());
+  FOREACH who IN ARRAY ARRAY['editor', 'quality_assurance', 'viewer', 'norole'] LOOP
+    PERFORM pg_temp.act_as(who);
+    PERFORM pg_temp.eq(who || ' sees pieces per product and rack',
+      (SELECT string_agg(concat_ws('/', etiquetado, ubicacion, piezas), ' ') FROM public.stock_piece_counts WHERE ubicacion LIKE 'COUNT-%'),
+      CASE who WHEN 'norole' THEN NULL ELSE 'RQ00003GT/COUNT-1/2' END);
+  END LOOP;
+  PERFORM pg_temp.act_as('anon');
+  PERFORM pg_temp.fails('anon reads counts', 'SELECT * FROM public.stock_piece_counts', '42501');
+END $$;
+
 -- Scanning out ---------------------------------------------------------------
 DO $$
 DECLARE ps bigint[]; scan uuid := gen_random_uuid(); r jsonb; n bigint;

@@ -63,6 +63,17 @@ REVOKE ALL ON public.stock_pieces, public.stock_piece_events FROM PUBLIC, anon, 
 GRANT SELECT ON public.stock_pieces, public.stock_piece_events TO authenticated;
 REVOKE ALL ON SEQUENCE public.stock_pieces_id_seq, public.stock_piece_events_id_seq FROM PUBLIC, anon, authenticated;
 
+-- Pieces per product and rack, counted here because the API returns at most
+-- 1000 rows per request. security_invoker: the policies above decide who sees it.
+CREATE VIEW public.stock_piece_counts WITH (security_invoker = true) AS
+SELECT etiquetado, ubicacion, count(*)::integer AS piezas
+FROM public.stock_pieces
+WHERE status = 'in_rack'
+GROUP BY etiquetado, ubicacion;
+
+REVOKE ALL ON public.stock_piece_counts FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.stock_piece_counts TO authenticated;
+
 -- The caller's email if they hold the Stock permission; refuses otherwise.
 CREATE FUNCTION private.stock_actor(p_action text, p_resource text) RETURNS text
 LANGUAGE plpgsql STABLE
@@ -371,6 +382,7 @@ COMMIT;
 -- DROP FUNCTION public.scan_stock_piece_in(bigint, text, uuid, text);
 -- DROP FUNCTION public.scan_stock_pieces_out(bigint[], text, uuid);
 -- DROP FUNCTION private.stock_actor(text, text);
+-- DROP VIEW public.stock_piece_counts;
 -- DROP TABLE public.stock_piece_events;
 -- DROP TABLE public.stock_pieces;
 -- DELETE FROM public.permissions
