@@ -44,7 +44,7 @@ export default async function Home() {
               </p>
             </div>
           </div>
-          <UserMenu />
+          <UserMenu permissions={user.permissions} />
         </div>
       </header>
 

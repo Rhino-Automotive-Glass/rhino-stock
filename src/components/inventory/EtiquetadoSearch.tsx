@@ -12,6 +12,8 @@ interface ProductResult {
 interface EtiquetadoSearchProps {
   value: string;
   onChange: (value: string, description?: string) => void;
+  /** Called after onChange, only when a product is picked from the list. */
+  onSelectProduct?: (product: { id: string; code: string }) => void;
   placeholder?: string;
   id?: string;
   name?: string;
@@ -23,6 +25,7 @@ const MIN_CHARS = 2;
 export function EtiquetadoSearch({
   value,
   onChange,
+  onSelectProduct,
   placeholder = "Ingrese la etiqueta del vidrio",
   id = "etiquetado",
   name = "etiquetado",
@@ -122,11 +125,12 @@ export function EtiquetadoSearch({
     (product: ProductResult) => {
       isSelectingRef.current = true;
       onChange(product.code, product.description);
+      onSelectProduct?.({ id: product.id, code: product.code });
       setIsOpen(false);
       setResults([]);
       inputRef.current?.blur();
     },
-    [onChange]
+    [onChange, onSelectProduct]
   );
 
   const handleKeyDown = useCallback(
