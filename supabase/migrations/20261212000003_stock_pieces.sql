@@ -282,7 +282,8 @@ BEGIN
   v_pending := ARRAY(
     SELECT wanted FROM pg_catalog.unnest(v_ids) wanted
     WHERE NOT EXISTS (
-      SELECT 1 FROM public.stock_piece_events WHERE piece_id = wanted AND scan_id = p_scan_id));
+      SELECT 1 FROM public.stock_piece_events
+      WHERE piece_id = wanted AND scan_id = p_scan_id AND action = p_reason));
 
   SELECT
     jsonb_agg(jsonb_build_object(

@@ -237,6 +237,10 @@ BEGIN
   PERFORM pg_temp.eq('same list again', public.scan_stock_pieces_out(ps[1:3], 'sold', scan) ->> 'result', 'saved');
   PERFORM pg_temp.eq('same list again: no new history', (SELECT count(*) FROM public.stock_piece_events), n);
 
+  r := public.scan_stock_pieces_out(ps[1:1], 'broken', scan);
+  PERFORM pg_temp.eq('same list with another reason is not a retry', r #>> '{pieces,0,problem}', 'already_out');
+  PERFORM pg_temp.eq('it stays sold', pg_temp.state(ps[1]), 'sold');
+
   PERFORM public.scan_stock_piece_in(ps[4], 'B35', gen_random_uuid());
   PERFORM public.cancel_stock_label(ps[5], gen_random_uuid());
   r := public.scan_stock_pieces_out(ARRAY[ps[4], ps[1], ps[5], 999999], 'broken', gen_random_uuid());
