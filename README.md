@@ -31,8 +31,8 @@ is missing and the pages hide it. Row level security on `product_stock` checks t
 
 Every role can view the list. Editing a confirmed row needs `approve` as well as `adjust_inventory`, so
 editors cannot change it. The database also refuses any name in the `*_por` columns other than the
-caller's own email. The SQL is in `supabase/migrations/20261212*`, applied by hand in the
-Supabase SQL editor (never `supabase db push`); each file says when to run it.
+caller's own email. The SQL is in `supabase/migrations/20261212*`, applied in production by hand in the
+Supabase SQL editor on 2026-12-12 (never `supabase db push`).
 
 ## Getting Started
 

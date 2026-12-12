@@ -7,10 +7,6 @@ import { createAuthProxy } from '@rhino-automotive-glass/auth-ui/server'
 export const proxy = createAuthProxy({
   supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL!,
   supabaseKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-  // /api/auth/callback is the pre-auth-ui email callback, kept open for 24
-  // hours after deploy so links already sent still reach it. Delete the route
-  // and this option together (follow-up).
-  isProtected: (path) => !path.startsWith('/api/auth/'),
 })
 
 export const config = {

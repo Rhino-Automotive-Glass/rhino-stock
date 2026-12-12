@@ -1,7 +1,7 @@
--- STEP 1 of 2. NOT applied yet. Apply by hand in the Supabase SQL editor,
--- BEFORE deploying the app version that reads Stock permissions. Without these
--- rows nobody, super_admin included, could confirm stock in that version:
--- user_has_permission() has no super_admin bypass.
+-- STEP 1 of 2. Applied in production by hand on 2026-12-12, before the app
+-- version that reads Stock permissions went live. Without these rows nobody,
+-- super_admin included, can confirm stock: user_has_permission() has no
+-- super_admin bypass.
 --
 -- The RBAC tables belong to Rhino Access and are shared by every Rhino app.
 -- This only adds one Stock permission and its role grants (decided 2026-12-12):
@@ -61,7 +61,7 @@ END $$;
 
 COMMIT;
 
--- Rollback (only while no deployed app version needs "approve"):
+-- Rollback (only after going back to an app version that does not need "approve"):
 -- BEGIN;
 -- DELETE FROM public.role_permissions rp
 -- USING public.roles r, public.permissions p

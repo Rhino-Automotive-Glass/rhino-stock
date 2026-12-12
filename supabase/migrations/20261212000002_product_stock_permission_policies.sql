@@ -1,7 +1,7 @@
--- STEP 2 of 2. NOT applied yet. Apply by hand in the Supabase SQL editor, AFTER
--- 20261212000001 and AFTER the app version that checks permissions is live.
--- Applied earlier, the old app shows raw database errors and reports a refused
--- delete as successful.
+-- STEP 2 of 2. Applied in production by hand on 2026-12-12, after
+-- 20261212000001 and after the app version that checks permissions went live.
+-- An older app version against these policies shows raw database errors and
+-- reports a refused delete as successful.
 --
 -- Replaces the single FOR ALL policy, which let any role write, with one policy
 -- per command:
