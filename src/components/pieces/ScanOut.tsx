@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getJson, postJson } from "@/app/lib/pieces/client";
 import { describeAlert, describeNumber } from "@/app/lib/pieces/text";
 import type { PieceEvent, ScanOutResponse, StockPiece } from "@/types/pieces";
 import { ErrorMessage } from "./ErrorMessage";
 import { ScanAlert } from "./ScanAlert";
 import { Scanner, playSound } from "./Scanner";
+import { readStored, writeStored } from "./stored";
 import { TypedPiece } from "./TypedPiece";
 import { useLeaveWarning } from "./useLeaveWarning";
 
@@ -24,21 +25,50 @@ const problemText: Record<NonNullable<Problem>, string> = {
   unknown: "Esta etiqueta no existe",
 };
 
-export function ScanOut() {
-  const [reason, setReason] = useState<Reason | null>(null);
-  const [pieces, setPieces] = useState<StockPiece[]>([]);
+const STORED = "salida-sin-registrar";
+const UNCERTAIN = "Todavía no se sabe si la salida se guardó: vuelve a presionar Registrar salida.";
+
+/** The list as it was when the page was left without saving it. */
+interface StoredList {
+  reason: Reason | null;
+  pieces: StockPiece[];
+  scanId: string;
+  isUncertain: boolean;
+}
+
+const never = () => () => {};
+
+export function ScanOut({ userId }: { userId: string }) {
+  // The list kept in the browser is unknown to the server, so it draws nothing.
+  const isInBrowser = useSyncExternalStore(never, () => true, () => false);
+  return isInBrowser ? <ScanOutList key={userId} userId={userId} /> : null;
+}
+
+function ScanOutList({ userId }: { userId: string }) {
+  const [kept] = useState(() => readStored<StoredList>(STORED, userId));
+  const [reason, setReason] = useState<Reason | null>(kept?.reason ?? null);
+  const [pieces, setPieces] = useState<StockPiece[]>(kept?.pieces ?? []);
+  // One per list: a retry of the same list is recognised by the server.
+  const [scanId, setScanId] = useState(() => kept?.scanId ?? crypto.randomUUID());
+  // A save got no answer, so it may have worked. Until an answer about this same
+  // list arrives, the list may not change.
+  const [isUncertain, setIsUncertain] = useState(kept?.isUncertain ?? false);
+
   const [problems, setProblems] = useState<ReadonlyMap<number, Problem>>(new Map());
   const [alert, setAlert] = useState<{ title: string; detail: string | null } | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(
+    kept && !kept.isUncertain ? "Esta lista quedó sin registrar. Revísala: quita las piezas que no salen." : null
+  );
+  const [error, setError] = useState<string | null>(kept?.isUncertain ? UNCERTAIN : null);
   const [isSaving, setIsSaving] = useState(false);
-  // The last save got no answer, so it may have worked. Until a retry says so,
-  // the list may not change: the next answer has to be about exactly this one.
-  const [isUncertain, setIsUncertain] = useState(false);
-
-  // One per list: a retry of the same list is recognised by the server.
-  const scanId = useRef<string | null>(null);
+  const [searching, setSearching] = useState<ReadonlySet<number>>(new Set());
   const checking = useRef(new Set<number>());
+
+  useEffect(() => {
+    // If the page is closed while it is saving, nobody sees the answer.
+    const list: StoredList = { reason, pieces, scanId, isUncertain: isUncertain || isSaving };
+    writeStored(STORED, userId, pieces.length > 0 ? list : null);
+  }, [userId, reason, pieces, scanId, isUncertain, isSaving]);
 
   useLeaveWarning(pieces.length > 0, "Hay piezas en la lista sin registrar. ¿Salir de todos modos?");
 
@@ -48,6 +78,7 @@ export function ScanOut() {
   };
 
   const handleScan = async (pieceId: number) => {
+    if (isSaving) return;
     if (isUncertain) {
       setNotice("Primero termina de registrar esta salida");
       return;
@@ -60,8 +91,10 @@ export function ScanOut() {
     if (checking.current.has(pieceId)) return;
 
     checking.current.add(pieceId);
+    setSearching(new Set(checking.current));
     const found = await getJson<{ piece: StockPiece; last: PieceEvent }>(`/api/pieces/${pieceId}`);
     checking.current.delete(pieceId);
+    setSearching(new Set(checking.current));
 
     if (!found.ok) return showAlert(`${describeNumber(pieceId)} no se agregó`, found.message);
 
@@ -83,7 +116,6 @@ export function ScanOut() {
 
   const handleSave = async () => {
     if (reason === null || pieces.length === 0) return;
-    scanId.current ??= crypto.randomUUID();
 
     setIsSaving(true);
     setError(null);
@@ -91,19 +123,18 @@ export function ScanOut() {
     const saved = await postJson<ScanOutResponse>("/api/pieces/out", {
       piece_ids: pieces.map(({ id }) => id),
       reason,
-      scan_id: scanId.current,
+      scan_id: scanId,
     });
     setIsSaving(false);
-    setIsUncertain(!saved.ok && saved.retry);
 
     if (!saved.ok) {
       const answer = saved.body as Partial<ScanOutResponse> | undefined;
+      // Only "conflict" says that nothing was saved. A session that ended, or a
+      // refusal, says nothing about an earlier try that got no answer.
+      const isUnknown = saved.retry || (isUncertain && answer?.result !== "conflict");
+      setIsUncertain(isUnknown);
       setProblems(new Map(answer?.pieces?.map(({ id, problem }) => [id, problem])));
-      setError(
-        saved.retry
-          ? `${saved.message}. Todavía no se sabe si la salida se guardó: vuelve a presionar Registrar salida.`
-          : saved.message
-      );
+      setError(isUnknown ? `${saved.message.replace(/\.$/, "")}. ${UNCERTAIN}` : saved.message);
       playSound("alert");
       return;
     }
@@ -113,7 +144,8 @@ export function ScanOut() {
     setNotice(`Salida registrada: ${count === 1 ? `1 pieza (${one})` : `${count} piezas (${many})`}`);
     setPieces([]);
     setProblems(new Map());
-    scanId.current = null;
+    setIsUncertain(false);
+    setScanId(crypto.randomUUID());
     playSound("ok");
   };
 
@@ -150,7 +182,7 @@ export function ScanOut() {
             onScan={handleScan}
             onUnknown={() => showAlert("Este código no es una etiqueta de Rhino Stock", null)}
           />
-          <TypedPiece onScan={handleScan} />
+          <TypedPiece onScan={handleScan} disabled={isSaving} />
 
           <section>
             <h3 id="por-salir" className="text-sm font-medium text-gray-700 dark:text-gray-200">
@@ -197,10 +229,10 @@ export function ScanOut() {
           <button
             type="button"
             onClick={handleSave}
-            disabled={pieces.length === 0 || isSaving}
+            disabled={pieces.length === 0 || isSaving || searching.size > 0}
             className="btn btn-primary btn-md w-full"
           >
-            {isSaving ? "Guardando..." : `Registrar salida (${pieces.length})`}
+            {isSaving ? "Guardando..." : searching.size > 0 ? "Buscando..." : `Registrar salida (${pieces.length})`}
           </button>
         </>
       )}

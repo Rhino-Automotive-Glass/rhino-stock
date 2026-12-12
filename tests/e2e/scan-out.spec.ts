@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Route } from '@playwright/test'
 import { formatPieceNumber, pieceUrl } from '../../src/app/lib/pieces/labels.ts'
 import { PRODUCT, asRole, printLabels, sql } from '../api/session.ts'
 import { signInAs } from './helpers.ts'
@@ -158,4 +158,123 @@ test('switching to Entrada with pieces in the list asks first', async ({ page, c
   await page.getByRole('link', { name: 'Entrada' }).click()
   await expect(page.getByLabel('Rack', { exact: true })).toBeVisible()
   expect(states()).toBe('in_rack@A14')
+})
+
+test('a piece scanned just before saving is not left out', async ({ page, context }) => {
+  const ids = printLabels(2)
+  ids.forEach(putIn)
+  await signInAs(context, 'editor')
+  await openOut(page)
+  await type(page, ids[0])
+  await expect(list(page)).toHaveCount(1)
+
+  const slowly = async (route: Route) => {
+    await new Promise((resolve) => setTimeout(resolve, 800))
+    await route.continue()
+  }
+  await page.route(/\/api\/pieces\/(\d+|out)$/, slowly)
+  await type(page, ids[1])
+  await expect(page.getByRole('button', { name: 'Buscando...' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Registrar salida (2)' }).click()
+  // While it is saving, the list is what was sent.
+  await expect(page.getByLabel('Número de la etiqueta')).toBeDisabled()
+  await expect(page.getByText('Salida registrada: 2 piezas (vendidas)')).toBeVisible()
+  await expect(list(page)).toHaveCount(0)
+  expect(states()).toBe('sold,sold')
+})
+
+test('after a lost answer, only an answer about the list unlocks it', async ({ page, context }) => {
+  const ids = printLabels(2)
+  ids.forEach(putIn)
+  await signInAs(context, 'editor')
+  await openOut(page)
+  await type(page, ids[0])
+  await type(page, ids[1])
+  await expect(list(page)).toHaveCount(2)
+  await page.route('**/api/pieces/out', async (route) => { await route.fetch(); await route.abort() }, { times: 1 })
+  await save(page).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Sin conexión' })).toBeVisible()
+
+  // The session ends: that says nothing about the first try, which was saved.
+  await context.clearCookies()
+  await save(page).click()
+  const error = page.getByRole('alert').filter({ hasText: 'Tu sesión terminó' })
+  await expect(error).toContainText('Todavía no se sabe si la salida se guardó')
+  const isLocked = async () => {
+    await expect(page.getByRole('button', { name: `Quitar ${no(ids[0])}` })).toBeDisabled()
+    await expect(page.getByRole('radio', { name: 'Rota' })).toBeDisabled()
+  }
+  await isLocked()
+
+  await signInAs(context, 'editor')
+  page.once('dialog', (question) => question.accept())
+  await page.reload()
+  await expect(list(page)).toHaveCount(2)
+  await isLocked()
+  await save(page).click()
+  await expect(page.getByText('Salida registrada: 2 piezas (vendidas)')).toBeVisible()
+  expect(sql(`SELECT count(*) FROM public.stock_piece_events WHERE action = 'sold'`)).toBe('2')
+})
+
+test('going back, or reloading, keeps the list for the same person only', async ({ page, context }) => {
+  const ids = printLabels(2)
+  ids.forEach(putIn)
+  await signInAs(context, 'editor')
+  await openOut(page, 'Rota')
+  await type(page, ids[0])
+  await type(page, ids[1])
+  await expect(list(page)).toHaveCount(2)
+
+  const isKept = async () => {
+    await expect(list(page)).toHaveCount(2)
+    await expect(page.getByRole('radio', { name: 'Rota' })).toBeChecked()
+    await expect(page.getByText('Esta lista quedó sin registrar')).toBeVisible()
+  }
+  await page.goBack()
+  await expect(page.getByLabel('Rack', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Salida' }).click()
+  await isKept()
+  page.once('dialog', (question) => question.accept())
+  await page.reload()
+  await isKept()
+
+  await signInAs(context, 'admin')
+  page.once('dialog', (question) => question.accept())
+  await page.reload()
+  await expect(page.getByRole('radio', { name: 'Rota' })).not.toBeChecked()
+  await expect(list(page)).toHaveCount(0)
+
+  await signInAs(context, 'editor')
+  await page.reload()
+  await isKept()
+  await save(page).click()
+  await expect(page.getByText('Salida registrada: 2 piezas (rotas)')).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('radio', { name: 'Rota' })).not.toBeChecked()
+  await expect(list(page)).toHaveCount(0)
+})
+
+test('leaving while it is saving keeps the list locked until the answer is known', async ({ page, context }) => {
+  const ids = printLabels(2)
+  ids.forEach(putIn)
+  await signInAs(context, 'editor')
+  await openOut(page)
+  await type(page, ids[0])
+  await type(page, ids[1])
+  await expect(list(page)).toHaveCount(2)
+  await page.route('**/api/pieces/out', async (route) => {
+    const response = await route.fetch()
+    await new Promise((resolve) => setTimeout(resolve, 3000))
+    await route.fulfill({ response }).catch(() => {}) // the page is gone
+  }, { times: 1 })
+  await save(page).click()
+  await expect(page.getByRole('button', { name: 'Guardando...' })).toBeVisible()
+  page.once('dialog', (question) => question.accept())
+  await page.reload()
+
+  await expect(page.getByText('Todavía no se sabe si la salida se guardó')).toBeVisible()
+  await expect(page.getByRole('button', { name: `Quitar ${no(ids[0])}` })).toBeDisabled()
+  await save(page).click()
+  await expect(page.getByText('Salida registrada: 2 piezas (vendidas)')).toBeVisible()
+  expect(sql(`SELECT count(*) FROM public.stock_piece_events WHERE action = 'sold'`)).toBe('2')
 })

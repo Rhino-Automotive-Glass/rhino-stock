@@ -4,7 +4,13 @@ import { useState } from "react";
 import { parseTypedPiece } from "@/app/lib/pieces/labels";
 
 /** For a label the camera cannot read. */
-export function TypedPiece({ onScan }: { onScan: (pieceId: number) => void }) {
+export function TypedPiece({
+  onScan,
+  disabled = false,
+}: {
+  onScan: (pieceId: number) => void;
+  disabled?: boolean;
+}) {
   const [text, setText] = useState("");
   const [isInvalid, setIsInvalid] = useState(false);
 
@@ -31,9 +37,14 @@ export function TypedPiece({ onScan }: { onScan: (pieceId: number) => void }) {
           onChange={(event) => setText(event.target.value)}
           placeholder="000123"
           aria-invalid={isInvalid}
+          disabled={disabled}
           className="input-base"
         />
-        <button type="submit" className="btn btn-md border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white">
+        <button
+          type="submit"
+          disabled={disabled}
+          className="btn btn-md border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"
+        >
           Agregar
         </button>
       </div>

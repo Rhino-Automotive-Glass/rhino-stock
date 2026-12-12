@@ -58,7 +58,7 @@ export default async function ScanPage({
       <PageShell permissions={permissions}>
         <PageTitle title="Escanear piezas" />
         <ModeLinks isOut />
-        <ScanOut />
+        <ScanOut userId={userId} />
       </PageShell>
     );
   }
