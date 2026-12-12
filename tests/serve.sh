@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# The app on http://localhost:3100, wired to the local test database. Variables
+# set here win over .env.local, which points at production.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+env="$(cd tests/stack && supabase status -o env 2>/dev/null)" || {
+  echo "[test-app] ERROR: the local database is not running. Run tests/db/run.sh first." >&2
+  exit 1
+}
+value() { sed -n "s/^$1=\"\(.*\)\"$/\1/p" <<<"$env"; }
+
+NEXT_PUBLIC_SUPABASE_URL="$(value API_URL)"
+NEXT_PUBLIC_SUPABASE_ANON_KEY="$(value ANON_KEY)"
+case "$NEXT_PUBLIC_SUPABASE_URL" in
+  http://127.0.0.1:*|http://localhost:*) ;;
+  *)
+    echo "[test-app] ERROR: refusing a Supabase URL that is not local." >&2
+    exit 1
+    ;;
+esac
+
+export NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY NEXT_TELEMETRY_DISABLED=1
+exec node_modules/.bin/next dev -p 3100
