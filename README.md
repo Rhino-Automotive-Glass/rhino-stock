@@ -16,6 +16,24 @@ npm install
 Vercel needs `NPM_TOKEN` too. `.env.local` needs `NEXT_PUBLIC_SUPABASE_URL` and
 `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 
+## Permissions
+
+What a person can do comes from the `stock.*.inventory` permissions in Rhino Access: role grants plus
+per-user overrides. `src/app/lib/auth/permissions.ts` reads them once per request; the API refuses what
+is missing and the pages hide it. Row level security on `product_stock` checks the same permissions.
+
+| Permission | Allows | Roles |
+| --- | --- | --- |
+| `create` | Register a row | super_admin, admin, editor |
+| `adjust_inventory` | Change label, location or a count | super_admin, admin, editor, quality_assurance |
+| `approve` | Confirm a row and see both counts | super_admin, admin, quality_assurance |
+| `delete` | Delete a row | super_admin, admin |
+
+Every role can view the list. Editing a confirmed row needs `approve` as well as `adjust_inventory`, so
+editors cannot change it. The database also refuses any name in the `*_por` columns other than the
+caller's own email. The SQL is in `supabase/migrations/20261212*`, applied by hand in the
+Supabase SQL editor (never `supabase db push`); each file says when to run it.
+
 ## Getting Started
 
 First, run the development server:

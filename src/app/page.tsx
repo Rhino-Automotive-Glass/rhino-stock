@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/app/lib/auth/user";
 export default async function Home() {
   const supabase = await createClient();
   const user = await getCurrentUser(supabase);
+  const { canCreate } = user.permissions;
 
   // Format role name for display
   const roleDisplay = user.roleName
@@ -82,13 +83,17 @@ export default async function Home() {
             </Link>
           </div>
           <p className="mt-1 text-gray-600 dark:text-gray-400">
-            Complete los siguientes campos para registrar una pieza de vidrio automotriz
+            {canCreate
+              ? "Complete los siguientes campos para registrar una pieza de vidrio automotriz"
+              : "Tu cuenta no puede registrar piezas. Consulta las existentes en Ver Inventario."}
           </p>
           <hr className="mt-4 border-gray-200 dark:border-gray-700" />
         </div>
-        <div className="card p-6 md:p-8">
-          <InventoryForm />
-        </div>
+        {canCreate && (
+          <div className="card p-6 md:p-8">
+            <InventoryForm />
+          </div>
+        )}
       </main>
 
       <footer className="border-t border-gray-200 dark:border-gray-700 mt-auto">

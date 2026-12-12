@@ -1,11 +1,16 @@
 import { createClient } from '@/app/lib/supabase/server'
+import {
+  getStockPermissions,
+  NO_STOCK_PERMISSIONS,
+  type StockPermissions,
+} from '@/app/lib/auth/permissions'
 
 interface CurrentUser {
   email: string
   userId: string | null
-  isAdmin: boolean
-  canVerify: boolean
+  /** For display only. What the user may do is in `permissions`. */
   roleName: string
+  permissions: StockPermissions
 }
 
 export async function getCurrentUser(
@@ -14,26 +19,25 @@ export async function getCurrentUser(
   const { data: { user } } = await supabase.auth.getUser()
 
   if (!user) {
-    return { email: 'Unknown', userId: null, isAdmin: false, canVerify: false, roleName: 'viewer' }
+    return { email: 'Unknown', userId: null, roleName: 'viewer', permissions: NO_STOCK_PERMISSIONS }
   }
 
-  // user_roles.role_id -> roles table (managed by rhino-access)
-  const { data: roleData } = await supabase
-    .from('user_roles')
-    .select('roles(name, hierarchy_level)')
-    .eq('user_id', user.id)
-    .single()
+  const [{ data: roleData }, permissions] = await Promise.all([
+    // user_roles.role_id -> roles table (managed by rhino-access)
+    supabase
+      .from('user_roles')
+      .select('roles(name)')
+      .eq('user_id', user.id)
+      .single(),
+    getStockPermissions(supabase),
+  ])
 
-  const role = roleData?.roles as unknown as { name: string; hierarchy_level: number } | null
-
-  const roleName = role?.name ?? 'viewer'
+  const role = roleData?.roles as unknown as { name: string } | null
 
   return {
     email: user.email || 'Unknown',
     userId: user.id,
-    // admin, super_admin, and quality_assurance can see both counters
-    isAdmin: (role?.hierarchy_level ?? 0) >= 80 || roleName === 'quality_assurance',
-    canVerify: roleName === 'admin' || roleName === 'super_admin' || roleName === 'quality_assurance',
-    roleName,
+    roleName: role?.name ?? 'viewer',
+    permissions,
   }
 }

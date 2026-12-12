@@ -1,5 +1,7 @@
 import { createClient } from '@/app/lib/supabase/server'
 import { getCurrentUser } from '@/app/lib/auth/user'
+import { hideOtherCounts } from '@/app/lib/inventory/counts'
+import { databaseError, forbidden, notFound, unauthorized } from '@/app/lib/inventory/responses'
 import { NextRequest, NextResponse } from 'next/server'
 
 export async function PATCH(
@@ -9,49 +11,70 @@ export async function PATCH(
   try {
     const { id } = await params;
     const supabase = await createClient()
-    const { email: currentUser, isAdmin } = await getCurrentUser(supabase)
-    const body = await request.json()
+    const { email: currentUser, userId, permissions } = await getCurrentUser(supabase)
+    const { canAdjust, canConfirm } = permissions
 
-    // Fetch the existing item to determine the user's role
+    if (!userId) return unauthorized()
+    if (!canAdjust && !canConfirm) return forbidden()
+
+    const body = await request.json()
+    const { etiquetado, ubicacion, unidades, unidades_2, confirmado_por } = body
+
+    const isAdjusting = [etiquetado, ubicacion, unidades, unidades_2].some((value) => value !== undefined)
+    const isConfirming = confirmado_por !== undefined
+
+    if ((isAdjusting && !canAdjust) || (isConfirming && !canConfirm)) return forbidden()
+
+    // The current row decides which counter is the user's and what really changes
     const { data: existingItem, error: fetchError } = await supabase
       .from('product_stock')
-      .select('contado_por')
+      .select('*')
       .eq('id', id)
       .single()
 
-    if (fetchError || !existingItem) {
-      return NextResponse.json({ error: 'Item not found' }, { status: 404 })
+    if (fetchError || !existingItem) return notFound()
+
+    if (isAdjusting && existingItem.confirmado_por && !canConfirm) {
+      return forbidden('El registro ya está confirmado y no puedes editarlo')
     }
 
     const isCreator = existingItem.contado_por === currentUser
 
-    const { etiquetado, ubicacion, unidades, unidades_2, confirmado_por } = body
-
+    // Write only real changes, so nobody is recorded as the author of a label,
+    // location or confirmation they left as it was
     const updateData: Record<string, unknown> = {}
 
-    if (etiquetado !== undefined) {
+    if (etiquetado !== undefined && etiquetado !== existingItem.etiquetado) {
       updateData.etiquetado = etiquetado
       updateData.etiquetado_por = currentUser
     }
 
-    if (ubicacion !== undefined) {
+    if (ubicacion !== undefined && ubicacion !== existingItem.ubicacion) {
       updateData.ubicacion = ubicacion
       updateData.ubicado_por = currentUser
     }
 
-    // Route the count to the correct counter based on user role
-    if (unidades !== undefined && isCreator) {
+    // Whoever registered the row owns the first count; anyone else enters the second
+    if (unidades !== undefined && isCreator && unidades !== existingItem.unidades) {
       updateData.unidades = unidades
-      updateData.contado_por = currentUser
     }
 
-    if (unidades_2 !== undefined && !isCreator) {
+    // A second count equal to the stored one still changes who counted
+    if (
+      unidades_2 !== undefined &&
+      !isCreator &&
+      (unidades_2 !== existingItem.unidades_2 || existingItem.contado_por_2 !== currentUser)
+    ) {
       updateData.unidades_2 = unidades_2
       updateData.contado_por_2 = currentUser
     }
 
-    if (confirmado_por !== undefined) {
+    if (isConfirming && Boolean(confirmado_por) !== Boolean(existingItem.confirmado_por)) {
       updateData.confirmado_por = confirmado_por ? currentUser : null
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      return NextResponse.json(hideOtherCounts(existingItem, currentUser, canConfirm))
     }
 
     const { data, error } = await supabase
@@ -59,22 +82,17 @@ export async function PATCH(
       .update(updateData)
       .eq('id', id)
       .select()
-      .single()
+      .maybeSingle()
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return databaseError(error, 'Error al actualizar el registro')
     }
 
-    // Admins see both counters; regular users only see their own
-    const filtered = isAdmin ? data : {
-      ...data,
-      unidades: isCreator ? data.unidades : null,
-      unidades_2: !isCreator ? data.unidades_2 : null,
-    }
+    if (!data) return notFound()
 
-    return NextResponse.json(filtered)
+    return NextResponse.json(hideOtherCounts(data, currentUser, canConfirm))
   } catch {
-    return NextResponse.json({ error: 'Error updating inventory item' }, { status: 500 })
+    return NextResponse.json({ error: 'Error al actualizar el registro' }, { status: 500 })
   }
 }
 
@@ -85,18 +103,26 @@ export async function DELETE(
   try {
     const { id } = await params;
     const supabase = await createClient()
+    const { userId, permissions } = await getCurrentUser(supabase)
 
-    const { error } = await supabase
+    if (!userId) return unauthorized()
+    if (!permissions.canDelete) return forbidden()
+
+    // Without select() a delete that matches no row still looks successful
+    const { data, error } = await supabase
       .from('product_stock')
       .delete()
       .eq('id', id)
+      .select('id')
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return databaseError(error, 'Error al eliminar el registro')
     }
+
+    if (data.length === 0) return notFound()
 
     return NextResponse.json({ success: true })
   } catch {
-    return NextResponse.json({ error: 'Error deleting inventory item' }, { status: 500 })
+    return NextResponse.json({ error: 'Error al eliminar el registro' }, { status: 500 })
   }
 }
