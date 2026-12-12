@@ -4,23 +4,26 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import QRCode from 'qrcode'
 
-const WIDTH = 480
-const HEIGHT = 360
 const FPS = 10
 
-/** One QR code on a white wall, or just the wall. */
-function frame(text: string | null): Buffer {
-  const pixels = Buffer.alloc((WIDTH * HEIGHT * 3) / 2, 128)
-  pixels.fill(235, 0, WIDTH * HEIGHT)
-  if (text !== null) {
-    const { size, data } = QRCode.create(text, { errorCorrectionLevel: 'Q' }).modules
+/** Where the centre of a code is, as a part of the picture: 0.5, 0.5 is the middle. */
+interface Placed { text: string; x: number; y: number }
+type Scene = string | null | Placed[]
+
+/** QR codes on a white wall, or just the wall. */
+function frame(scene: Scene, { width, height }: { width: number; height: number }): Buffer {
+  const pixels = Buffer.alloc((width * height * 3) / 2, 128)
+  pixels.fill(235, 0, width * height)
+  const codes = typeof scene === 'string' ? [{ text: scene, x: 0.5, y: 0.5 }] : scene ?? []
+  for (const code of codes) {
+    const { size, data } = QRCode.create(code.text, { errorCorrectionLevel: 'Q' }).modules
     const scale = 6
-    const left = Math.floor((WIDTH - size * scale) / 2)
-    const top = Math.floor((HEIGHT - size * scale) / 2)
+    const left = Math.floor(width * code.x - (size * scale) / 2)
+    const top = Math.floor(height * code.y - (size * scale) / 2)
     for (let y = 0; y < size * scale; y++) {
       for (let x = 0; x < size * scale; x++) {
         if (data[Math.floor(y / scale) * size + Math.floor(x / scale)]) {
-          pixels[(top + y) * WIDTH + left + x] = 16
+          pixels[(top + y) * width + left + x] = 16
         }
       }
     }
@@ -29,18 +32,19 @@ function frame(text: string | null): Buffer {
 }
 
 /**
- * Chrome with a video as its camera. Each scene is [text in view, or null, and
- * for how many seconds]; the video starts over when it ends.
+ * Chrome with a video as its camera. Each scene is [what is in view, and for how
+ * many seconds]; the video starts over when it ends.
  */
 export async function launchWithCamera(
-  scenes: [string | null, number][],
-  run: (context: BrowserContext) => Promise<void>
+  scenes: [Scene, number][],
+  run: (context: BrowserContext) => Promise<void>,
+  size = { width: 480, height: 360 }
 ) {
   const folder = mkdtempSync(join(tmpdir(), 'qr-video-'))
   const file = join(folder, 'camera.y4m')
   writeFileSync(file, Buffer.concat([
-    Buffer.from(`YUV4MPEG2 W${WIDTH} H${HEIGHT} F${FPS}:1 Ip A1:1 C420mpeg2\n`),
-    ...scenes.flatMap(([text, seconds]) => Array<Buffer>(Math.round(seconds * FPS)).fill(frame(text))),
+    Buffer.from(`YUV4MPEG2 W${size.width} H${size.height} F${FPS}:1 Ip A1:1 C420mpeg2\n`),
+    ...scenes.flatMap(([scene, seconds]) => Array<Buffer>(Math.round(seconds * FPS)).fill(frame(scene, size))),
   ]))
 
   const browser = await chromium.launch({

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { parseScannedPiece } from "@/app/lib/pieces/labels";
 import { createScanGate } from "@/app/lib/pieces/scan-gate";
+import { FRAME_INSET, isInFrame } from "@/app/lib/pieces/viewfinder";
 import { ErrorMessage } from "./ErrorMessage";
 
 const FRAME_MS = 125;
@@ -80,26 +81,21 @@ export function Scanner({ paused, onScan, onUnknown }: ScannerProps) {
 
     const closeCamera = () => stream?.getTracks().forEach((track) => track.stop());
 
-    async function openCamera() {
-      const next = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
-      });
-      closeCamera();
-      stream = next;
-      if (isStopped) return closeCamera();
-      next.getVideoTracks()[0].addEventListener("ended", ensureCamera);
-      video.srcObject = next;
-      await video.play();
-    }
-
     // Phones stop the camera when they lock or another app opens. Called when
-    // the page is shown again, and when the camera ends by itself.
-    async function ensureCamera() {
+    // the page is shown again, and when the camera ends by itself. It always
+    // starts again: a stopped camera can still say it is live.
+    async function openCamera() {
       if (document.hidden || isOpening || isStopped) return;
       isOpening = true;
       try {
-        if (stream?.getVideoTracks()[0].readyState !== "live") await openCamera();
-        else if (video.paused) await video.play();
+        closeCamera();
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
+        });
+        if (isStopped) return closeCamera();
+        stream.getVideoTracks()[0].addEventListener("ended", openCamera);
+        video.srcObject = stream;
+        await video.play();
       } catch (error) {
         console.error("Camera error:", error);
         if (!isStopped) setState("failed");
@@ -115,11 +111,20 @@ export function Scanner({ paused, onScan, onUnknown }: ScannerProps) {
           // A frame can fail while the camera restarts; the next one will do.
           const codes = await detector.detect(video).catch(() => []);
           if (isStopped) return;
-          const ids = codes.map(({ rawValue }) => parseScannedPiece(rawValue) ?? UNKNOWN_CODE);
+          const picture = { width: video.videoWidth, height: video.videoHeight };
+          const preview = { width: video.clientWidth, height: video.clientHeight };
+          const aimed: number[] = [];
+          const around: number[] = [];
+          for (const { rawValue, boundingBox } of codes) {
+            const ids = isInFrame(boundingBox, picture, preview) ? aimed : around;
+            ids.push(parseScannedPiece(rawValue) ?? UNKNOWN_CODE);
+          }
           const now = performance.now();
 
-          if (props.current.paused) gate.hold(ids, now);
-          else for (const id of gate.see(ids, now)) {
+          // A scanned label that only moved out of the white frame did not leave.
+          gate.hold(around, now);
+          if (props.current.paused) gate.hold(aimed, now);
+          else for (const id of gate.see(aimed, now)) {
             if (id === UNKNOWN_CODE) props.current.onUnknown();
             else props.current.onScan(id);
           }
@@ -128,16 +133,16 @@ export function Scanner({ paused, onScan, onUnknown }: ScannerProps) {
       }
     }
 
-    void ensureCamera();
+    void openCamera();
     readFrames().catch((error) => {
       console.error("QR reader error:", error);
       if (!isStopped) setState("failed");
     });
-    document.addEventListener("visibilitychange", ensureCamera);
+    document.addEventListener("visibilitychange", openCamera);
 
     return () => {
       isStopped = true;
-      document.removeEventListener("visibilitychange", ensureCamera);
+      document.removeEventListener("visibilitychange", openCamera);
       closeCamera();
     };
   }, [state]);
@@ -146,7 +151,10 @@ export function Scanner({ paused, onScan, onUnknown }: ScannerProps) {
     return (
       <div className="relative overflow-hidden rounded-lg bg-black aspect-[4/3] max-h-[50vh] w-full">
         <video ref={videoRef} muted playsInline className="h-full w-full object-cover" />
-        <div className="pointer-events-none absolute inset-[18%] rounded-lg border-2 border-white/80" />
+        <div
+          style={{ inset: `${FRAME_INSET * 100}%` }}
+          className="pointer-events-none absolute rounded-lg border-2 border-white/80"
+        />
       </div>
     );
   }

@@ -10,9 +10,9 @@ export const metadata: Metadata = { title: "Escanear piezas - Rhino Stock" };
 
 export default async function ScanPage() {
   const supabase = await createClient();
-  const { permissions } = await getCurrentUser(supabase);
+  const { userId, permissions } = await getCurrentUser(supabase);
 
-  if (!permissions.canScan) {
+  if (!userId || !permissions.canScan) {
     return (
       <PageShell permissions={permissions}>
         <PageTitle title="Escanear piezas">Tu cuenta no puede escanear piezas.</PageTitle>
@@ -32,7 +32,7 @@ export default async function ScanPage() {
   return (
     <PageShell permissions={permissions}>
       <PageTitle title="Escanear piezas" />
-      <ScanIn racks={[...new Set(racks)].sort((a, b) => a.localeCompare(b, "es", { numeric: true }))} />
+      <ScanIn userId={userId} racks={[...new Set(racks)].sort((a, b) => a.localeCompare(b, "es", { numeric: true }))} />
     </PageShell>
   );
 }

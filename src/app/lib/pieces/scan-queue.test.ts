@@ -114,3 +114,35 @@ test('scanning a piece that is still waiting sends that scan, not a second one',
   assert.equal(list().length, 1)
   assert.deepEqual([saves.length, saves[1].scanId === saves[0].scanId, list()[0].state], [2, true, 'done'])
 })
+
+test('scans kept from before are sent again as the same scan, without the old confirmation', async (t) => {
+  const { queue, saves, list } = setUp(t, [])
+  const kept = { pieceId: 7, rack: 'A14', state: 'failed', message: 'Tu sesión terminó' } as const
+  queue.restore([{ ...kept, scanId: 'second', confirm: 'move' }, { ...kept, scanId: 'first', pieceId: 8 }])
+  assert.deepEqual(list().map(({ scanId, state }) => [scanId, state]), [['second', 'saving'], ['first', 'saving']])
+  await settle()
+  // "Mover" was about where the piece was then. It may be somewhere else now.
+  assert.deepEqual(saves.map(({ scanId, confirm }) => [scanId, confirm]), [['second', undefined], ['first', undefined]])
+  assert.deepEqual(list().map(({ state }) => state), ['done', 'done'])
+})
+
+test('a closed alert stays closed', async (t) => {
+  const { queue, list } = setUp(t, [])
+  queue.add(7, 'A14')
+  queue.add(8, 'A14')
+  await settle()
+  queue.closeAlert(list()[1].scanId)
+  assert.deepEqual(list().map(({ isAlertClosed }) => isAlertClosed === true), [false, true])
+})
+
+test('a stopped queue sends nothing more', async (t) => {
+  const { queue, saves } = setUp(t, [offline, offline])
+  queue.add(7, 'A14')
+  await settle()
+  queue.add(8, 'A14')
+  queue.stop()
+  await settle()
+  t.mock.timers.tick(60_000)
+  await settle()
+  assert.equal(saves.length, 2)
+})

@@ -1,23 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import { postJson } from "@/app/lib/pieces/client";
+import { useEffect, useRef, useState } from "react";
 import { normalizeRack } from "@/app/lib/pieces/labels";
-import { createScanQueue, type QueuedScan } from "@/app/lib/pieces/scan-queue";
 import { describeAlert, describeScan } from "@/app/lib/pieces/text";
-import type { ScanInResponse } from "@/types/pieces";
 import { ScanAlert } from "./ScanAlert";
 import { Scanner, playSound } from "./Scanner";
 import { TypedPiece } from "./TypedPiece";
 import { useLeaveWarning } from "./useLeaveWarning";
-
-const save = (scan: QueuedScan) =>
-  postJson<ScanInResponse>("/api/pieces/in", {
-    piece_id: scan.pieceId,
-    rack: scan.rack,
-    scan_id: scan.scanId,
-    confirm: scan.confirm,
-  });
+import { useScanQueue } from "./useScanQueue";
 
 const toneClass = {
   ok: "text-green-700 dark:text-green-300",
@@ -26,27 +16,26 @@ const toneClass = {
   waiting: "text-gray-500 dark:text-gray-400",
 };
 
-export function ScanIn({ racks }: { racks: string[] }) {
+export function ScanIn({ racks, userId }: { racks: string[]; userId: string }) {
   const [rack, setRack] = useState<string | null>(null);
   const [isChoosingRack, setIsChoosingRack] = useState(true);
-  const [scans, setScans] = useState<QueuedScan[]>([]);
-  const [closedAlerts, setClosedAlerts] = useState<ReadonlySet<string>>(new Set());
   const [sawUnknownCode, setSawUnknownCode] = useState(false);
+  const { scans, getQueue } = useScanQueue(userId);
 
-  const [queue] = useState(() => {
-    const announced = new Map<string, string>();
-    return createScanQueue(save, (latest) => {
-      setScans(latest);
-      for (const scan of latest) {
-        const { tone } = describeScan(scan);
-        if (tone === "waiting") continue;
-        const sound = tone === "ok" ? "ok" : "alert";
-        if (announced.get(scan.scanId) === sound) continue;
-        announced.set(scan.scanId, sound);
-        playSound(sound);
-      }
-    });
-  });
+  const announced = useRef<Map<string, "ok" | "alert">>(null);
+  useEffect(() => {
+    // Scans already in the list when the page opens were heard before.
+    const isFirstLook = announced.current === null;
+    announced.current ??= new Map();
+    for (const scan of scans) {
+      const { tone } = describeScan(scan);
+      if (tone === "waiting" || scan.isAlertClosed) continue;
+      const sound = tone === "ok" ? "ok" : "alert";
+      if (announced.current.get(scan.scanId) === sound) continue;
+      announced.current.set(scan.scanId, sound);
+      if (!isFirstLook) playSound(sound);
+    }
+  }, [scans]);
 
   useLeaveWarning(
     scans.some(({ state }) => state !== "done"),
@@ -55,16 +44,16 @@ export function ScanIn({ racks }: { racks: string[] }) {
 
   // One alert at a time, oldest first.
   const alerting = scans.findLast(
-    (scan) => scan.response && describeAlert(scan.pieceId, scan.response) && !closedAlerts.has(scan.scanId)
+    (scan) => scan.response && describeAlert(scan.pieceId, scan.response) && !scan.isAlertClosed
   );
   const alert = alerting?.response && describeAlert(alerting.pieceId, alerting.response);
-  const closeAlert = () => alerting && setClosedAlerts((closed) => new Set(closed).add(alerting.scanId));
+  const closeAlert = () => alerting && getQueue().closeAlert(alerting.scanId);
 
   const confirmAs = (confirm: "move" | "return", label: string) => ({
     label,
     onClick: () => {
       closeAlert();
-      if (alerting) queue.add(alerting.pieceId, alerting.rack, confirm);
+      if (alerting) getQueue().add(alerting.pieceId, alerting.rack, confirm);
     },
   });
   const alertAction =
@@ -75,9 +64,12 @@ export function ScanIn({ racks }: { racks: string[] }) {
         : undefined;
 
   const handleScan = (pieceId: number) => {
-    if (rack !== null) queue.add(pieceId, rack);
+    if (rack !== null) getQueue().add(pieceId, rack);
   };
-  const savedCount = scans.filter((scan) => describeScan(scan).tone === "ok").length;
+  // Pieces, not scans: one that was added and then moved is still one.
+  const savedCount = new Set(
+    scans.filter((scan) => describeScan(scan).tone === "ok").map(({ pieceId }) => pieceId)
+  ).size;
 
   return (
     <div className="space-y-6 max-w-xl mx-auto">
@@ -113,35 +105,37 @@ export function ScanIn({ racks }: { racks: string[] }) {
             }}
           />
           {!isChoosingRack && <TypedPiece onScan={handleScan} />}
-
-          <section>
-            <h3 id="escaneadas" className="text-sm font-medium text-gray-700 dark:text-gray-200">
-              Escaneadas
-            </h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              {savedCount} {savedCount === 1 ? "pieza guardada" : "piezas guardadas"}
-            </p>
-            <ul aria-labelledby="escaneadas" className="mt-2 divide-y divide-gray-200 dark:divide-gray-700">
-              {scans.map((scan) => {
-                const { tone, text } = describeScan(scan);
-                return (
-                  <li key={scan.scanId} className={`py-3 flex items-center justify-between gap-4 ${toneClass[tone]}`}>
-                    <span className="min-w-0 break-words">{text}</span>
-                    {tone === "error" && (
-                      <button
-                        type="button"
-                        onClick={() => queue.retry(scan.scanId)}
-                        className="btn px-3 py-2 text-sm border border-current"
-                      >
-                        Reintentar
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
         </>
+      )}
+
+      {(rack !== null || scans.length > 0) && (
+        <section>
+          <h3 id="escaneadas" className="text-sm font-medium text-gray-700 dark:text-gray-200">
+            Escaneadas
+          </h3>
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            {savedCount} {savedCount === 1 ? "pieza guardada" : "piezas guardadas"}
+          </p>
+          <ul aria-labelledby="escaneadas" className="mt-2 divide-y divide-gray-200 dark:divide-gray-700">
+            {scans.map((scan) => {
+              const { tone, text } = describeScan(scan);
+              return (
+                <li key={scan.scanId} className={`py-3 flex items-center justify-between gap-4 ${toneClass[tone]}`}>
+                  <span className="min-w-0 break-words">{text}</span>
+                  {tone === "error" && (
+                    <button
+                      type="button"
+                      onClick={() => getQueue().retry(scan.scanId)}
+                      className="btn px-3 py-2 text-sm border border-current"
+                    >
+                      Reintentar
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
 
       {alert ? (

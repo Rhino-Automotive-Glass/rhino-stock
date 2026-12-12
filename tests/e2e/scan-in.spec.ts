@@ -15,10 +15,24 @@ const putIn = (id: number, rack: string) =>
 const scans = (page: Page) => page.getByRole('list', { name: 'Escaneadas' }).getByRole('listitem')
 const alert = (page: Page) => page.getByRole('alertdialog')
 
-async function startScanning(page: Page, rack = 'a14') {
-  await page.goto('/escanear')
+async function chooseRack(page: Page, rack: string) {
   await page.getByLabel('Rack', { exact: true }).fill(rack)
   await page.getByRole('button', { name: 'Usar este rack' }).click()
+}
+
+async function type(page: Page, id: number) {
+  await page.getByLabel('Número de la etiqueta').fill(formatPieceNumber(id))
+  await page.getByRole('button', { name: 'Agregar' }).click()
+}
+
+const openFromMenu = async (page: Page) => {
+  await page.getByRole('button', { name: 'User menu' }).click()
+  await page.getByRole('link', { name: 'Escanear piezas' }).click()
+}
+
+async function startScanning(page: Page, rack = 'a14') {
+  await page.goto('/escanear')
+  await chooseRack(page, rack)
   await page.getByRole('button', { name: 'Empezar a escanear' }).click()
 }
 
@@ -204,6 +218,163 @@ test('changing the rack keeps the earlier scans where they were', async () => {
     await type(second)
     await expect(scans(page)).toHaveText([/✓.*B 35/, /✓.*A14/])
     expect([state(first), state(second)]).toEqual(['in_rack@A14', 'in_rack@B 35'])
+  })
+})
+
+test('only the label inside the white frame is scanned', async () => {
+  const [aimed, neighbour] = printLabels(2)
+  // An upright phone: the preview does not show the top of this picture.
+  await launchWithCamera([
+    [[{ text: pieceUrl(aimed), x: 0.5, y: 0.5 }, { text: pieceUrl(neighbour), x: 0.5, y: 0.12 }], 5],
+    [null, 2],
+    [pieceUrl(neighbour), 3],
+    [null, 30],
+  ], async (context) => {
+    // A phone turns the picture upright by itself. Chrome on a computer would
+    // cut this video to the size the app asks for, so here it asks for none.
+    await context.addInitScript(() => {
+      const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+      navigator.mediaDevices.getUserMedia = () => open({ video: true })
+    })
+    await signInAs(context, 'editor')
+    const page = await context.newPage()
+    await startScanning(page)
+    await expect(scans(page).last()).toHaveText(/✓/)
+    expect(await page.evaluate(() => {
+      const { videoWidth, videoHeight } = document.querySelector('video')!
+      return videoHeight > videoWidth
+    })).toBe(true)
+    await page.waitForTimeout(1500)
+    expect([state(aimed), state(neighbour)]).toEqual(['in_rack@A14', 'printed'])
+
+    // Aimed at for the first time: a new piece, not a duplicate.
+    await expect(scans(page)).toHaveText([new RegExp(`✓.*${no(neighbour)}`), new RegExp(`✓.*${no(aimed)}`)], { timeout: 15_000 })
+    await expect(alert(page)).toHaveCount(0)
+  }, { width: 720, height: 1280 })
+})
+
+test('going back, or reloading, does not lose a scan that is not saved', async ({ page, context }) => {
+  const [closed, first, second] = printLabels(3)
+  putIn(closed, 'A14')
+  await signInAs(context, 'editor')
+  await page.goto('/')
+  await openFromMenu(page)
+  await chooseRack(page, 'A14')
+  await type(page, closed)
+  await alert(page).getByRole('button', { name: 'Entendido' }).click()
+
+  await page.route('**/api/pieces/in', (route) => route.abort())
+  await type(page, first)
+  await expect(scans(page).first()).toHaveText(/No guardado/)
+  await page.goBack()
+  await expect(page).toHaveURL(/3100\/$/)
+  await openFromMenu(page)
+  await expect(scans(page).first()).toContainText(no(first))
+  await expect(scans(page).first()).toContainText('No guardado')
+  await expect(alert(page), 'an alert that was closed').toHaveCount(0)
+
+  await chooseRack(page, 'B35')
+  await type(page, second)
+  await expect(scans(page).first()).toHaveText(/No guardado/)
+  page.once('dialog', (question) => question.accept())
+  await page.reload()
+  await expect(scans(page)).toHaveText([new RegExp(no(second)), new RegExp(no(first))])
+  await page.unroute('**/api/pieces/in')
+  await expect(scans(page)).toHaveText([/✓.*en B35/, /✓.*en A14/], { timeout: 15_000 })
+  expect([history(first), history(second)]).toEqual(['printed,scanned_in', 'printed,scanned_in'])
+})
+
+test('coming back to the list does not repeat the sounds of earlier scans', async ({ page, context }) => {
+  const ids = printLabels(2)
+  await context.addInitScript(() => {
+    const create = AudioContext.prototype.createOscillator
+    Object.assign(window, { tones: 0 })
+    AudioContext.prototype.createOscillator = function () {
+      (window as unknown as { tones: number }).tones++
+      return create.call(this)
+    }
+  })
+  const tones = () => page.evaluate(() => (window as unknown as { tones: number }).tones)
+  await signInAs(context, 'editor')
+  await page.goto('/')
+  await openFromMenu(page)
+  await chooseRack(page, 'A14')
+  for (const id of ids) await type(page, id)
+  await expect(scans(page)).toHaveText([/✓/, /✓/])
+  expect(await tones()).toBe(2)
+  await page.goBack()
+  await openFromMenu(page)
+  await expect(scans(page)).toHaveText([/✓/, /✓/])
+  await page.waitForTimeout(500)
+  expect(await tones()).toBe(2)
+})
+
+test('signing out with unsaved scans asks first, and nobody else gets them', async ({ page, context }) => {
+  const [id] = printLabels(1)
+  await signInAs(context, 'editor')
+  await page.goto('/escanear')
+  await chooseRack(page, 'A14')
+  await page.route('**/api/pieces/in', (route) => route.abort())
+  await type(page, id)
+  await expect(scans(page)).toHaveText([/No guardado/])
+
+  const signOut = async () => {
+    await page.getByRole('button', { name: 'User menu' }).click()
+    await page.getByRole('button', { name: 'Sign Out' }).click()
+  }
+  page.once('dialog', (question) => question.dismiss())
+  await signOut()
+  await expect(page).toHaveURL(/\/escanear$/)
+  await page.getByRole('button', { name: 'User menu' }).click() // closes it
+  page.once('dialog', (question) => question.accept())
+  await signOut()
+  await expect(page).toHaveURL(/\/login/)
+
+  await page.unroute('**/api/pieces/in')
+  await signInAs(context, 'admin')
+  await page.goto('/escanear')
+  await expect(page.getByLabel('Rack', { exact: true })).toBeVisible()
+  await expect(scans(page)).toHaveCount(0)
+  expect(state(id)).toBe('printed')
+
+  await signInAs(context, 'editor')
+  await page.goto('/escanear')
+  await expect(scans(page)).toHaveText([/✓.*en A14/])
+  expect(sql(`SELECT actor FROM public.stock_piece_events WHERE piece_id = ${id} AND action = 'scanned_in'`))
+    .toBe('editor@example.test')
+})
+
+test('a piece moved to another rack is still one piece', async ({ page, context }) => {
+  const [id] = printLabels(1)
+  await signInAs(context, 'editor')
+  await page.goto('/escanear')
+  await chooseRack(page, 'A14')
+  await type(page, id)
+  await expect(page.getByText('1 pieza guardada')).toBeVisible()
+  await page.getByRole('button', { name: 'Cambiar', exact: true }).click()
+  await chooseRack(page, 'B35')
+  await type(page, id)
+  await alert(page).getByRole('button', { name: 'Mover a B35' }).click()
+  await expect(scans(page).first()).toHaveText(/movida a B35/)
+  await expect(page.getByText('1 pieza guardada')).toBeVisible()
+})
+
+test('the camera starts again when the person returns, even if it looks alive', async () => {
+  await launchWithCamera([[null, 5]], async (context) => {
+    await signInAs(context, 'editor')
+    const page = await context.newPage()
+    await startScanning(page)
+    const camera = () => page.evaluate(() => {
+      const video = document.querySelector('video')
+      const stream = video?.srcObject as MediaStream | null
+      return stream && { id: stream.id, state: video!.currentTime > 0 && stream.getVideoTracks()[0].readyState }
+    })
+    await expect.poll(async () => (await camera())?.state).toBe('live')
+    const before = await camera()
+    // An iPhone can come back with the track "live" and the picture frozen.
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect.poll(async () => (await camera())?.id).not.toBe(before!.id)
+    await expect.poll(async () => (await camera())?.state).toBe('live')
   })
 })
 

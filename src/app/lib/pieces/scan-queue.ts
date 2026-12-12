@@ -13,6 +13,8 @@ export interface QueuedScan {
   state: 'saving' | 'retrying' | 'done' | 'failed'
   response?: ScanInResponse
   message?: string
+  /** The person read the alert and closed it. */
+  isAlertClosed?: boolean
 }
 
 /**
@@ -26,6 +28,7 @@ export function createScanQueue(
   delaysMs = [2000, 5000, 10_000]
 ) {
   let scans: QueuedScan[] = []
+  let isStopped = false
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
 
   function update(scanId: string, changes: Partial<QueuedScan>) {
@@ -41,6 +44,7 @@ export function createScanQueue(
       update(scan.scanId, { state: 'done', response: saved.value, message: undefined })
     } else if (saved.retry) {
       update(scan.scanId, { state: 'retrying', message: saved.message })
+      if (isStopped) return
       const delay = delaysMs[Math.min(attempt, delaysMs.length - 1)]
       timers.set(scan.scanId, setTimeout(() => send(scan, attempt + 1), delay))
     } else {
@@ -68,6 +72,22 @@ export function createScanQueue(
       void send(scan, 0)
     },
     retry,
+    /**
+     * Scans that were not saved when the page was left, newest first. They are
+     * sent again as the same scans, but a "move" or "return" is asked again: it
+     * was about where the piece was then.
+     */
+    restore(kept: QueuedScan[]) {
+      scans = [...scans, ...kept.map((scan) => ({ ...scan, confirm: undefined }))]
+      for (const scan of scans.slice(-kept.length)) void send(scan, 0)
+    },
+    closeAlert: (scanId: string) => update(scanId, { isAlertClosed: true }),
+    /** No more retries, for when somebody else signs in. */
+    stop() {
+      isStopped = true
+      for (const timer of timers.values()) clearTimeout(timer)
+    },
+    scans: () => scans,
     unsaved: () => scans.filter(({ state }) => state !== 'done').length,
   }
 }
