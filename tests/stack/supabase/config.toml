@@ -1,0 +1,40 @@
+# Throwaway local database for this repo's tests. Started by tests/db/run.sh.
+# Its own project id and ports, so it never collides with another local stack.
+project_id = "rhino-stock-test"
+
+[api]
+enabled = true
+port = 59421
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 59422
+shadow_port = 59420
+major_version = 17
+
+[db.pooler]
+enabled = false
+port = 59429
+
+[studio]
+enabled = false
+port = 59423
+
+[local_smtp]
+enabled = false
+port = 59424
+
+[analytics]
+enabled = false
+port = 59427
+
+[auth]
+enabled = true
+site_url = "http://localhost:3100"
+minimum_password_length = 6
+
+[auth.rate_limit]
+sign_in_sign_ups = 1000
+token_refresh = 1000

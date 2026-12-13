@@ -39,3 +39,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# supabase cli
+**/supabase/.temp/
+**/supabase/.branches/
+
+# browser tests
+/test-results/
+/playwright-report/

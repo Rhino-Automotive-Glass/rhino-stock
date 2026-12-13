@@ -72,7 +72,7 @@ export default async function ListaInventario() {
               </div>
             </Link>
           </div>
-          <UserMenu />
+          <UserMenu permissions={permissions} />
         </div>
       </header>
 

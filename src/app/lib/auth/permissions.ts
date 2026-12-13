@@ -9,6 +9,10 @@ export interface StockPermissions {
   canConfirm: boolean
   /** Delete a row (stock.delete). */
   canDelete: boolean
+  /** Print, reprint and cancel QR labels (stock.print.labels). */
+  canPrint: boolean
+  /** Scan pieces into racks and out of stock (stock.scan.inventory). */
+  canScan: boolean
 }
 
 export const NO_STOCK_PERMISSIONS: StockPermissions = {
@@ -16,6 +20,8 @@ export const NO_STOCK_PERMISSIONS: StockPermissions = {
   canAdjust: false,
   canConfirm: false,
   canDelete: false,
+  canPrint: false,
+  canScan: false,
 }
 
 // Role grants and per-user overrides are managed in Rhino Access. The database
@@ -31,16 +37,18 @@ export async function getStockPermissions(
     return NO_STOCK_PERMISSIONS
   }
 
-  const actions = new Set(
+  const granted = new Set(
     (data as { app: string; action: string; resource: string | null }[])
-      .filter(({ app, resource }) => app === 'stock' && resource === 'inventory')
-      .map(({ action }) => action)
+      .filter(({ app }) => app === 'stock')
+      .map(({ action, resource }) => `${action}.${resource}`)
   )
 
   return {
-    canCreate: actions.has('create'),
-    canAdjust: actions.has('adjust_inventory'),
-    canConfirm: actions.has('approve'),
-    canDelete: actions.has('delete'),
+    canCreate: granted.has('create.inventory'),
+    canAdjust: granted.has('adjust_inventory.inventory'),
+    canConfirm: granted.has('approve.inventory'),
+    canDelete: granted.has('delete.inventory'),
+    canPrint: granted.has('print.labels'),
+    canScan: granted.has('scan.inventory'),
   }
 }
