@@ -9,15 +9,7 @@ import { formatDate } from "@/app/lib/pieces/text";
 import type { StockPiece } from "@/types/pieces";
 import { ErrorMessage } from "./ErrorMessage";
 
-export function UnscannedLabels({
-  pieces,
-  total,
-  scanLink,
-}: {
-  pieces: StockPiece[];
-  total: number;
-  scanLink: React.ReactNode;
-}) {
+export function UnscannedLabels({ pieces, total }: { pieces: StockPiece[]; total: number }) {
   const router = useRouter();
   const [cancellingId, setCancellingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,8 +37,6 @@ export function UnscannedLabels({
           : `${total} ${total === 1 ? "pieza" : "piezas"} con etiqueta que todavía no llegan a un rack`}
         {total > pieces.length && `. Se muestran las ${pieces.length} más recientes.`}
       </p>
-
-      {total > 0 && <div className="mt-4">{scanLink}</div>}
 
       {error && <div className="mt-4"><ErrorMessage>{error}</ErrorMessage></div>}
 

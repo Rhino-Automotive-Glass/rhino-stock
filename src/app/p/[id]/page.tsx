@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { PageShell, PageTitle } from "@/components/PageShell";
 import { ErrorMessage } from "@/components/pieces/ErrorMessage";
 import { ReprintButton } from "@/components/pieces/ReprintButton";
-import { ScanLink } from "@/components/pieces/ScanLink";
 import { createClient } from "@/app/lib/supabase/server";
 import { getCurrentUser } from "@/app/lib/auth/user";
 import { formatPieceNumber, parseTypedPiece } from "@/app/lib/pieces/labels";
@@ -49,10 +48,7 @@ export default async function PiecePage({ params }: { params: Promise<{ id: stri
           {describeStatus(piece)}
         </p>
         {piece.status === "printed" && permissions.canScan && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-            <p className="text-gray-600 dark:text-gray-400">Todavía no está en el stock. Escanéala al ponerla en un rack.</p>
-            <ScanLink permissions={permissions} isPrimary />
-          </div>
+          <p className="text-gray-600 dark:text-gray-400">Todavía no está en el stock. Escanéala al ponerla en un rack.</p>
         )}
 
         <section aria-labelledby="historial">
