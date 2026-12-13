@@ -53,7 +53,7 @@ export function ScanIn({ racks, userId }: { racks: string[]; userId: string }) {
       const sound = tone === "ok" ? "ok" : "alert";
       if (announced.current.get(scan.scanId) === sound) continue;
       announced.current.set(scan.scanId, sound);
-      if (!isFirstLook) playSound(sound);
+      if (!isFirstLook) playSound(sound === "ok" ? "savedIn" : "alert");
     }
   }, [scans]);
 
@@ -96,7 +96,7 @@ export function ScanIn({ racks, userId }: { racks: string[]; userId: string }) {
 
   const handleScan = async (pieceId: number) => {
     if (rack === null) return;
-    playSound("scan");
+    playSound("scannedIn");
 
     // The person already said yes and it is still being saved. A "no" now could
     // not stop it, so it is not asked again.

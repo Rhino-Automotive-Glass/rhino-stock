@@ -90,6 +90,7 @@ function ScanOutList({ userId }: { userId: string }) {
     }
     if (checking.current.has(pieceId)) return;
 
+    playSound("scannedOut");
     checking.current.add(pieceId);
     setSearching(new Set(checking.current));
     const found = await getJson<{ piece: StockPiece; last: PieceEvent }>(`/api/pieces/${pieceId}`);
@@ -106,7 +107,6 @@ function ScanOutList({ userId }: { userId: string }) {
     }
 
     setPieces((listed) => (listed.some(({ id }) => id === pieceId) ? listed : [piece, ...listed]));
-    playSound("ok");
   };
 
   const handleRemove = (pieceId: number) => {
@@ -146,7 +146,7 @@ function ScanOutList({ userId }: { userId: string }) {
     setProblems(new Map());
     setIsUncertain(false);
     setScanId(crypto.randomUUID());
-    playSound("ok");
+    playSound("savedOut");
   };
 
   return (

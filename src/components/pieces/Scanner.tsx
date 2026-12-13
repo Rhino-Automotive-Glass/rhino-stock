@@ -12,11 +12,18 @@ const UNKNOWN_CODE = 0;
 
 let audio: AudioContext | undefined;
 
-// [seconds to wait, pitch]
-const notes = {
-  scan: [[0, 880]],
-  ok: [[0, 1200]],
-  alert: [[0, 320], [0.25, 240]],
+// High enough for a phone's small speaker, which can hardly play a low note.
+const scanned = [1500, 2250];
+const saved = [1500, 2250, 3000];
+
+/** The pitches of each sound. Up is into the rack, and the same backwards is out of it. */
+const sounds = {
+  scannedIn: scanned,
+  savedIn: saved,
+  scannedOut: [...scanned].reverse(),
+  savedOut: [...saved].reverse(),
+  // Low, and neither up nor down.
+  alert: [320, 320],
 };
 
 /** Phones only allow sound that starts with a tap: scanning does. */
@@ -31,23 +38,28 @@ function wakeAudio() {
   return audio;
 }
 
-/** One note when a label is read, a higher one when a piece is saved, two low ones for an alert. */
-export function playSound(kind: keyof typeof notes) {
+export function playSound(kind: keyof typeof sounds) {
   const audio = wakeAudio();
+  const isAlert = kind === "alert";
+  const seconds = isAlert ? 0.22 : 0.12;
 
-  for (const [delay, pitch] of notes[kind]) {
-    const start = audio.currentTime + delay;
+  for (const [index, pitch] of sounds[kind].entries()) {
+    const start = audio.currentTime + index * (seconds + (isAlert ? 0.06 : 0));
+    const end = start + seconds;
     const tone = audio.createOscillator();
     const volume = audio.createGain();
     tone.frequency.value = pitch;
-    tone.type = kind === "alert" ? "square" : "sine";
-    volume.gain.setValueAtTime(0.3, start);
-    volume.gain.exponentialRampToValueAtTime(0.001, start + 0.2);
+    // The loudest shape there is, at almost full volume: a warehouse is noisy.
+    tone.type = "square";
+    volume.gain.setValueAtTime(0, start);
+    volume.gain.linearRampToValueAtTime(0.9, start + 0.005);
+    volume.gain.setValueAtTime(0.9, end - 0.01);
+    volume.gain.linearRampToValueAtTime(0, end);
     tone.connect(volume).connect(audio.destination);
     tone.start(start);
-    tone.stop(start + 0.2);
+    tone.stop(end);
   }
-  if (kind === "alert") navigator.vibrate?.([120, 80, 120]);
+  if (isAlert) navigator.vibrate?.([120, 80, 120]);
 }
 
 /** The browser's own detector is missing on iPhones, so every phone uses this one. */
