@@ -52,6 +52,14 @@ This replaces "each scan is saved at once" in the design, for Entrada only.
 - Salida does not ask per piece — its list is checked before "Registrar salida"
 - the page asks iPhones for "playback" audio — otherwise the silent switch mutes the sounds — it may pause music that is playing; not checked on a real iPhone
 
+### Sounds (owner's request, 2026-12-13)
+
+- into the rack goes up (two notes when read, three when saved), out of the rack is the same backwards — the owner asked for the exit to be the entry inverted, and one note has no direction
+- Salida sounds when the label is read, before the answer from the server — same as Entrada; a piece that cannot leave gets the warning right after
+- a piece that is already in the Salida list makes no sound — a second sound would be counted as a second piece
+- the warning is two equal low notes, it used to go down — it must not be mistaken for the exit
+- square wave at 90% of full volume, about 8 times the earlier signal — the rest is the volume of the phone
+
 ## Scanning out
 
 - Entrada and Salida are links (/escanear?modo=salida), not buttons — reloading keeps the mode, and the leave warning for links covers the switch — none
