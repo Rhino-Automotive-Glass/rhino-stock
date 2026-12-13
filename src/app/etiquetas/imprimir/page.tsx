@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PageShell } from "@/components/PageShell";
 import { ErrorMessage } from "@/components/pieces/ErrorMessage";
 import { LabelSheet } from "@/components/pieces/LabelSheet";
 import { PrintButton } from "@/components/pieces/PrintButton";
@@ -34,10 +35,13 @@ export default async function PrintLabelsPage({
   }
 
   return (
-    <main className="p-4 sm:p-6 print:p-0">
+    <PageShell permissions={permissions}>
       <div className="mb-6 flex flex-wrap items-center gap-4 print:hidden">
         {pieces.length > 0 && <PrintButton />}
-        <Link href="/etiquetas" className="text-sm font-medium text-blue-600 dark:text-blue-400 hover:underline">
+        <Link
+          href="/etiquetas"
+          className="btn btn-md border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"
+        >
           Volver a etiquetas
         </Link>
         {!permissions.canPrint ? (
@@ -53,6 +57,6 @@ export default async function PrintLabelsPage({
         )}
       </div>
       {pieces.length > 0 && <LabelSheet pieces={pieces} />}
-    </main>
+    </PageShell>
   );
 }

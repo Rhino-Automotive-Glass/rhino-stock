@@ -4,12 +4,11 @@ import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { signOut } from "@/app/lib/auth/actions";
 import { ThemeToggle } from "@/components/theme";
-import type { StockPermissions } from "@/app/lib/auth/permissions";
 
 const itemClass =
   "block w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors";
 
-export function UserMenu({ permissions }: { permissions: StockPermissions }) {
+export function UserMenu() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -48,11 +47,6 @@ export function UserMenu({ permissions }: { permissions: StockPermissions }) {
 
         {menuOpen && (
           <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 z-50">
-            {permissions.canPrint && (
-              <Link href="/etiquetas" onClick={() => setMenuOpen(false)} className={itemClass}>
-                Etiquetas QR
-              </Link>
-            )}
             <Link
               href="/account/password"
               onClick={() => setMenuOpen(false)}
