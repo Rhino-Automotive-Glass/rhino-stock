@@ -60,7 +60,7 @@ test('from a new label to the stock list', async ({ page, context }) => {
   await page.getByRole('button', { name: 'Imprimir' }).click()
   await page.waitForURL(/\/etiquetas\/imprimir/)
 
-  await page.getByRole('main').getByRole('link', { name: 'Escanear piezas' }).click()
+  await bar(page).getByRole('link', { name: 'Escanear' }).click()
   await page.waitForURL('/escanear')
   await page.getByLabel('Rack', { exact: true }).fill('A14')
   await page.getByRole('button', { name: 'Usar este rack' }).click()
@@ -73,29 +73,38 @@ test('from a new label to the stock list', async ({ page, context }) => {
   await expect(page.getByRole('tabpanel').getByRole('row').nth(1)).toHaveText(/RQ00003GT\s*A14\s*1/)
 })
 
-test('scanning is offered where a label is waiting to be added', async ({ page, context }) => {
+test('the bar is the only way to the scanner', async ({ page, context }) => {
   const [id] = printLabels(1)
-  const scanLink = page.getByRole('main').getByRole('link', { name: 'Escanear piezas' })
-  await signInAs(context, 'editor')
-  for (const path of ['/', '/etiquetas', `/etiquetas/imprimir?pieza=${id}`, `/p/${id}`, '/lista-inventario']) {
-    await page.goto(path)
-    if (path === '/lista-inventario') await page.getByRole('tab', { name: 'Piezas con QR' }).click()
-    await scanLink.click()
-    await page.waitForURL('/escanear')
+  const toScanner = page.locator('a[href^="/escanear"]')
+  const hint = page.getByText('Escanéala al ponerla en un rack')
+  const everyPage = ['/', '/etiquetas', `/etiquetas/imprimir?pieza=${id}`, `/p/${id}`, '/lista-inventario']
+
+  const expectOnlyTheBar = async () => {
+    for (const path of everyPage) {
+      await page.goto(path)
+      if (path === '/lista-inventario') await page.getByRole('tab', { name: 'Piezas con QR' }).click()
+      await expect(bar(page).getByRole('link', { name: 'Escanear' })).toBeVisible()
+      await expect(toScanner, path).toHaveCount(1)
+    }
   }
 
-  // Nothing is waiting any more.
+  await signInAs(context, 'editor')
+  await expectOnlyTheBar()
+  await page.goto(`/p/${id}`)
+  await expect(hint).toBeVisible()
+
   asRole('editor', `SELECT public.scan_stock_piece_in(${id}, 'A14', gen_random_uuid())`)
+  await expectOnlyTheBar()
   await page.goto(`/p/${id}`)
   await expect(page.getByTestId('status')).toHaveText('En rack A14')
-  await expect(scanLink).toHaveCount(0)
+  await expect(hint).toHaveCount(0)
 
   const [another] = printLabels(1)
   await signInAs(context, 'viewer')
   for (const path of ['/', `/p/${another}`, '/lista-inventario']) {
     await page.goto(path)
     await expect(page.getByRole('heading', { level: 2 })).toBeVisible()
-    await expect(scanLink).toHaveCount(0)
+    await expect(toScanner).toHaveCount(0)
   }
 })
 

@@ -3,7 +3,6 @@ import { InventoryListClient, InventoryTabs } from "@/components/inventory";
 import { PageShell } from "@/components/PageShell";
 import { ErrorMessage } from "@/components/pieces/ErrorMessage";
 import { PiecesTable } from "@/components/pieces/PiecesTable";
-import { ScanLink } from "@/components/pieces/ScanLink";
 import { createClient } from "@/app/lib/supabase/server";
 import { getCurrentUser } from "@/app/lib/auth/user";
 import { NO_STOCK_PERMISSIONS, type StockPermissions } from "@/app/lib/auth/permissions";
@@ -70,7 +69,7 @@ export default async function ListaInventario() {
             pieceCountsFailed ? (
               <ErrorMessage>No se pudieron cargar las piezas con QR.</ErrorMessage>
             ) : (
-              <PiecesTable counts={pieceCounts} scanLink={<ScanLink permissions={permissions} isPrimary />} />
+              <PiecesTable counts={pieceCounts} />
             )
           }
           manual={

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { InventoryForm } from "@/components/inventory";
 import { PageShell, PageTitle } from "@/components/PageShell";
-import { ScanLink } from "@/components/pieces/ScanLink";
 import { createClient } from "@/app/lib/supabase/server";
 import { getCurrentUser } from "@/app/lib/auth/user";
 
@@ -29,10 +28,7 @@ export default async function Home() {
         Complete los siguientes campos para registrar una pieza de vidrio automotriz
       </PageTitle>
       {permissions.canScan && (
-        <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3">
-          <p className="text-gray-900 dark:text-white">¿La pieza tiene etiqueta QR? Agrégala con la cámara.</p>
-          <ScanLink permissions={permissions} />
-        </div>
+        <p className="mb-6 text-gray-900 dark:text-white">¿La pieza tiene etiqueta QR? Agrégala en Escanear.</p>
       )}
       <div className="card p-6 md:p-8">
         <InventoryForm />

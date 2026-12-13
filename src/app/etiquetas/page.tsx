@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { PageShell, PageTitle } from "@/components/PageShell";
 import { ErrorMessage } from "@/components/pieces/ErrorMessage";
 import { LabelForm } from "@/components/pieces/LabelForm";
-import { ScanLink } from "@/components/pieces/ScanLink";
 import { UnscannedLabels } from "@/components/pieces/UnscannedLabels";
 import { createClient } from "@/app/lib/supabase/server";
 import { getCurrentUser } from "@/app/lib/auth/user";
@@ -42,11 +41,7 @@ export default async function LabelsPage() {
         {error ? (
           <ErrorMessage>No se pudieron cargar las etiquetas sin escanear.</ErrorMessage>
         ) : (
-          <UnscannedLabels
-            pieces={data}
-            total={count ?? data.length}
-            scanLink={<ScanLink permissions={permissions} />}
-          />
+          <UnscannedLabels pieces={data} total={count ?? data.length} />
         )}
       </div>
     </PageShell>
