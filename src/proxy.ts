@@ -11,8 +11,9 @@ export const proxy = createAuthProxy({
 
 export const config = {
   // Next.js reads this statically, so it stays in the app.
-  // Static images excluded: the AuthLayout background must load signed out.
+  // Static files excluded: the AuthLayout background must load signed out, and
+  // the QR reader (.wasm) needs no session check.
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|wasm)$).*)',
   ],
 }

@@ -24,6 +24,12 @@ const SECTIONS: {
     isAllowed: ({ canPrint }) => canPrint,
   },
   {
+    href: "/escanear",
+    label: "Escanear",
+    icon: "M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2M4 12h16",
+    isAllowed: ({ canScan }) => canScan,
+  },
+  {
     href: "/lista-inventario",
     label: "Inventario",
     icon: "M4 6h16M4 10h16M4 14h16M4 18h16",
@@ -47,7 +53,7 @@ export function MainNav({ permissions }: { permissions: StockPermissions }) {
             key={href}
             href={href}
             aria-current={isCurrent ? "page" : undefined}
-            className={`flex-1 min-w-0 min-h-11 px-1 py-1.5 flex flex-col items-center justify-center gap-1 rounded-lg text-xs font-medium whitespace-nowrap transition-colors md:flex-none md:flex-row md:gap-2 md:px-4 md:text-sm ${
+            className={`flex-auto min-h-11 px-1 py-1.5 flex flex-col items-center justify-center gap-1 rounded-lg text-xs font-medium whitespace-nowrap transition-colors md:flex-none md:flex-row md:gap-2 md:px-4 md:text-sm ${
               isCurrent
                 ? "bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-200"
                 : "text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"

@@ -55,6 +55,7 @@ export function UserMenu() {
               Cambiar contraseña
             </Link>
             <button
+              data-leaves-page
               onClick={() => {
                 setMenuOpen(false);
                 signOut();

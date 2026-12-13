@@ -1,4 +1,6 @@
-import type { PieceEvent, StockPiece } from '@/types/pieces'
+import type { PieceEvent, ScanInResponse, StockPiece } from '@/types/pieces'
+import { formatPieceNumber } from './labels.ts'
+import type { QueuedScan } from './scan-queue.ts'
 
 // The server runs on UTC, where an evening print would already be tomorrow.
 const timeZone = 'America/Mexico_City'
@@ -33,4 +35,49 @@ export function describeEvent({ action, ubicacion }: Pick<PieceEvent, 'action' |
     case 'cancelled': return 'Etiqueta cancelada'
     default: return action
   }
+}
+
+export const describeNumber = (pieceId: number) => `No. ${formatPieceNumber(pieceId)}`
+
+/** The alert for a scan that did not add the piece, or null if it did. */
+export function describeAlert(
+  pieceId: number,
+  { result, piece, last }: ScanInResponse
+): { title: string; detail: string | null } | null {
+  const number = describeNumber(pieceId)
+  const detail = piece && last
+    ? `${piece.etiquetado}. ${describeEvent(last)} · ${formatDateTime(last.created_at)} · ${last.actor}`
+    : null
+
+  switch (result) {
+    case 'duplicate_same_rack':
+    case 'duplicate_other_rack':
+      return { title: `${number} ya está en ${piece?.ubicacion}`, detail }
+    case 'already_out':
+      return { title: `${number} ya salió del stock (${piece?.status === 'broken' ? 'rota' : 'vendida'})`, detail }
+    case 'cancelled':
+      return { title: `La etiqueta ${number} está cancelada`, detail }
+    case 'unknown':
+      return { title: `La etiqueta ${number} no existe`, detail }
+    default:
+      return null
+  }
+}
+
+/** One line of the list of scans. Only a scan the server answered is `ok`. */
+export function describeScan(scan: QueuedScan): { tone: 'ok' | 'alert' | 'error' | 'waiting'; text: string } {
+  const number = describeNumber(scan.pieceId)
+
+  if (scan.state === 'done' && scan.response) {
+    const alert = describeAlert(scan.pieceId, scan.response)
+    if (alert) return { tone: 'alert', text: `⚠ ${alert.title}` }
+
+    const verb = { added: 'en', moved: 'movida a', returned: 'regresó al stock en' }[scan.response.result as string]
+    return { tone: 'ok', text: `✓ ${scan.response.piece?.etiquetado} ${number} ${verb} ${scan.rack}` }
+  }
+
+  if (scan.state === 'saving') return { tone: 'waiting', text: `${number} guardando…` }
+
+  const retry = scan.state === 'retrying' ? ', se reintentará solo' : ''
+  return { tone: 'error', text: `${number} No guardado. ${scan.message}${retry}` }
 }

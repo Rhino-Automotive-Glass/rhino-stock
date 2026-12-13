@@ -4,6 +4,7 @@ import { PageShell } from "@/components/PageShell";
 import { ErrorMessage } from "@/components/pieces/ErrorMessage";
 import { LabelSheet } from "@/components/pieces/LabelSheet";
 import { PrintButton } from "@/components/pieces/PrintButton";
+import { ScanLink } from "@/components/pieces/ScanLink";
 import { createClient } from "@/app/lib/supabase/server";
 import { getCurrentUser } from "@/app/lib/auth/user";
 import { parseTypedPiece } from "@/app/lib/pieces/labels";
@@ -44,6 +45,7 @@ export default async function PrintLabelsPage({
         >
           Volver a etiquetas
         </Link>
+        {pieces.length > 0 && <ScanLink permissions={permissions} />}
         {!permissions.canPrint ? (
           <p>Tu cuenta no puede imprimir etiquetas.</p>
         ) : failed ? (

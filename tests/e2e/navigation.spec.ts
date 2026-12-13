@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { PRODUCT, printLabels, sql } from '../api/session.ts'
-import { signInAs } from './helpers.ts'
+import { PRODUCT, asRole, printLabels, sql } from '../api/session.ts'
+import { signInAs, stubProductSearch } from './helpers.ts'
 
 const bar = (page: Page) => page.getByRole('navigation', { name: 'Principal' })
 
@@ -12,11 +12,12 @@ test.beforeEach(async ({ page }) => {
 test('an editor goes back and forth between labels, registering and the stock list', async ({ page, context }) => {
   await signInAs(context, 'editor')
   await page.goto('/')
-  await expect(bar(page).getByRole('link')).toHaveText(['Registrar', 'Etiquetas QR', 'Inventario'])
+  await expect(bar(page).getByRole('link')).toHaveText(['Registrar', 'Etiquetas QR', 'Escanear', 'Inventario'])
 
   for (const [name, path, heading] of [
     ['Etiquetas QR', '/etiquetas', 'Etiquetas QR'],
     ['Registrar', '/', 'Registro de Inventario'],
+    ['Escanear', '/escanear', 'Escanear piezas'],
     ['Etiquetas QR', '/etiquetas', 'Etiquetas QR'],
     ['Inventario', '/lista-inventario', 'Lista de Inventario'],
     ['Registrar', '/', 'Registro de Inventario'],
@@ -50,6 +51,53 @@ test('the print sheet and the page of a piece are not dead ends', async ({ page,
   await page.waitForURL('/lista-inventario')
 })
 
+test('from a new label to the stock list', async ({ page, context }) => {
+  await signInAs(context, 'editor')
+  await stubProductSearch(page)
+  await page.goto('/etiquetas')
+  await page.getByLabel('Producto').fill('RQ0000')
+  await page.getByRole('option', { name: /RQ00003GT/ }).click()
+  await page.getByRole('button', { name: 'Imprimir' }).click()
+  await page.waitForURL(/\/etiquetas\/imprimir/)
+
+  await page.getByRole('main').getByRole('link', { name: 'Escanear piezas' }).click()
+  await page.waitForURL('/escanear')
+  await page.getByLabel('Rack', { exact: true }).fill('A14')
+  await page.getByRole('button', { name: 'Usar este rack' }).click()
+  await page.getByLabel('Número de la etiqueta').fill(sql('SELECT id FROM public.stock_pieces'))
+  await page.getByRole('button', { name: 'Agregar' }).click()
+  await expect(page.getByText('1 pieza guardada')).toBeVisible()
+
+  await bar(page).getByRole('link', { name: 'Inventario' }).click()
+  await expect(page.getByRole('tabpanel').getByRole('row').nth(1)).toHaveText(/RQ00003GT\s*A14\s*1/)
+})
+
+test('scanning is offered where a label is waiting to be added', async ({ page, context }) => {
+  const [id] = printLabels(1)
+  const scanLink = page.getByRole('main').getByRole('link', { name: 'Escanear piezas' })
+  await signInAs(context, 'editor')
+  for (const path of ['/', '/etiquetas', `/etiquetas/imprimir?pieza=${id}`, `/p/${id}`, '/lista-inventario']) {
+    await page.goto(path)
+    if (path === '/lista-inventario') await page.getByRole('tab', { name: 'Piezas con QR' }).click()
+    await scanLink.click()
+    await page.waitForURL('/escanear')
+  }
+
+  // Nothing is waiting any more.
+  asRole('editor', `SELECT public.scan_stock_piece_in(${id}, 'A14', gen_random_uuid())`)
+  await page.goto(`/p/${id}`)
+  await expect(page.getByTestId('status')).toHaveText('En rack A14')
+  await expect(scanLink).toHaveCount(0)
+
+  const [another] = printLabels(1)
+  await signInAs(context, 'viewer')
+  for (const path of ['/', `/p/${another}`, '/lista-inventario']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { level: 2 })).toBeVisible()
+    await expect(scanLink).toHaveCount(0)
+  }
+})
+
 test('the bar only offers what the role can do', async ({ page, context }) => {
   for (const role of ['viewer', 'quality_assurance'] as const) {
     await signInAs(context, role)
@@ -64,10 +112,10 @@ for (const width of [320, 390]) {
   test(`the bar fits a phone ${width} px wide`, async ({ page, context }) => {
     await page.setViewportSize({ width, height: 700 })
     await signInAs(context, 'super_admin')
-    for (const path of ['/', '/etiquetas', '/lista-inventario']) {
+    for (const path of ['/', '/etiquetas', '/escanear', '/lista-inventario']) {
       await page.goto(path)
       const links = await bar(page).getByRole('link').all()
-      expect(links.length).toBeGreaterThanOrEqual(3)
+      expect(links.length).toBe(4)
       let previousRight = 0
       for (const link of links) {
         const box = (await link.boundingBox())!
