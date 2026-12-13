@@ -40,6 +40,18 @@ Decisions that the [plan](2026-12-12-qr-stock-labels.md) did not make. Each line
 - links inside the app also ask before leaving with unsaved scans — beforeunload does not fire for in-app links — none
 - .wasm added to the proxy's static-file exclusions — it needs no session, and a redirect to /login would break the reader — the file is public open-source code
 
+### Asking before adding (owner's request, 2026-12-13)
+
+This replaces "each scan is saved at once" in the design, for Entrada only.
+
+- a label that was read makes a sound and opens "¿Agregar RQ00003GT No. 000123 al rack A14?"; only "Sí" sends it — the owner asked for it — two taps more per piece than before
+- a piece that is already in stock, sold or cancelled gets its alert straight away, without the question — the alert already asks what to do ("Mover", "Regresar al stock")
+- a piece already accepted and still being saved is not asked again — a "No" could not stop the first answer
+- if the product cannot be looked up in 5 seconds, the question shows only the number — a bad connection should not stop the person
+- whatever dialog is open stays until it is answered — another one taking its place would get the tap
+- Salida does not ask per piece — its list is checked before "Registrar salida"
+- the page asks iPhones for "playback" audio — otherwise the silent switch mutes the sounds — it may pause music that is playing; not checked on a real iPhone
+
 ## Scanning out
 
 - Entrada and Salida are links (/escanear?modo=salida), not buttons — reloading keeps the mode, and the leave warning for links covers the switch — none

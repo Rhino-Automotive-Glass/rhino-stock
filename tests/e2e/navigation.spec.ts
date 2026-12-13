@@ -66,6 +66,7 @@ test('from a new label to the stock list', async ({ page, context }) => {
   await page.getByRole('button', { name: 'Usar este rack' }).click()
   await page.getByLabel('Número de la etiqueta').fill(sql('SELECT id FROM public.stock_pieces'))
   await page.getByRole('button', { name: 'Agregar' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Sí', exact: true }).click()
   await expect(page.getByText('1 pieza guardada')).toBeVisible()
 
   await bar(page).getByRole('link', { name: 'Inventario' }).click()

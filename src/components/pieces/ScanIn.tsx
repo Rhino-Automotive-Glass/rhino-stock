@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { getJson } from "@/app/lib/pieces/client";
 import { normalizeRack } from "@/app/lib/pieces/labels";
-import { describeAlert, describeScan } from "@/app/lib/pieces/text";
+import { describeAlert, describeNumber, describeScan } from "@/app/lib/pieces/text";
+import type { StockPiece } from "@/types/pieces";
 import { ScanAlert } from "./ScanAlert";
 import { Scanner, playSound } from "./Scanner";
 import { TypedPiece } from "./TypedPiece";
@@ -16,11 +18,29 @@ const toneClass = {
   waiting: "text-gray-500 dark:text-gray-400",
 };
 
+// The person is waiting in front of the label. Without an answer by then, the
+// question shows only the number.
+const LOOKUP_MS = 5000;
+
+/** "Add this piece?" Nothing is sent until the person says yes. */
+interface Question {
+  pieceId: number;
+  /** The rack chosen when it was scanned, whatever is chosen now. */
+  rack: string;
+  /** Null when the product could not be looked up. */
+  etiquetado: string | null;
+  /** The product was looked up, or could not be. */
+  isReady: boolean;
+}
+
 export function ScanIn({ racks, userId }: { racks: string[]; userId: string }) {
   const [rack, setRack] = useState<string | null>(null);
   const [isChoosingRack, setIsChoosingRack] = useState(true);
   const [sawUnknownCode, setSawUnknownCode] = useState(false);
   const { scans, getQueue } = useScanQueue(userId);
+  // Oldest first: two labels can be in the white frame together.
+  const [questions, setQuestions] = useState<Question[]>([]);
+  const [openDialog, setOpenDialog] = useState<string | null>(null);
 
   const announced = useRef<Map<string, "ok" | "alert">>(null);
   useEffect(() => {
@@ -42,10 +62,18 @@ export function ScanIn({ racks, userId }: { racks: string[]; userId: string }) {
     "Hay piezas sin guardar. ¿Salir de todos modos?"
   );
 
-  // One alert at a time, oldest first.
-  const alerting = scans.findLast(
-    (scan) => scan.response && describeAlert(scan.pieceId, scan.response) && !scan.isAlertClosed
-  );
+  // One at a time, oldest first. The one that is open stays until it is answered:
+  // another one taking its place would get the tap meant for this one.
+  const question = questions.at(0);
+  const dialogs = scans
+    .filter((scan) => scan.response && describeAlert(scan.pieceId, scan.response) && !scan.isAlertClosed)
+    .map(({ scanId }) => scanId)
+    .reverse();
+  if (question?.isReady) dialogs.push(`question-${question.pieceId}`);
+  const dialog = openDialog !== null && dialogs.includes(openDialog) ? openDialog : (dialogs.at(0) ?? null);
+  if (dialog !== openDialog) setOpenDialog(dialog);
+
+  const alerting = scans.find(({ scanId }) => scanId === dialog);
   const alert = alerting?.response && describeAlert(alerting.pieceId, alerting.response);
   const closeAlert = () => alerting && getQueue().closeAlert(alerting.scanId);
 
@@ -63,8 +91,36 @@ export function ScanIn({ racks, userId }: { racks: string[]; userId: string }) {
         ? confirmAs("return", "Regresar al stock")
         : undefined;
 
-  const handleScan = (pieceId: number) => {
-    if (rack !== null) getQueue().add(pieceId, rack);
+  const closeQuestion = (pieceId: number) =>
+    setQuestions((asked) => asked.filter((question) => question.pieceId !== pieceId));
+
+  const handleScan = async (pieceId: number) => {
+    if (rack === null) return;
+    playSound("scan");
+
+    // The person already said yes and it is still being saved. A "no" now could
+    // not stop it, so it is not asked again.
+    if (scans.some((scan) => scan.state !== "done" && scan.pieceId === pieceId && scan.rack === rack)) {
+      return getQueue().add(pieceId, rack);
+    }
+
+    setQuestions((asked) => [...asked, { pieceId, rack, etiquetado: null, isReady: false }]);
+    const found = await getJson<{ piece: StockPiece }>(`/api/pieces/${pieceId}`, fetch, LOOKUP_MS);
+    const piece = found.ok ? found.value.piece : null;
+
+    // Only a label that was never scanned can be added. For any other, sending
+    // the scan changes nothing: it gets the alert that says where the piece is.
+    if (piece && piece.status !== "printed") {
+      closeQuestion(pieceId);
+      return getQueue().add(pieceId, rack);
+    }
+    setQuestions((asked) =>
+      asked.map((question) =>
+        question.pieceId === pieceId
+          ? { ...question, etiquetado: piece?.etiquetado ?? null, isReady: true }
+          : question
+      )
+    );
   };
   // Pieces, not scans: one that was added and then moved is still one.
   const savedCount = new Set(
@@ -97,14 +153,19 @@ export function ScanIn({ racks, userId }: { racks: string[]; userId: string }) {
       {rack !== null && (
         <>
           <Scanner
-            paused={alert != null || sawUnknownCode || isChoosingRack}
+            paused={dialog !== null || questions.length > 0 || sawUnknownCode || isChoosingRack}
             onScan={handleScan}
             onUnknown={() => {
               setSawUnknownCode(true);
               playSound("alert");
             }}
           />
-          {!isChoosingRack && <TypedPiece onScan={handleScan} />}
+          {question && !question.isReady && (
+            <p role="status" className="text-sm text-gray-500 dark:text-gray-400">
+              Buscando {describeNumber(question.pieceId)}…
+            </p>
+          )}
+          {!isChoosingRack && <TypedPiece onScan={handleScan} disabled={questions.length > 0} />}
         </>
       )}
 
@@ -139,7 +200,28 @@ export function ScanIn({ racks, userId }: { racks: string[]; userId: string }) {
       )}
 
       {alert ? (
-        <ScanAlert title={alert.title} detail={alert.detail} action={alertAction} onClose={closeAlert} />
+        <ScanAlert
+          key={dialog}
+          title={alert.title}
+          detail={alert.detail}
+          action={alertAction}
+          onClose={closeAlert}
+        />
+      ) : question && dialog !== null ? (
+        <ScanAlert
+          key={dialog}
+          isQuestion
+          title={`¿Agregar ${question.etiquetado ? `${question.etiquetado} ` : ""}${describeNumber(question.pieceId)} al rack ${question.rack}?`}
+          action={{
+            label: "Sí",
+            onClick: () => {
+              closeQuestion(question.pieceId);
+              getQueue().add(question.pieceId, question.rack);
+            },
+          }}
+          closeLabel="No"
+          onClose={() => closeQuestion(question.pieceId)}
+        />
       ) : (
         sawUnknownCode && (
           <ScanAlert

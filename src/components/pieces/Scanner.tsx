@@ -12,18 +12,35 @@ const UNKNOWN_CODE = 0;
 
 let audio: AudioContext | undefined;
 
-/** A short high note when a piece is saved, two low ones for an alert. */
-export function playSound(kind: "ok" | "alert") {
-  // Phones only allow sound that starts with a tap: scanning does.
+// [seconds to wait, pitch]
+const notes = {
+  scan: [[0, 880]],
+  ok: [[0, 1200]],
+  alert: [[0, 320], [0.25, 240]],
+};
+
+/** Phones only allow sound that starts with a tap: scanning does. */
+function wakeAudio() {
+  // An iPhone with its ringer on silent mutes a web page, unless the page says
+  // that its sound is the point. Only Safari has this.
+  const { audioSession } = navigator as Navigator & { audioSession?: { type: string } };
+  if (audioSession) audioSession.type = "playback";
+
   audio ??= new AudioContext();
   void audio.resume();
+  return audio;
+}
 
-  for (const [delay, pitch] of kind === "ok" ? [[0, 1200]] : [[0, 320], [0.25, 240]]) {
+/** One note when a label is read, a higher one when a piece is saved, two low ones for an alert. */
+export function playSound(kind: keyof typeof notes) {
+  const audio = wakeAudio();
+
+  for (const [delay, pitch] of notes[kind]) {
     const start = audio.currentTime + delay;
     const tone = audio.createOscillator();
     const volume = audio.createGain();
     tone.frequency.value = pitch;
-    tone.type = kind === "ok" ? "sine" : "square";
+    tone.type = kind === "alert" ? "square" : "sine";
     volume.gain.setValueAtTime(0.3, start);
     volume.gain.exponentialRampToValueAtTime(0.001, start + 0.2);
     tone.connect(volume).connect(audio.destination);
@@ -54,7 +71,7 @@ async function loadDetector() {
 }
 
 interface ScannerProps {
-  /** While an alert is open. The camera stays on, but nothing is scanned. */
+  /** While an alert or a question is open. The camera stays on, but nothing is scanned. */
   paused: boolean;
   onScan: (pieceId: number) => void;
   /** A QR code that is not one of our labels. */
@@ -173,8 +190,7 @@ export function Scanner({ paused, onScan, onUnknown }: ScannerProps) {
       <button
         type="button"
         onClick={() => {
-          audio ??= new AudioContext();
-          void audio.resume();
+          wakeAudio();
           setState("on");
         }}
         className="btn btn-primary btn-md w-full"

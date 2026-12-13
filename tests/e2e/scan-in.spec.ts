@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { formatPieceNumber, pieceUrl } from '../../src/app/lib/pieces/labels.ts'
 import { PRODUCT, asRole, printLabels, sql } from '../api/session.ts'
 import { signInAs } from './helpers.ts'
@@ -25,6 +25,30 @@ async function type(page: Page, id: number) {
   await page.getByRole('button', { name: 'Agregar' }).click()
 }
 
+const answer = (page: Page, text: 'Sí' | 'No') =>
+  alert(page).getByRole('button', { name: text, exact: true }).click()
+
+async function add(page: Page, id: number) {
+  await type(page, id)
+  await answer(page, 'Sí')
+}
+
+/** Remembers every note the page plays. Returns their pitches so far. */
+async function listen(context: BrowserContext) {
+  await context.addInitScript(() => {
+    const create = AudioContext.prototype.createOscillator
+    const notes: OscillatorNode[] = []
+    Object.assign(window, { notes })
+    AudioContext.prototype.createOscillator = function () {
+      const note = create.call(this)
+      notes.push(note)
+      return note
+    }
+  })
+  return (page: Page) => page.evaluate(() =>
+    (window as unknown as { notes: OscillatorNode[] }).notes.map((note) => note.frequency.value))
+}
+
 const openFromBar = (page: Page) =>
   page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Escanear' }).click()
 
@@ -36,6 +60,152 @@ async function startScanning(page: Page, rack = 'a14') {
 
 test.beforeEach(() => { sql('TRUNCATE public.stock_pieces, public.stock_piece_events') })
 
+test('a scanned label makes a sound and asks, and is added only after "Sí"', async () => {
+  const [id] = printLabels(1)
+  await launchWithCamera([[pieceUrl(id), 3]], async (context) => {
+    const pitches = await listen(context)
+    await signInAs(context, 'editor')
+    const page = await context.newPage()
+    await startScanning(page)
+
+    await expect(alert(page)).toContainText(`¿Agregar ${PRODUCT.code} ${no(id)} al rack A14?`)
+    expect(await pitches(page)).toHaveLength(1)
+    await page.waitForTimeout(2500)
+    expect(await pitches(page), 'one sound, however long the label stays in view').toHaveLength(1)
+    await expect(scans(page)).toHaveCount(0)
+    expect(history(id)).toBe('printed')
+
+    await answer(page, 'Sí')
+    await expect(alert(page)).toHaveCount(0)
+    await expect(scans(page)).toHaveText([new RegExp(`✓.*${no(id)}.*A14`)])
+    expect(state(id)).toBe('in_rack@A14')
+    const [scanned, saved] = await pitches(page)
+    expect(saved, 'saved sounds different from scanned').not.toBe(scanned)
+  })
+})
+
+test('"No" adds nothing, and asks again only when the label is shown again', async () => {
+  const [id] = printLabels(1)
+  await launchWithCamera([[pieceUrl(id), 5], [null, 4]], async (context) => {
+    await signInAs(context, 'editor')
+    const page = await context.newPage()
+    await startScanning(page)
+    await expect(alert(page)).toContainText('¿Agregar')
+    await answer(page, 'No')
+    await page.waitForTimeout(1000)
+    await expect(alert(page)).toHaveCount(0)
+    await expect(scans(page)).toHaveCount(0)
+    expect(history(id)).toBe('printed')
+    await expect(alert(page)).toContainText(`¿Agregar ${PRODUCT.code} ${no(id)}`, { timeout: 15_000 })
+  })
+})
+
+test('two labels in the white frame are asked one at a time', async () => {
+  const [left, right] = printLabels(2)
+  await launchWithCamera([
+    [[{ text: pieceUrl(left), x: 0.3, y: 0.5 }, { text: pieceUrl(right), x: 0.7, y: 0.5 }], 3],
+  ], async (context) => {
+    await signInAs(context, 'editor')
+    const page = await context.newPage()
+    await startScanning(page)
+    await expect(alert(page)).toHaveCount(1)
+    const isLeftFirst = (await alert(page).textContent())!.includes(no(left))
+    const [first, second] = isLeftFirst ? [left, right] : [right, left]
+    await answer(page, 'No')
+    await expect(alert(page)).toContainText(no(second))
+    await answer(page, 'Sí')
+    await expect(scans(page)).toHaveText([new RegExp(`✓.*${no(second)}`)])
+    expect([state(first), state(second)]).toEqual(['printed', 'in_rack@A14'])
+  }, { width: 640, height: 480 })
+})
+
+test('a piece that is already in stock is never offered as new', async ({ page, context }) => {
+  const [id] = printLabels(1)
+  putIn(id, 'A14')
+  await signInAs(context, 'editor')
+  await page.goto('/escanear')
+  await chooseRack(page, 'A14')
+  const titles: string[] = []
+  await page.exposeFunction('sawDialog', (title: string) => titles.push(title))
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      const title = document.querySelector('[role=alertdialog] h3')?.textContent
+      if (title) (window as unknown as { sawDialog: (title: string) => void }).sawDialog(title)
+    }).observe(document.body, { childList: true, subtree: true, characterData: true })
+  })
+  await type(page, id)
+  await expect(alert(page)).toContainText(`${no(id)} ya está en A14`)
+  expect(titles.filter((title) => title.includes('¿Agregar'))).toEqual([])
+})
+
+test('without connection it still asks, and a piece already accepted is not asked twice', async ({ page, context }) => {
+  const [id] = printLabels(1)
+  await signInAs(context, 'editor')
+  await page.goto('/escanear')
+  await chooseRack(page, 'A14')
+  await page.route('**/api/pieces/**', (route) => route.abort())
+  await type(page, id)
+  await expect(alert(page)).toContainText(`¿Agregar ${no(id)} al rack A14?`)
+  await answer(page, 'Sí')
+  await expect(scans(page)).toHaveText([/No guardado.*Sin conexión/])
+
+  // A "No" here would be a lie: the first answer is still being saved.
+  await type(page, id)
+  await page.waitForTimeout(500)
+  await expect(alert(page)).toHaveCount(0)
+  await expect(scans(page)).toHaveCount(1)
+  await page.unroute('**/api/pieces/**')
+  await expect(scans(page)).toHaveText([/✓.*en A14/], { timeout: 15_000 })
+  expect(history(id)).toBe('printed,scanned_in')
+})
+
+test('a warning that arrives late waits behind the open question', async ({ page, context }) => {
+  const [first, second] = printLabels(2)
+  await signInAs(context, 'editor')
+  await page.goto('/escanear')
+  await chooseRack(page, 'A14')
+  let answerFirst = () => {}
+  const isHeld = new Promise<void>((resolve) => { answerFirst = resolve })
+  await page.route('**/api/pieces/in', async (route) => { await isHeld; await route.continue() }, { times: 1 })
+  await add(page, first)
+  putIn(first, 'B35') // another phone is faster
+  await type(page, second)
+  await expect(alert(page)).toContainText(`¿Agregar ${PRODUCT.code} ${no(second)}`)
+
+  answerFirst()
+  await expect(scans(page)).toHaveText([/ya está en B35/])
+  await expect(alert(page)).toContainText(`¿Agregar ${PRODUCT.code} ${no(second)}`)
+  await answer(page, 'No')
+  await expect(alert(page)).toContainText(`${no(first)} ya está en B35`)
+  expect([state(first), state(second)]).toEqual(['in_rack@B35', 'printed'])
+})
+
+test('on a very slow connection the question comes without the product', async ({ page, context }) => {
+  const [id] = printLabels(1)
+  await signInAs(context, 'editor')
+  await page.goto('/escanear')
+  await chooseRack(page, 'A14')
+  await page.route(`**/api/pieces/${id}`, () => {}) // never answered
+  await type(page, id)
+  await expect(page.getByText(`Buscando ${no(id)}…`)).toBeVisible()
+  await expect(alert(page)).toContainText(`¿Agregar ${no(id)} al rack A14?`)
+  await answer(page, 'Sí')
+  await expect(scans(page)).toHaveText([/✓.*en A14/])
+})
+
+test('an iPhone on silent is asked to play the sounds anyway', async () => {
+  await launchWithCamera([[null, 5]], async (context) => {
+    await context.addInitScript(() => {
+      Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' } })
+    })
+    await signInAs(context, 'editor')
+    const page = await context.newPage()
+    await startScanning(page)
+    expect(await page.evaluate(() => (navigator as unknown as { audioSession: { type: string } }).audioSession.type))
+      .toBe('playback')
+  })
+})
+
 test('a label held in view is added once, and everything comes from this app', async () => {
   const [id] = printLabels(1)
   await launchWithCamera([[pieceUrl(id), 3]], async (context) => {
@@ -44,6 +214,7 @@ test('a label held in view is added once, and everything comes from this app', a
     const requests: string[] = []
     page.on('request', (request) => requests.push(request.url()))
     await startScanning(page)
+    await answer(page, 'Sí')
 
     await expect(scans(page)).toHaveText([new RegExp(`✓.*${PRODUCT.code}.*${no(id)}.*A14`)])
     await page.waitForTimeout(3000)
@@ -65,6 +236,7 @@ test('the same piece scanned again raises an alert and is not counted twice', as
     await signInAs(context, 'editor')
     const page = await context.newPage()
     await startScanning(page)
+    await answer(page, 'Sí')
 
     await expect(alert(page)).toContainText(`${no(id)} ya está en A14`, { timeout: 15_000 })
     await expect(alert(page)).toContainText('editor@example.test')
@@ -143,8 +315,7 @@ test('codes that are not our labels, cancelled labels and numbers nobody printed
     await expect(alert(page)).toContainText(`La etiqueta ${no(cancelled)} está cancelada`)
     await alert(page).getByRole('button', { name: 'Entendido' }).click()
 
-    await page.getByLabel('Número de la etiqueta').fill('999999')
-    await page.getByRole('button', { name: 'Agregar' }).click()
+    await add(page, 999999)
     await expect(alert(page)).toContainText('La etiqueta No. 999999 no existe')
   })
 })
@@ -156,6 +327,7 @@ test('without connection a scan is never shown as saved, and is saved later', as
     const page = await context.newPage()
     await page.route('**/api/pieces/in', (route) => route.abort())
     await startScanning(page)
+    await answer(page, 'Sí')
     await expect(scans(page)).toHaveText([/No guardado.*Sin conexión/])
     await expect(scans(page).first()).not.toContainText('✓')
     expect(state(id)).toBe('printed')
@@ -186,8 +358,7 @@ test('when the session ends the scan is not saved and the person is told', async
     await page.getByLabel('Rack', { exact: true }).fill('A14')
     await page.getByRole('button', { name: 'Usar este rack' }).click()
     await context.clearCookies()
-    await page.getByLabel('Número de la etiqueta').fill(String(id))
-    await page.getByRole('button', { name: 'Agregar' }).click()
+    await add(page, id)
     await expect(scans(page)).toHaveText([/No guardado.*Tu sesión terminó/])
     expect(state(id)).toBe('printed')
 
@@ -205,15 +376,11 @@ test('changing the rack keeps the earlier scans where they were', async () => {
     await page.goto('/escanear')
     await page.getByLabel('Rack', { exact: true }).fill('A14')
     await page.getByRole('button', { name: 'Usar este rack' }).click()
-    const type = async (id: number) => {
-      await page.getByLabel('Número de la etiqueta').fill(formatPieceNumber(id))
-      await page.getByRole('button', { name: 'Agregar' }).click()
-    }
-    await type(first)
+    await add(page, first)
     await page.getByRole('button', { name: 'Cambiar', exact: true }).click()
     await page.getByLabel('Rack', { exact: true }).fill('b 35')
     await page.getByRole('button', { name: 'Usar este rack' }).click()
-    await type(second)
+    await add(page, second)
     await expect(scans(page)).toHaveText([/✓.*B 35/, /✓.*A14/])
     expect([state(first), state(second)]).toEqual(['in_rack@A14', 'in_rack@B 35'])
   })
@@ -237,6 +404,7 @@ test('only the label inside the white frame is scanned', async () => {
     await signInAs(context, 'editor')
     const page = await context.newPage()
     await startScanning(page)
+    await answer(page, 'Sí')
     await expect(scans(page).last()).toHaveText(/✓/)
     expect(await page.evaluate(() => {
       const { videoWidth, videoHeight } = document.querySelector('video')!
@@ -246,7 +414,9 @@ test('only the label inside the white frame is scanned', async () => {
     expect([state(aimed), state(neighbour)]).toEqual(['in_rack@A14', 'printed'])
 
     // Aimed at for the first time: a new piece, not a duplicate.
-    await expect(scans(page)).toHaveText([new RegExp(`✓.*${no(neighbour)}`), new RegExp(`✓.*${no(aimed)}`)], { timeout: 15_000 })
+    await expect(alert(page)).toContainText(`¿Agregar ${PRODUCT.code} ${no(neighbour)}`, { timeout: 15_000 })
+    await answer(page, 'Sí')
+    await expect(scans(page)).toHaveText([new RegExp(`✓.*${no(neighbour)}`), new RegExp(`✓.*${no(aimed)}`)])
     await expect(alert(page)).toHaveCount(0)
   }, { width: 720, height: 1280 })
 })
@@ -262,7 +432,7 @@ test('going back, or reloading, does not lose a scan that is not saved', async (
   await alert(page).getByRole('button', { name: 'Entendido' }).click()
 
   await page.route('**/api/pieces/in', (route) => route.abort())
-  await type(page, first)
+  await add(page, first)
   await expect(scans(page).first()).toHaveText(/No guardado/)
   await page.goBack()
   await expect(page).toHaveURL(/3100\/$/)
@@ -272,7 +442,7 @@ test('going back, or reloading, does not lose a scan that is not saved', async (
   await expect(alert(page), 'an alert that was closed').toHaveCount(0)
 
   await chooseRack(page, 'B35')
-  await type(page, second)
+  await add(page, second)
   await expect(scans(page).first()).toHaveText(/No guardado/)
   page.once('dialog', (question) => question.accept())
   await page.reload()
@@ -284,27 +454,19 @@ test('going back, or reloading, does not lose a scan that is not saved', async (
 
 test('coming back to the list does not repeat the sounds of earlier scans', async ({ page, context }) => {
   const ids = printLabels(2)
-  await context.addInitScript(() => {
-    const create = AudioContext.prototype.createOscillator
-    Object.assign(window, { tones: 0 })
-    AudioContext.prototype.createOscillator = function () {
-      (window as unknown as { tones: number }).tones++
-      return create.call(this)
-    }
-  })
-  const tones = () => page.evaluate(() => (window as unknown as { tones: number }).tones)
+  const pitches = await listen(context)
   await signInAs(context, 'editor')
   await page.goto('/')
   await openFromBar(page)
   await chooseRack(page, 'A14')
-  for (const id of ids) await type(page, id)
+  for (const id of ids) await add(page, id)
   await expect(scans(page)).toHaveText([/✓/, /✓/])
-  expect(await tones()).toBe(2)
+  expect(await pitches(page), 'scanned and saved, twice').toHaveLength(4)
   await page.goBack()
   await openFromBar(page)
   await expect(scans(page)).toHaveText([/✓/, /✓/])
   await page.waitForTimeout(500)
-  expect(await tones()).toBe(2)
+  expect(await pitches(page)).toHaveLength(4)
 })
 
 test('signing out with unsaved scans asks first, and nobody else gets them', async ({ page, context }) => {
@@ -313,7 +475,7 @@ test('signing out with unsaved scans asks first, and nobody else gets them', asy
   await page.goto('/escanear')
   await chooseRack(page, 'A14')
   await page.route('**/api/pieces/in', (route) => route.abort())
-  await type(page, id)
+  await add(page, id)
   await expect(scans(page)).toHaveText([/No guardado/])
 
   const signOut = async () => {
@@ -347,7 +509,7 @@ test('a piece moved to another rack is still one piece', async ({ page, context 
   await signInAs(context, 'editor')
   await page.goto('/escanear')
   await chooseRack(page, 'A14')
-  await type(page, id)
+  await add(page, id)
   await expect(page.getByText('1 pieza guardada')).toBeVisible()
   await page.getByRole('button', { name: 'Cambiar', exact: true }).click()
   await chooseRack(page, 'B35')
@@ -382,6 +544,7 @@ test('the camera comes back after the phone was locked', async () => {
     await signInAs(context, 'editor')
     const page = await context.newPage()
     await startScanning(page)
+    await answer(page, 'Sí')
     await expect(scans(page)).toHaveCount(1)
     await page.evaluate(() => {
       const stream = document.querySelector('video')!.srcObject as MediaStream
@@ -400,8 +563,7 @@ test('without camera access there are instructions, and typing still works', asy
   await signInAs(context, 'editor')
   await startScanning(page)
   await expect(page.getByText('No se pudo usar la cámara')).toBeVisible()
-  await page.getByLabel('Número de la etiqueta').fill(formatPieceNumber(id))
-  await page.getByRole('button', { name: 'Agregar' }).click()
+  await add(page, id)
   await expect(scans(page)).toHaveText([new RegExp(`✓.*${no(id)}`)])
 
   await page.getByLabel('Número de la etiqueta').fill('RQ00003GT')

@@ -54,5 +54,5 @@ export const postJson = <T>(
     timeoutMs
   )
 
-export const getJson = <T>(url: string, fetcher: typeof fetch = fetch) =>
-  send<T>(url, {}, fetcher, TIMEOUT_MS)
+export const getJson = <T>(url: string, fetcher: typeof fetch = fetch, timeoutMs = TIMEOUT_MS) =>
+  send<T>(url, {}, fetcher, timeoutMs)
