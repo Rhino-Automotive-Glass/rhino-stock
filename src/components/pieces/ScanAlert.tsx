@@ -3,13 +3,23 @@
 interface ScanAlertProps {
   title: string;
   detail?: string | null;
+  /** A question has nothing wrong in it, so it does not look like a warning. */
+  isQuestion?: boolean;
   /** What the person can do besides closing it. */
   action?: { label: string; onClick: () => void };
+  closeLabel?: string;
   onClose: () => void;
 }
 
 /** Covers the page until the person closes it, so it cannot be missed. */
-export function ScanAlert({ title, detail, action, onClose }: ScanAlertProps) {
+export function ScanAlert({
+  title,
+  detail,
+  isQuestion = false,
+  action,
+  closeLabel = "Entendido",
+  onClose,
+}: ScanAlertProps) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div
@@ -17,10 +27,12 @@ export function ScanAlert({ title, detail, action, onClose }: ScanAlertProps) {
         aria-modal="true"
         aria-labelledby="scan-alert-title"
         aria-describedby={detail ? "scan-alert-detail" : undefined}
-        className="w-full max-w-md rounded-xl border-4 border-amber-500 bg-white dark:bg-gray-800 p-6 space-y-4"
+        className={`w-full max-w-md rounded-xl border-4 bg-white dark:bg-gray-800 p-6 space-y-4 ${
+          isQuestion ? "border-blue-600" : "border-amber-500"
+        }`}
       >
-        <h3 id="scan-alert-title" className="text-xl font-semibold text-gray-900 dark:text-white">
-          ⚠ {title}
+        <h3 id="scan-alert-title" className="text-xl font-semibold break-words text-gray-900 dark:text-white">
+          {isQuestion ? title : `⚠ ${title}`}
         </h3>
         {detail && (
           <p id="scan-alert-detail" className="text-gray-700 dark:text-gray-200 break-words">
@@ -39,7 +51,7 @@ export function ScanAlert({ title, detail, action, onClose }: ScanAlertProps) {
             onClick={onClose}
             className="btn btn-md w-full border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"
           >
-            Entendido
+            {closeLabel}
           </button>
         </div>
       </div>
