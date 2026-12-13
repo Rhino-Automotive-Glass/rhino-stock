@@ -18,8 +18,8 @@ Vercel needs `NPM_TOKEN` too. `.env.local` needs `NEXT_PUBLIC_SUPABASE_URL` and
 
 ## Permissions
 
-What a person can do comes from the `stock.*.inventory` permissions in Rhino Access: role grants plus
-per-user overrides. `src/app/lib/auth/permissions.ts` reads them once per request; the API refuses what
+What a person can do comes from the `stock.*` permissions in Rhino Access: role grants plus per-user
+overrides. `src/app/lib/auth/permissions.ts` reads them once per request; the API refuses what
 is missing and the pages hide it. Row level security on `product_stock` checks the same permissions.
 
 | Permission | Allows | Roles |
@@ -28,11 +28,43 @@ is missing and the pages hide it. Row level security on `product_stock` checks t
 | `adjust_inventory` | Change label, location or a count | super_admin, admin, editor, quality_assurance |
 | `approve` | Confirm a row and see both counts | super_admin, admin, quality_assurance |
 | `delete` | Delete a row | super_admin, admin |
+| `print` (resource `labels`) | Print, reprint and cancel QR labels | super_admin, admin, editor |
+| `scan` | Scan pieces in, between racks and out | super_admin, admin, editor |
 
 Every role can view the list. Editing a confirmed row needs `approve` as well as `adjust_inventory`, so
 editors cannot change it. The database also refuses any name in the `*_por` columns other than the
-caller's own email. The SQL is in `supabase/migrations/20261212*`, applied in production by hand in the
-Supabase SQL editor on 2026-12-12 (never `supabase db push`).
+caller's own email. The SQL is in `supabase/migrations/`, applied in production by hand in the Supabase
+SQL editor (never `supabase db push`); the header of each file says whether it is applied.
+
+## QR labels
+
+Every piece of glass that passes the spec check gets a label with its own number.
+
+- `/etiquetas` prints labels, and lists those that were never scanned. `LABEL` in
+  `src/app/lib/pieces/labels.ts` is the label size.
+- `/escanear` puts pieces in a rack (Entrada) and takes them out when sold or broken (Salida).
+- `/p/<number>` is the page a label's QR code opens, with the history of that piece. The address is
+  printed on real labels, so it must keep working.
+
+`stock_pieces` has one row per label and `stock_piece_events` its history. The app can only read them:
+changes go through the `*_stock_*` database functions, which check the permission, lock the piece and
+recognise a repeated request by its `scan_id`. That is what makes the duplicate alert reliable with
+several phones at once. The design is in `docs/superpowers/specs/2026-12-12-qr-stock-labels-design.md`.
+
+The QR reader (`public/zxing_reader.wasm`) is copied from `node_modules` before `dev` and `build`.
+
+## Tests
+
+```bash
+npm test           # helpers, no setup
+npm run test:db    # database rules and permissions
+npm run test:api   # API routes
+npm run test:e2e   # browser, with a recorded video as the camera
+```
+
+The last three use a local Supabase on its own ports (`tests/stack`), never production. They need Docker,
+the Supabase CLI, `psql`, Chrome, and `rhino-product-code-description` checked out next to this repo: it
+has the production schema. `(cd tests/stack && supabase stop)` stops it.
 
 ## Getting Started
 

@@ -36,9 +36,9 @@ test('a connection that drops in the middle of the answer can be retried', async
 
 test('a server error can be retried', async () => {
   assert.deepEqual(await postJson('/api/x', {}, answer({ error: 'Error al guardar' }, 500)),
-    { ok: false, retry: true, message: 'Error al guardar' })
+    { ok: false, retry: true, message: 'Error al guardar', body: { error: 'Error al guardar' } })
   assert.deepEqual(await postJson('/api/x', {}, async () => new Response('<html>', { status: 503 })),
-    { ok: false, retry: true, message: 'El servidor no respondió' })
+    { ok: false, retry: true, message: 'El servidor no respondió', body: null })
 })
 
 test('a login page is an ended session, never a success', async () => {
@@ -53,11 +53,17 @@ test('a login page is an ended session, never a success', async () => {
 
 test('a refusal keeps the message of the server and is not retried', async () => {
   assert.deepEqual(await postJson('/api/x', {}, answer({ error: 'No tienes permiso' }, 403)),
-    { ok: false, retry: false, message: 'No tienes permiso' })
+    { ok: false, retry: false, message: 'No tienes permiso', body: { error: 'No tienes permiso' } })
 })
 
 test('getJson follows the same rules', async () => {
   assert.deepEqual(await getJson('/api/x', answer({ a: 1 })), { ok: true, value: { a: 1 } })
   assert.deepEqual(await getJson('/api/x', answer({ error: 'Esta etiqueta no existe' }, 404)),
-    { ok: false, retry: false, message: 'Esta etiqueta no existe' })
+    { ok: false, retry: false, message: 'Esta etiqueta no existe', body: { error: 'Esta etiqueta no existe' } })
+})
+
+test('a refusal hands back everything the server said', async () => {
+  const body = { error: 'No se registró', pieces: [{ id: 1 }] }
+  assert.deepEqual(await postJson('/api/x', {}, answer(body, 409)),
+    { ok: false, retry: false, message: 'No se registró', body })
 })

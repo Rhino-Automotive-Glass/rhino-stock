@@ -1,7 +1,10 @@
-/** `retry`: the same request may work later, and is safe to send again. */
+/**
+ * `retry`: nobody knows if it was saved; the same request may work later and is
+ * safe to send again. `body`: what the server answered, if it did.
+ */
 export type Saved<T> =
   | { ok: true; value: T }
-  | { ok: false; retry: boolean; message: string }
+  | { ok: false; retry: boolean; message: string; body?: unknown }
 
 const TIMEOUT_MS = 15_000
 
@@ -34,6 +37,7 @@ async function send<T>(
     ok: false,
     retry: response.status >= 500,
     message: (body as { error?: string } | null)?.error ?? 'El servidor no respondió',
+    body,
   }
 }
 
