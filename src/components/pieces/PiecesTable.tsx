@@ -1,17 +1,25 @@
 import type { PieceCount } from "@/app/lib/pieces/counts";
 
-export function PiecesTable({ counts }: { counts: PieceCount[] }) {
+export function PiecesTable({ counts, scanLink }: { counts: PieceCount[]; scanLink: React.ReactNode }) {
   const total = counts.reduce((sum, { piezas }) => sum + piezas, 0);
 
   if (total === 0) {
-    return <p className="py-8 text-center text-gray-500 dark:text-gray-400">Todavía no hay piezas escaneadas.</p>;
+    return (
+      <div className="py-8 flex flex-col items-center gap-4">
+        <p className="text-center text-gray-500 dark:text-gray-400">Todavía no hay piezas escaneadas.</p>
+        {scanLink}
+      </div>
+    );
   }
 
   return (
     <>
-      <p className="mb-4 text-gray-600 dark:text-gray-400">
-        {total} {total === 1 ? "pieza en racks" : "piezas en racks"}
-      </p>
+      <div className="mb-4 flex items-center justify-between gap-4">
+        <p className="text-gray-600 dark:text-gray-400">
+          {total} {total === 1 ? "pieza en racks" : "piezas en racks"}
+        </p>
+        {scanLink}
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-left">
           <thead>

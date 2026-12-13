@@ -25,10 +25,8 @@ async function type(page: Page, id: number) {
   await page.getByRole('button', { name: 'Agregar' }).click()
 }
 
-const openFromMenu = async (page: Page) => {
-  await page.getByRole('button', { name: 'User menu' }).click()
-  await page.getByRole('link', { name: 'Escanear piezas' }).click()
-}
+const openFromBar = (page: Page) =>
+  page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Escanear' }).click()
 
 async function startScanning(page: Page, rack = 'a14') {
   await page.goto('/escanear')
@@ -258,7 +256,7 @@ test('going back, or reloading, does not lose a scan that is not saved', async (
   putIn(closed, 'A14')
   await signInAs(context, 'editor')
   await page.goto('/')
-  await openFromMenu(page)
+  await openFromBar(page)
   await chooseRack(page, 'A14')
   await type(page, closed)
   await alert(page).getByRole('button', { name: 'Entendido' }).click()
@@ -268,7 +266,7 @@ test('going back, or reloading, does not lose a scan that is not saved', async (
   await expect(scans(page).first()).toHaveText(/No guardado/)
   await page.goBack()
   await expect(page).toHaveURL(/3100\/$/)
-  await openFromMenu(page)
+  await openFromBar(page)
   await expect(scans(page).first()).toContainText(no(first))
   await expect(scans(page).first()).toContainText('No guardado')
   await expect(alert(page), 'an alert that was closed').toHaveCount(0)
@@ -297,13 +295,13 @@ test('coming back to the list does not repeat the sounds of earlier scans', asyn
   const tones = () => page.evaluate(() => (window as unknown as { tones: number }).tones)
   await signInAs(context, 'editor')
   await page.goto('/')
-  await openFromMenu(page)
+  await openFromBar(page)
   await chooseRack(page, 'A14')
   for (const id of ids) await type(page, id)
   await expect(scans(page)).toHaveText([/✓/, /✓/])
   expect(await tones()).toBe(2)
   await page.goBack()
-  await openFromMenu(page)
+  await openFromBar(page)
   await expect(scans(page)).toHaveText([/✓/, /✓/])
   await page.waitForTimeout(500)
   expect(await tones()).toBe(2)
@@ -417,8 +415,11 @@ test('roles without the permission cannot scan', async ({ page, context }) => {
     await page.goto('/escanear')
     await expect(page.getByText('Tu cuenta no puede escanear piezas.')).toBeVisible()
     await expect(page.getByRole('button')).not.toContainText(['Usar este rack'])
-    await page.getByRole('button', { name: 'User menu' }).click()
-    await expect(page.getByRole('link', { name: 'Escanear piezas' })).toHaveCount(0)
+    for (const path of ['/', '/lista-inventario']) {
+      await page.goto(path)
+      await expect(page.getByRole('link', { name: 'Inventario', exact: true }).first()).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Escanear' })).toHaveCount(0)
+    }
   }
 })
 
@@ -447,8 +448,7 @@ test('the rack field suggests the racks already in use', async ({ page, context 
   putIn(id, 'A14')
   await signInAs(context, 'editor')
   await page.goto('/')
-  await page.getByRole('button', { name: 'User menu' }).click()
-  await page.getByRole('link', { name: 'Escanear piezas' }).click()
+  await openFromBar(page)
   await page.getByRole('button', { name: 'A14', exact: true }).click()
   await expect(page.getByText('Rack: A14')).toBeVisible()
   await page.getByRole('button', { name: 'Cambiar', exact: true }).click()
