@@ -1,0 +1,79 @@
+"use client";
+
+import Link, { useLinkStatus } from "next/link";
+import { usePathname } from "next/navigation";
+import type { StockPermissions } from "@/app/lib/auth/permissions";
+
+const SECTIONS: {
+  href: string;
+  label: string;
+  /** One path of a 24 x 24 outline icon. */
+  icon: string;
+  isAllowed: (permissions: StockPermissions) => boolean;
+}[] = [
+  {
+    href: "/",
+    label: "Registrar",
+    icon: "M12 4v16m8-8H4",
+    isAllowed: ({ canCreate }) => canCreate,
+  },
+  {
+    href: "/etiquetas",
+    label: "Etiquetas QR",
+    icon: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2",
+    isAllowed: ({ canPrint }) => canPrint,
+  },
+  {
+    href: "/lista-inventario",
+    label: "Inventario",
+    icon: "M4 6h16M4 10h16M4 14h16M4 18h16",
+    isAllowed: () => true,
+  },
+];
+
+const isCurrentSection = (href: string, pathname: string) =>
+  href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+
+/** The sections of the app this person can use, on every page. */
+export function MainNav({ permissions }: { permissions: StockPermissions }) {
+  const pathname = usePathname();
+
+  return (
+    <nav aria-label="Principal" className="order-last w-full flex gap-1 md:order-none md:w-auto md:mr-auto">
+      {SECTIONS.filter(({ isAllowed }) => isAllowed(permissions)).map(({ href, label, icon }) => {
+        const isCurrent = isCurrentSection(href, pathname);
+        return (
+          <Link
+            key={href}
+            href={href}
+            aria-current={isCurrent ? "page" : undefined}
+            className={`flex-1 min-w-0 min-h-11 px-1 py-1.5 flex flex-col items-center justify-center gap-1 rounded-lg text-xs font-medium whitespace-nowrap transition-colors md:flex-none md:flex-row md:gap-2 md:px-4 md:text-sm ${
+              isCurrent
+                ? "bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-200"
+                : "text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+            }`}
+          >
+            <SectionIcon path={icon} />
+            {label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Fades while its page loads, so a tap on a slow connection shows it was received. */
+function SectionIcon({ path }: { path: string }) {
+  const { pending } = useLinkStatus();
+  return (
+    <svg
+      className={`w-5 h-5 flex-none ${pending ? "animate-pulse" : ""}`}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={path} />
+    </svg>
+  );
+}

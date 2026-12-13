@@ -1,19 +1,32 @@
 import Link from "next/link";
+import { MainNav } from "@/components/MainNav";
 import { UserMenu } from "@/components/UserMenu";
 import type { StockPermissions } from "@/app/lib/auth/permissions";
 
-/** Header, main area and footer from DESIGN-GUIDELINES.md. */
+const formatRole = (roleName: string) =>
+  roleName
+    .split("_")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+
+/**
+ * Header, main area and footer from DESIGN-GUIDELINES.md. On paper only the main
+ * area is left, without its margins: the label sheet decides the page.
+ */
 export function PageShell({
   permissions,
+  welcome,
   children,
 }: {
   permissions: StockPermissions;
+  /** Shows who is signed in, under the header. */
+  welcome?: { email: string; roleName: string };
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen bg-background flex flex-col">
-      <header className="border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
+    <div className="min-h-screen bg-background flex flex-col print:block print:min-h-0 print:bg-transparent">
+      <header className="border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 print:hidden">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
           <Link href="/" className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg bg-blue-600 flex items-center justify-center">
               <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -30,13 +43,27 @@ export function PageShell({
               <p className="text-xs text-gray-500 dark:text-gray-400">Sistema de Inventario</p>
             </div>
           </Link>
-          <UserMenu permissions={permissions} />
+          <MainNav permissions={permissions} />
+          <UserMenu />
         </div>
       </header>
 
-      <main className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-8">{children}</main>
+      {welcome && (
+        <div className="bg-blue-50 dark:bg-blue-900/20 border-b border-blue-200 dark:border-blue-800 print:hidden">
+          <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-3">
+            <p className="text-sm text-blue-900 dark:text-blue-100">
+              Bienvenido <span className="font-semibold">{welcome.email}</span> -{" "}
+              <span className="font-medium">{formatRole(welcome.roleName)}</span>
+            </p>
+          </div>
+        </div>
+      )}
 
-      <footer className="border-t border-gray-200 dark:border-gray-700 mt-auto">
+      <main className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-8 print:max-w-none print:p-0">
+        {children}
+      </main>
+
+      <footer className="border-t border-gray-200 dark:border-gray-700 mt-auto print:hidden">
         <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <p className="text-center text-sm text-gray-500 dark:text-gray-400">Rhino Stock - Gestion de Inventario</p>
         </div>

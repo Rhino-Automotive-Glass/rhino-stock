@@ -115,21 +115,12 @@ test('roles without the permission cannot print', async ({ page, context }) => {
     await expect(page.getByText('Tu cuenta no puede imprimir etiquetas.')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Imprimir' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /Cancelar etiqueta/ })).toHaveCount(0)
-    await page.getByRole('button', { name: 'User menu' }).click()
-    await expect(page.getByRole('link', { name: 'Cambiar contraseña' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Inventario', exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Etiquetas QR' })).toHaveCount(0)
   }
   await page.goto(`/etiquetas/imprimir?pieza=${sql('SELECT id FROM public.stock_pieces')}`)
   await expect(page.getByText('Tu cuenta no puede imprimir etiquetas.')).toBeVisible()
   await expect(page.getByTestId('label')).toHaveCount(0)
-})
-
-test('the menu takes an editor to the labels page', async ({ page, context }) => {
-  await signInAs(context, 'editor')
-  await page.goto('/')
-  await page.getByRole('button', { name: 'User menu' }).click()
-  await page.getByRole('link', { name: 'Etiquetas QR' }).click()
-  await page.waitForURL('/etiquetas')
 })
 
 test('the page of a piece shows what it is, where it is and its history', async ({ page, context }) => {
