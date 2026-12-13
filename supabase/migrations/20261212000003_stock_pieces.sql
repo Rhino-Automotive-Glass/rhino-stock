@@ -1,6 +1,6 @@
--- QR labels, step 1. NOT applied in production yet. Run it by hand in the
--- Supabase SQL editor, before deploying the app version that prints labels.
--- It only adds things; the app that is live today does not notice.
+-- QR labels, step 1. Applied in production on 2026-12-12, by hand in the
+-- Supabase SQL editor, before the app version that prints labels.
+-- It only adds things; the app version before it does not notice.
 --
 -- One row per labelled piece of glass, and its history. The app can read both
 -- tables but never write to them: every change goes through the functions
