@@ -1,4 +1,4 @@
--- Racks and the areas they are in. NOT APPLIED in production yet: run it by hand
+-- Racks and the areas they are in. Applied in production on 2026-12-14, by hand
 -- in the Supabase SQL editor, right before the app version with the Racks page.
 --
 -- Until now a rack was any word typed while scanning. From here on a piece can
