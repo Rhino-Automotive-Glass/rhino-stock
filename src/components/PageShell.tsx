@@ -19,7 +19,7 @@ export function PageShell({
   children,
 }: {
   permissions: StockPermissions;
-  /** Shows who is signed in, under the sections. */
+  /** Shows who is signed in, between the header and the sections. */
   welcome?: { email: string; roleName: string };
   children: React.ReactNode;
 }) {
@@ -47,8 +47,6 @@ export function PageShell({
         </div>
       </header>
 
-      <MainNav permissions={permissions} />
-
       {welcome && (
         <div className="bg-blue-50 dark:bg-blue-900/20 border-b border-blue-200 dark:border-blue-800 print:hidden">
           <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-3">
@@ -59,6 +57,8 @@ export function PageShell({
           </div>
         </div>
       )}
+
+      <MainNav permissions={permissions} />
 
       <main className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-8 print:max-w-none print:p-0">
         {children}
