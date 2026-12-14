@@ -118,6 +118,22 @@ test('the bar only offers what the role can do', async ({ page, context }) => {
   }
 })
 
+for (const width of [390, 1280]) {
+  test(`the bar is below the header, not in it, ${width} px wide`, async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await signInAs(context, 'editor')
+    for (const path of ['/', '/lista-inventario']) {
+      await page.goto(path)
+      await expect(page.getByRole('banner').getByRole('link')).toHaveText([/Rhino Stock/])
+      const header = (await page.getByRole('banner').boundingBox())!
+      const nav = (await bar(page).boundingBox())!
+      const main = (await page.getByRole('main').boundingBox())!
+      expect(nav.y).toBeGreaterThanOrEqual(header.y + header.height)
+      expect(main.y).toBeGreaterThanOrEqual(nav.y + nav.height)
+    }
+  })
+}
+
 for (const width of [320, 390]) {
   test(`the bar fits a phone ${width} px wide`, async ({ page, context }) => {
     await page.setViewportSize({ width, height: 700 })
