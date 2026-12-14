@@ -10,7 +10,7 @@ const formatRole = (roleName: string) =>
     .join(" ");
 
 /**
- * Header, main area and footer from DESIGN-GUIDELINES.md. On paper only the main
+ * Header, sections, main area and footer from DESIGN-GUIDELINES.md. On paper only the main
  * area is left, without its margins: the label sheet decides the page.
  */
 export function PageShell({
@@ -19,14 +19,14 @@ export function PageShell({
   children,
 }: {
   permissions: StockPermissions;
-  /** Shows who is signed in, under the header. */
+  /** Shows who is signed in, under the sections. */
   welcome?: { email: string; roleName: string };
   children: React.ReactNode;
 }) {
   return (
     <div className="min-h-screen bg-background flex flex-col print:block print:min-h-0 print:bg-transparent">
       <header className="border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 print:hidden">
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg bg-blue-600 flex items-center justify-center">
               <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -43,10 +43,11 @@ export function PageShell({
               <p className="text-xs text-gray-500 dark:text-gray-400">Sistema de Inventario</p>
             </div>
           </Link>
-          <MainNav permissions={permissions} />
           <UserMenu />
         </div>
       </header>
+
+      <MainNav permissions={permissions} />
 
       {welcome && (
         <div className="bg-blue-50 dark:bg-blue-900/20 border-b border-blue-200 dark:border-blue-800 print:hidden">

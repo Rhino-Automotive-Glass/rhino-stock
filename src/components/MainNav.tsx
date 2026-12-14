@@ -40,30 +40,32 @@ const SECTIONS: {
 const isCurrentSection = (href: string, pathname: string) =>
   href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 
-/** The sections of the app this person can use, on every page. */
+/** The sections of the app this person can use, below the header of every page. */
 export function MainNav({ permissions }: { permissions: StockPermissions }) {
   const pathname = usePathname();
 
   return (
-    <nav aria-label="Principal" className="order-last w-full flex gap-1 md:order-none md:w-auto md:mr-auto">
-      {SECTIONS.filter(({ isAllowed }) => isAllowed(permissions)).map(({ href, label, icon }) => {
-        const isCurrent = isCurrentSection(href, pathname);
-        return (
-          <Link
-            key={href}
-            href={href}
-            aria-current={isCurrent ? "page" : undefined}
-            className={`flex-auto min-h-11 px-1 py-1.5 flex flex-col items-center justify-center gap-1 rounded-lg text-xs font-medium whitespace-nowrap transition-colors md:flex-none md:flex-row md:gap-2 md:px-4 md:text-sm ${
-              isCurrent
-                ? "bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-200"
-                : "text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
-            }`}
-          >
-            <SectionIcon path={icon} />
-            {label}
-          </Link>
-        );
-      })}
+    <nav aria-label="Principal" className="border-b border-gray-200 dark:border-gray-700 print:hidden">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-2 flex gap-1">
+        {SECTIONS.filter(({ isAllowed }) => isAllowed(permissions)).map(({ href, label, icon }) => {
+          const isCurrent = isCurrentSection(href, pathname);
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={isCurrent ? "page" : undefined}
+              className={`flex-auto min-h-11 px-1 py-1.5 flex flex-col items-center justify-center gap-1 rounded-lg text-xs font-medium whitespace-nowrap transition-colors md:flex-none md:flex-row md:gap-2 md:px-4 md:text-sm ${
+                isCurrent
+                  ? "bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-200"
+                  : "text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+              }`}
+            >
+              <SectionIcon path={icon} />
+              {label}
+            </Link>
+          );
+        })}
+      </div>
     </nav>
   );
 }
