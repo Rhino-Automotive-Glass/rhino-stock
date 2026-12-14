@@ -592,15 +592,12 @@ test('the list counts pieces per product and rack, next to the typed list', asyn
   await expect(page.getByRole('cell', { name: 'RS00170GT' })).toBeVisible()
 })
 
-test('the rack field suggests the racks already in use', async ({ page, context }) => {
-  const [id] = printLabels(1)
-  putIn(id, 'A14')
+test('the racks are offered by area, also the empty ones', async ({ page, context }) => {
   await signInAs(context, 'editor')
   await page.goto('/')
   await openFromBar(page)
   await page.getByRole('button', { name: 'A14', exact: true }).click()
   await expect(page.getByText('Rack: A14')).toBeVisible()
   await page.getByRole('button', { name: 'Cambiar', exact: true }).click()
-  // From the typed list, where it was written "b35".
-  await expect(page.getByRole('button', { name: 'B35' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Área B' }).getByRole('button')).toHaveText(['B 35', 'B35'])
 })

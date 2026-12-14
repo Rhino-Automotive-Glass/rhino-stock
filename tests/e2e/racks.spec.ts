@@ -1,0 +1,187 @@
+import { expect, test, type Page } from '@playwright/test'
+import { formatPieceNumber } from '../../src/app/lib/pieces/labels.ts'
+import { asRole, printLabels, resetRacks, sql } from '../api/session.ts'
+import { signInAs } from './helpers.ts'
+
+const area = (page: Page, name: string) => page.getByRole('region', { name: `Área ${name}`, exact: true })
+const racks = (page: Page, name: string) => area(page, name).getByRole('listitem')
+const alert = (page: Page) => page.getByRole('alertdialog')
+const putIn = (id: number, rack: string) =>
+  asRole('editor', `SELECT public.scan_stock_piece_in(${id}, '${rack}', gen_random_uuid())`)
+
+async function addRacks(page: Page, to: string, names: string) {
+  await area(page, to).getByLabel('Agregar racks').fill(names)
+  await area(page, to).getByRole('button', { name: 'Agregar', exact: true }).click()
+}
+const edit = (page: Page, rack: string) => page.getByRole('button', { name: `Editar rack ${rack}`, exact: true }).click()
+
+test.beforeEach(resetRacks)
+test.afterAll(resetRacks)
+
+test('an admin adds an area with several racks, and the scanner offers them', async ({ page, context }) => {
+  await signInAs(context, 'admin')
+  await page.goto('/')
+  await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Racks' }).click()
+  await page.waitForURL('/racks')
+  await expect(racks(page, 'A')).toHaveText([/^A 14/, /^A14/])
+
+  await page.getByLabel('Área nueva').fill('patio')
+  await page.getByRole('button', { name: 'Agregar área' }).click()
+  await expect(area(page, 'PATIO')).toContainText('Todavía no tiene racks')
+  await expect(page.getByLabel('Área nueva')).toHaveValue('')
+  await addRacks(page, 'PATIO', 'p10, p2,P1')
+  await expect(racks(page, 'PATIO')).toHaveText([/^P1Vacío/, /^P2Vacío/, /^P10Vacío/])
+  await expect(area(page, 'PATIO').getByLabel('Agregar racks')).toHaveValue('')
+
+  await page.goto('/escanear')
+  await page.getByRole('group', { name: 'Área PATIO' }).getByRole('button', { name: 'P10' }).click()
+  await expect(page.getByText('Rack: P10')).toBeVisible()
+})
+
+test('a name that is taken is refused, with where it is, and nothing is added', async ({ page, context }) => {
+  await signInAs(context, 'super_admin')
+  await page.goto('/racks')
+  await addRacks(page, 'B', 'B36, a14')
+  await expect(area(page, 'B').getByRole('alert')).toHaveText('Ya existen: A14 (área A). No se agregó ninguno.')
+  await expect(area(page, 'B').getByLabel('Agregar racks')).toHaveValue('B36, a14')
+  await expect(racks(page, 'B')).toHaveCount(2)
+  await addRacks(page, 'B', 'x'.repeat(41))
+  await expect(area(page, 'B').getByRole('alert')).toHaveText('Cada nombre puede tener hasta 40 caracteres')
+  await page.getByLabel('Área nueva').fill(' a ')
+  await page.getByRole('button', { name: 'Agregar área' }).click()
+  await expect(page.getByText('El área A ya existe')).toBeVisible()
+})
+
+test('changing a rack takes its pieces along', async ({ page, context }) => {
+  const [first, second] = printLabels(2)
+  putIn(first, 'B35')
+  putIn(second, 'B35')
+  await signInAs(context, 'admin')
+  await page.goto('/racks')
+  await expect(racks(page, 'B')).toHaveText([/^B 35Vacío/, /^B352 piezas con QR · 1 registro en conteo manual/])
+
+  await edit(page, 'B35')
+  await page.getByLabel('Nombre del rack').fill('a-01')
+  await page.getByLabel('Área', { exact: true }).selectOption('A')
+  await expect(page.getByRole('button', { name: 'Eliminar rack' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Guardar' }).click()
+  await expect(racks(page, 'A')).toHaveText([/^A 14/, /^A-012 piezas con QR · 1 registro/, /^A14/])
+  await expect(racks(page, 'B')).toHaveText([/^B 35/])
+  expect(sql('SELECT string_agg(ubicacion, $$,$$) FROM public.stock_pieces')).toBe('A-01,A-01')
+  expect(sql('SELECT ubicacion FROM public.product_stock')).toBe('A-01')
+
+  await edit(page, 'A-01')
+  await page.getByLabel('Nombre del rack').fill('a14')
+  await page.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByText('El rack A14 ya existe')).toBeVisible()
+  await page.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(page.getByText('El rack A14 ya existe')).toHaveCount(0)
+})
+
+test('only what is empty can be deleted', async ({ page, context }) => {
+  const [id] = printLabels(1)
+  await signInAs(context, 'admin')
+  await page.goto('/racks')
+  page.on('dialog', (question) => question.accept())
+
+  await area(page, 'A').getByRole('button', { name: 'Cambiar nombre del área A' }).click()
+  await expect(page.getByRole('button', { name: 'Eliminar área' })).toHaveCount(0)
+  await page.getByLabel('Nombre del área', { exact: true }).fill('norte')
+  await page.getByRole('button', { name: 'Guardar' }).click()
+  await expect(racks(page, 'NORTE')).toHaveCount(2)
+
+  // Somebody puts a piece in it while this page is open.
+  await edit(page, 'A14')
+  putIn(id, 'A14')
+  await page.getByRole('button', { name: 'Eliminar rack' }).click()
+  await expect(page.getByText('Ese rack tiene piezas. Sácalas o muévelas primero.')).toBeVisible()
+  await page.getByRole('button', { name: 'Cancelar' }).click()
+
+  sql('TRUNCATE public.stock_pieces, public.stock_piece_events')
+  await page.reload()
+  for (const rack of ['A14', 'A 14']) {
+    await edit(page, rack)
+    await page.getByRole('button', { name: 'Eliminar rack' }).click()
+    await expect(page.getByRole('button', { name: `Editar rack ${rack}`, exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Eliminar rack' })).toHaveCount(0)
+  }
+  await page.getByRole('button', { name: 'Cambiar nombre del área NORTE' }).click()
+  await page.getByRole('button', { name: 'Eliminar área' }).click()
+  await expect(area(page, 'NORTE')).toHaveCount(0)
+  expect(sql('SELECT string_agg(name, $$,$$) FROM public.stock_areas')).toBe('B')
+})
+
+test('only people who manage racks get the section', async ({ page, context }) => {
+  for (const role of ['editor', 'quality_assurance', 'viewer'] as const) {
+    await signInAs(context, role)
+    await page.goto('/racks')
+    await expect(page.getByText('Tu cuenta no puede cambiar los racks.')).toBeVisible()
+    await expect(page.getByRole('main').getByRole('button')).toHaveCount(0)
+    await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Racks' })).toHaveCount(0)
+  }
+})
+
+test('only racks from the list can be used to scan', async ({ page, context }) => {
+  const use = page.getByRole('button', { name: 'Usar este rack' })
+  const field = page.getByLabel('Rack', { exact: true })
+  await signInAs(context, 'editor')
+  await page.goto('/escanear')
+  await expect(page.getByRole('group', { name: /^Área/ })).toHaveCount(2)
+  await expect(use).toBeDisabled()
+  await field.fill('b')
+  await expect(page.getByRole('group', { name: /^Área/ })).toHaveCount(1)
+  await expect(use).toBeDisabled()
+  await field.fill('z9')
+  await expect(page.getByText('Ese rack no está en la lista. Pide a un administrador que lo agregue.')).toBeVisible()
+  await field.press('Enter')
+  await expect(page.getByText(/^Rack:/)).toHaveCount(0)
+  await field.fill('a14')
+  // "A 14" reads the same to a person, so both are offered.
+  await expect(page.getByRole('group', { name: 'Área A' }).getByRole('button')).toHaveText(['A 14', 'A14'])
+  await use.click()
+  await expect(page.getByText('Rack: A14', { exact: true })).toBeVisible()
+
+  await signInAs(context, 'admin')
+  await page.goto('/escanear')
+  await field.fill('z9')
+  await page.getByRole('main').getByRole('link', { name: 'Racks' }).click()
+  await page.waitForURL('/racks')
+})
+
+test('a rack that changes while somebody scans into it: the scan is not saved, and they are told', async ({ page, context }) => {
+  const [id] = printLabels(1)
+  await signInAs(context, 'editor')
+  await page.goto('/escanear')
+  await page.getByRole('button', { name: 'A14', exact: true }).click()
+  asRole('admin', `UPDATE public.stock_racks SET name = 'A15' WHERE name = 'A14'`)
+  const scan = async () => {
+    await page.getByLabel('Número de la etiqueta').fill(String(id))
+    await page.getByRole('button', { name: 'Agregar' }).click()
+    await alert(page).getByRole('button', { name: 'Sí', exact: true }).click()
+  }
+  await scan()
+  await expect(alert(page)).toContainText(`No. ${formatPieceNumber(id)} no se guardó: ese rack ya no está en la lista`)
+  await alert(page).getByRole('button', { name: 'Entendido' }).click()
+  await expect(page.getByText('0 piezas guardadas')).toBeVisible()
+  expect(sql(`SELECT status FROM public.stock_pieces WHERE id = ${id}`)).toBe('printed')
+
+  // The list is read again, so the new name is there without reloading.
+  await page.getByRole('button', { name: 'Cambiar', exact: true }).click()
+  await page.getByRole('button', { name: 'A15', exact: true }).click()
+  await scan()
+  await expect(page.getByText('1 pieza guardada')).toBeVisible()
+  expect(sql(`SELECT ubicacion FROM public.stock_pieces WHERE id = ${id}`)).toBe('A15')
+})
+
+test('if the racks cannot be read, it says so instead of showing none', async ({ page, context }) => {
+  sql('REVOKE SELECT ON public.stock_racks FROM authenticated')
+  try {
+    await signInAs(context, 'admin')
+    for (const path of ['/racks', '/escanear']) {
+      await page.goto(path)
+      await expect(page.getByText('No se pudieron cargar los racks. Recarga la página.')).toBeVisible()
+    }
+  } finally {
+    sql('GRANT SELECT ON public.stock_racks TO authenticated')
+  }
+})

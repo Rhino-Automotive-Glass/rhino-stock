@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   formatPieceNumber,
   normalizeRack,
+  parseRacks,
   parseScannedPiece,
   parseTypedPiece,
   pieceUrl,
@@ -46,4 +47,11 @@ test('rack names are tidied the way the database does it', () => {
   assert.equal(normalizeRack('x'.repeat(40)), 'X'.repeat(40))
   assert.equal(normalizeRack('x'.repeat(41)), null)
   assert.equal(normalizeRack('   '), null)
+})
+
+test('several racks can be typed at once, separated by commas', () => {
+  assert.deepEqual(parseRacks(' a15, A16 ,b  35'), ['A15', 'A16', 'B 35'])
+  assert.deepEqual(parseRacks('a15,,A15,\na16,'), ['A15', 'A16'], 'no empty ones, and none twice')
+  assert.deepEqual(parseRacks(' , '), [])
+  assert.equal(parseRacks(`A15, ${'x'.repeat(41)}`), null, 'one that is too long refuses them all')
 })

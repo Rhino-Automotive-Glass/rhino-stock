@@ -55,3 +55,10 @@ test('alerts say why the piece was not added', () => {
   assert.equal(describeAlert(123, { result: 'duplicate_same_rack', piece, last })?.detail,
     `RQ00003GT. Entró al rack A14 · ${formatDateTime(last.created_at)} · ana@example.test`)
 })
+
+test('a rack that is not in the list any more is an alert, not a saved scan', () => {
+  const response: ScanInResponse = { result: 'unknown_rack', piece: null, last: null }
+  assert.deepEqual(describeAlert(123, response),
+    { title: 'No. 000123 no se guardó: ese rack ya no está en la lista', detail: 'Elige otro rack y escanéala de nuevo.' })
+  assert.equal(describeScan({ ...scan, state: 'done', response }).tone, 'alert')
+})

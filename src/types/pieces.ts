@@ -30,6 +30,8 @@ export type ScanInResult =
   | 'already_out'
   | 'cancelled'
   | 'unknown'
+  /** The rack was renamed or deleted while somebody was scanning into it. */
+  | 'unknown_rack'
 
 export interface ScanInResponse {
   result: ScanInResult

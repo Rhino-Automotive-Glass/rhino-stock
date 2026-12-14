@@ -146,3 +146,12 @@ test('a stopped queue sends nothing more', async (t) => {
   await settle()
   assert.equal(saves.length, 2)
 })
+
+test('a refusal that is an answer about the scan is finished, not left as unsaved', async (t) => {
+  const body = { error: 'Ese rack ya no está en la lista', result: 'unknown_rack', piece: null, last: null }
+  const { queue, list } = setUp(t, [{ ok: false, retry: false, message: body.error, body }])
+  queue.add(7, 'A14')
+  await settle()
+  assert.deepEqual([list()[0].state, list()[0].response?.result], ['done', 'unknown_rack'])
+  assert.equal(queue.unsaved(), 0)
+})

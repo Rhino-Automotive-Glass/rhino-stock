@@ -13,6 +13,8 @@ export interface StockPermissions {
   canPrint: boolean
   /** Scan pieces into racks and out of stock (stock.scan.inventory). */
   canScan: boolean
+  /** Add, change and delete areas and racks (stock.manage.racks). */
+  canManageRacks: boolean
 }
 
 export const NO_STOCK_PERMISSIONS: StockPermissions = {
@@ -22,6 +24,7 @@ export const NO_STOCK_PERMISSIONS: StockPermissions = {
   canDelete: false,
   canPrint: false,
   canScan: false,
+  canManageRacks: false,
 }
 
 // Role grants and per-user overrides are managed in Rhino Access. The database
@@ -50,5 +53,6 @@ export async function getStockPermissions(
     canDelete: granted.has('delete.inventory'),
     canPrint: granted.has('print.labels'),
     canScan: granted.has('scan.inventory'),
+    canManageRacks: granted.has('manage.racks'),
   }
 }

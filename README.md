@@ -30,6 +30,7 @@ is missing and the pages hide it. Row level security on `product_stock` checks t
 | `delete` | Delete a row | super_admin, admin |
 | `print` (resource `labels`) | Print, reprint and cancel QR labels | super_admin, admin, editor |
 | `scan` | Scan pieces in, between racks and out | super_admin, admin, editor |
+| `manage` (resource `racks`) | Add, change and delete areas and racks | super_admin, admin |
 
 Every role can view the list. Editing a confirmed row needs `approve` as well as `adjust_inventory`, so
 editors cannot change it. The database also refuses any name in the `*_por` columns other than the
@@ -50,6 +51,11 @@ Every piece of glass that passes the spec check gets a label with its own number
 changes go through the `*_stock_*` database functions, which check the permission, lock the piece and
 recognise a repeated request by its `scan_id`. That is what makes the duplicate alert reliable with
 several phones at once. The design is in `docs/superpowers/specs/2026-12-12-qr-stock-labels-design.md`.
+
+Racks are a list, grouped by area, managed in `/racks`. `stock_pieces.ubicacion` references the name of
+the rack, so the database refuses any other name, gives its pieces the new one when a rack is renamed,
+and keeps a rack that has pieces from being deleted. The design is in
+`docs/superpowers/specs/2026-12-14-racks-and-areas-design.md`.
 
 The QR reader (`public/zxing_reader.wasm`) is copied from `node_modules` before `dev` and `build`.
 

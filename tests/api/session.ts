@@ -71,3 +71,12 @@ export function asRole(role: Role, query: string) {
   const claims = `SELECT set_config('request.jwt.claims', json_build_object('sub', id, 'email', email, 'role', 'authenticated')::text, false) FROM auth.users WHERE email = '${role}@example.test'`
   return sql(`${claims}; SET ROLE authenticated; ${query}`).split('\n').slice(1).join('\n')
 }
+
+/** No pieces, and the racks every test starts with: A14 and "A 14" in area A, B35 and "B 35" in B. */
+export const resetRacks = () =>
+  sql(`TRUNCATE public.stock_pieces, public.stock_piece_events, public.stock_racks, public.stock_areas;
+       INSERT INTO public.stock_areas (name) VALUES ('A'), ('B');
+       INSERT INTO public.stock_racks (name, area_id)
+       SELECT rack, id FROM public.stock_areas, unnest(ARRAY[name || '14', name || ' 14', name || '35', name || ' 35']) rack
+       WHERE rack IN ('A14', 'A 14', 'B35', 'B 35');
+       UPDATE public.product_stock SET ubicacion = 'b35'`)

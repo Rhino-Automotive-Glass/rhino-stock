@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { getJson } from "@/app/lib/pieces/client";
 import { normalizeRack } from "@/app/lib/pieces/labels";
 import { describeAlert, describeNumber, describeScan } from "@/app/lib/pieces/text";
+import type { Area } from "@/app/lib/racks/areas";
 import type { StockPiece } from "@/types/pieces";
 import { ScanAlert } from "./ScanAlert";
 import { Scanner, playSound } from "./Scanner";
@@ -33,7 +36,16 @@ interface Question {
   isReady: boolean;
 }
 
-export function ScanIn({ racks, userId }: { racks: string[]; userId: string }) {
+export function ScanIn({
+  areas,
+  canManageRacks,
+  userId,
+}: {
+  areas: Area[];
+  canManageRacks: boolean;
+  userId: string;
+}) {
+  const router = useRouter();
   const [rack, setRack] = useState<string | null>(null);
   const [isChoosingRack, setIsChoosingRack] = useState(true);
   const [sawUnknownCode, setSawUnknownCode] = useState(false);
@@ -131,7 +143,8 @@ export function ScanIn({ racks, userId }: { racks: string[]; userId: string }) {
     <div className="space-y-6 max-w-xl mx-auto">
       {isChoosingRack || rack === null ? (
         <RackChooser
-          racks={racks}
+          areas={areas}
+          canManageRacks={canManageRacks}
           onChoose={(chosen) => {
             setRack(chosen);
             setIsChoosingRack(false);
@@ -142,7 +155,10 @@ export function ScanIn({ racks, userId }: { racks: string[]; userId: string }) {
           <p className="text-lg font-semibold text-gray-900 dark:text-white">Rack: {rack}</p>
           <button
             type="button"
-            onClick={() => setIsChoosingRack(true)}
+            onClick={() => {
+              setIsChoosingRack(true);
+              router.refresh(); // racks added or renamed since the page was opened
+            }}
             className="btn px-4 py-2 text-sm border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"
           >
             Cambiar
@@ -234,16 +250,30 @@ export function ScanIn({ racks, userId }: { racks: string[]; userId: string }) {
   );
 }
 
-function RackChooser({ racks, onChoose }: { racks: string[]; onChoose: (rack: string) => void }) {
+// "A 14" and "a14" find each other while searching, but stay two racks.
+const searchable = (text: string) => text.replace(/\s/g, "").toUpperCase();
+
+function RackChooser({
+  areas,
+  canManageRacks,
+  onChoose,
+}: {
+  areas: Area[];
+  canManageRacks: boolean;
+  onChoose: (rack: string) => void;
+}) {
   const [text, setText] = useState("");
   const typed = normalizeRack(text);
-  const matches = racks.filter((rack) => typed === null || rack.includes(typed));
+  const matches = areas
+    .map((area) => ({ ...area, racks: area.racks.filter(({ name }) => searchable(name).includes(searchable(text))) }))
+    .filter(({ racks }) => racks.length > 0);
+  const isListed = matches.some(({ racks }) => racks.some(({ name }) => name === typed));
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (typed !== null) onChoose(typed);
+        if (typed !== null && isListed) onChoose(typed);
       }}
       className="space-y-4"
     >
@@ -262,23 +292,46 @@ function RackChooser({ racks, onChoose }: { racks: string[]; onChoose: (rack: st
           className="input-base"
         />
       </div>
-      <button type="submit" disabled={typed === null} className="btn btn-primary btn-md w-full">
+      <button type="submit" disabled={!isListed} className="btn btn-primary btn-md w-full">
         Usar este rack
       </button>
-      {matches.length > 0 && (
-        <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto" aria-label="Racks en uso" role="group">
-          {matches.map((rack) => (
-            <button
-              key={rack}
-              type="button"
-              onClick={() => onChoose(rack)}
-              className="btn px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"
-            >
-              {rack}
-            </button>
-          ))}
-        </div>
+      {matches.length === 0 && (
+        <p role="status" className="text-gray-700 dark:text-gray-200">
+          {typed === null ? "Todavía no hay racks. " : "Ese rack no está en la lista. "}
+          {canManageRacks ? (
+            <>
+              Agrégalo en{" "}
+              <Link href="/racks" className="font-medium text-blue-600 dark:text-blue-400 underline">
+                Racks
+              </Link>
+              .
+            </>
+          ) : (
+            "Pide a un administrador que lo agregue."
+          )}
+        </p>
       )}
+      <div className="space-y-4 max-h-80 overflow-y-auto">
+        {matches.map((area) => (
+          <div key={area.id} role="group" aria-label={`Área ${area.name}`} className="space-y-2">
+            <p aria-hidden="true" className="text-sm font-medium text-gray-600 dark:text-gray-400">
+              Área {area.name}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {area.racks.map(({ id, name }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onChoose(name)}
+                  className="btn px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
     </form>
   );
 }
