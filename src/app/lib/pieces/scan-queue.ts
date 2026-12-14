@@ -47,6 +47,9 @@ export function createScanQueue(
       if (isStopped) return
       const delay = delaysMs[Math.min(attempt, delaysMs.length - 1)]
       timers.set(scan.scanId, setTimeout(() => send(scan, attempt + 1), delay))
+    } else if ((saved.body as Partial<ScanInResponse> | undefined)?.result) {
+      // Refused for good, with the reason: trying again would not help.
+      update(scan.scanId, { state: 'done', response: saved.body as ScanInResponse, message: undefined })
     } else {
       update(scan.scanId, { state: 'failed', message: saved.message })
     }

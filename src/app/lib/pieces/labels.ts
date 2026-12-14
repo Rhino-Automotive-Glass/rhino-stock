@@ -28,3 +28,10 @@ export function normalizeRack(text: string): string | null {
   const rack = text.replace(/\s+/g, ' ').trim().toUpperCase()
   return rack.length >= 1 && rack.length <= 40 ? rack : null
 }
+
+/** "a15, A16" -> ["A15", "A16"], each one once. Null when one of them is too long. */
+export function parseRacks(text: string): string[] | null {
+  const typed = text.split(/[,;\n]/).filter((name) => name.trim() !== '')
+  const racks = typed.map(normalizeRack).filter((rack) => rack !== null)
+  return racks.length === typed.length ? [...new Set(racks)] : null
+}

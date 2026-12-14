@@ -5,8 +5,8 @@ import { ScanIn } from "@/components/pieces/ScanIn";
 import { ScanOut } from "@/components/pieces/ScanOut";
 import { createClient } from "@/app/lib/supabase/server";
 import { getCurrentUser } from "@/app/lib/auth/user";
-import { getPieceCounts } from "@/app/lib/pieces/counts";
-import { normalizeRack } from "@/app/lib/pieces/labels";
+import { getAreas } from "@/app/lib/racks/areas";
+import { ErrorMessage } from "@/components/pieces/ErrorMessage";
 
 export const metadata: Metadata = { title: "Escanear piezas - Rhino Stock" };
 
@@ -63,20 +63,17 @@ export default async function ScanPage({
     );
   }
 
-  // Suggestions only: if one of these fails, the rack can still be typed.
-  const [{ counts }, { data: typedRows }] = await Promise.all([
-    getPieceCounts(supabase),
-    supabase.from("product_stock").select("ubicacion"),
-  ]);
-  const racks = [...counts, ...(typedRows ?? [])]
-    .map(({ ubicacion }) => normalizeRack(ubicacion ?? ""))
-    .filter((rack) => rack !== null);
+  const { areas, failed } = await getAreas(supabase);
 
   return (
     <PageShell permissions={permissions}>
       <PageTitle title="Escanear piezas" />
       <ModeLinks isOut={false} />
-      <ScanIn userId={userId} racks={[...new Set(racks)].sort((a, b) => a.localeCompare(b, "es", { numeric: true }))} />
+      {failed ? (
+        <ErrorMessage>No se pudieron cargar los racks. Recarga la página.</ErrorMessage>
+      ) : (
+        <ScanIn userId={userId} areas={areas} canManageRacks={permissions.canManageRacks} />
+      )}
     </PageShell>
   );
 }

@@ -35,6 +35,12 @@ const SECTIONS: {
     icon: "M4 6h16M4 10h16M4 14h16M4 18h16",
     isAllowed: () => true,
   },
+  {
+    href: "/racks",
+    label: "Racks",
+    icon: "M4 4v16M20 4v16M4 8h16M4 13h16M4 18h16",
+    isAllowed: ({ canManageRacks }) => canManageRacks,
+  },
 ];
 
 const isCurrentSection = (href: string, pathname: string) =>
@@ -46,7 +52,7 @@ export function MainNav({ permissions }: { permissions: StockPermissions }) {
 
   return (
     <nav aria-label="Principal" className="border-b border-gray-200 dark:border-gray-700 print:hidden">
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-2 flex gap-1">
+      <div className="max-w-[1600px] mx-auto px-2 sm:px-6 lg:px-8 py-2 flex sm:gap-1">
         {SECTIONS.filter(({ isAllowed }) => isAllowed(permissions)).map(({ href, label, icon }) => {
           const isCurrent = isCurrentSection(href, pathname);
           return (

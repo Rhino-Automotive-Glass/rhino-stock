@@ -21,7 +21,7 @@ export const conflict = (message: string) =>
 export function databaseError(
   error: { code?: string; message: string },
   message: string,
-  explain: { notFound?: string; conflict?: string } = {}
+  explain: { notFound?: string; conflict?: string; duplicate?: string; reference?: NextResponse } = {}
 ) {
   switch (error.code) {
     case '42501': // insufficient_privilege: the database refused what the app allowed
@@ -32,6 +32,11 @@ export function databaseError(
       return badRequest()
     case '55000': // object_not_in_prerequisite_state
       return conflict(explain.conflict ?? message)
+    case '23505': // unique_violation
+      if (explain.duplicate) return conflict(explain.duplicate)
+      break
+    case '23503': // foreign_key_violation
+      if (explain.reference) return explain.reference
   }
 
   console.error(message, error)

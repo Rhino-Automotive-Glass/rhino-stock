@@ -59,6 +59,11 @@ export function describeAlert(
       return { title: `La etiqueta ${number} está cancelada`, detail }
     case 'unknown':
       return { title: `La etiqueta ${number} no existe`, detail }
+    case 'unknown_rack':
+      return {
+        title: `${number} no se guardó: ese rack ya no está en la lista`,
+        detail: 'Elige otro rack y escanéala de nuevo.',
+      }
     default:
       return null
   }

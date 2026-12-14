@@ -50,12 +50,17 @@ for migration in 20261212000001_add_stock_approve_permission \
   20261212000003_stock_pieces; do
   sql -f "supabase/migrations/$migration.sql"
 done
+# The next one has to find the racks that were already in use.
+sql -f tests/db/racks_before.sql
+sql -f supabase/migrations/20261214000001_stock_racks.sql
+sql -o /dev/null -f tests/db/racks_after.sql
 sql -f "$INVARIANTS"
 sql -c "NOTIFY pgrst, 'reload schema'"
 echo "[test-db] Loaded."
 [ "${1:-}" = "--load" ] && exit 0
 
 sql -o /dev/null -f tests/db/stock_pieces.sql
+sql -o /dev/null -f tests/db/stock_racks.sql
 
 # Two phones at once. The first session keeps its transaction open for a
 # second, so the other one really does arrive in the middle of it.

@@ -138,10 +138,10 @@ for (const width of [320, 390]) {
   test(`the bar fits a phone ${width} px wide`, async ({ page, context }) => {
     await page.setViewportSize({ width, height: 700 })
     await signInAs(context, 'super_admin')
-    for (const path of ['/', '/etiquetas', '/escanear', '/lista-inventario']) {
+    for (const path of ['/', '/etiquetas', '/escanear', '/lista-inventario', '/racks']) {
       await page.goto(path)
       const links = await bar(page).getByRole('link').all()
-      expect(links.length).toBe(4)
+      expect(links.length).toBe(5)
       let previousRight = 0
       for (const link of links) {
         const box = (await link.boundingBox())!

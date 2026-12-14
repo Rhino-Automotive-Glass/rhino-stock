@@ -41,18 +41,22 @@ async function send<T>(
   }
 }
 
-export const postJson = <T>(
+export const sendJson = <T>(
+  method: 'POST' | 'PATCH' | 'DELETE',
   url: string,
-  body: unknown,
+  body?: unknown,
   fetcher: typeof fetch = fetch,
   timeoutMs = TIMEOUT_MS
 ) =>
   send<T>(
     url,
-    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+    { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
     fetcher,
     timeoutMs
   )
+
+export const postJson = <T>(url: string, body: unknown, fetcher?: typeof fetch, timeoutMs?: number) =>
+  sendJson<T>('POST', url, body, fetcher, timeoutMs)
 
 export const getJson = <T>(url: string, fetcher: typeof fetch = fetch, timeoutMs = TIMEOUT_MS) =>
   send<T>(url, {}, fetcher, timeoutMs)
