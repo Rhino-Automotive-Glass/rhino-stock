@@ -119,7 +119,7 @@ test('the bar only offers what the role can do', async ({ page, context }) => {
 })
 
 for (const width of [390, 1280]) {
-  test(`the bar is below the header, not in it, ${width} px wide`, async ({ page, context }) => {
+  test(`the bar is below the header and the welcome, ${width} px wide`, async ({ page, context }) => {
     await page.setViewportSize({ width, height: 800 })
     await signInAs(context, 'editor')
     for (const path of ['/', '/lista-inventario']) {
@@ -128,7 +128,9 @@ for (const width of [390, 1280]) {
       const header = (await page.getByRole('banner').boundingBox())!
       const nav = (await bar(page).boundingBox())!
       const main = (await page.getByRole('main').boundingBox())!
-      expect(nav.y).toBeGreaterThanOrEqual(header.y + header.height)
+      const welcome = (await page.getByText('Bienvenido').boundingBox())!
+      expect(welcome.y).toBeGreaterThanOrEqual(header.y + header.height)
+      expect(nav.y).toBeGreaterThanOrEqual(welcome.y + welcome.height)
       expect(main.y).toBeGreaterThanOrEqual(nav.y + nav.height)
     }
   })
