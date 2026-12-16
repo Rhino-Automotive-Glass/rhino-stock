@@ -9,7 +9,9 @@ import type { StockByRack } from "@/app/lib/racks/stock";
 import type { StockPiece } from "@/types/pieces";
 import { RackDialog } from "@/components/racks/RackDialog";
 import { RackPicker } from "@/components/racks/RackPicker";
+import { CorrectProduct } from "./CorrectProduct";
 import { NewPiece } from "./NewPiece";
+import { ReprintButton } from "./ReprintButton";
 import { ScanAlert } from "./ScanAlert";
 import { Scanner, playSound } from "./Scanner";
 import { TypedPiece } from "./TypedPiece";
@@ -34,6 +36,7 @@ interface Question {
   rack: string;
   /** Null when the product could not be looked up. */
   etiquetado: string | null;
+  productCodeId: string | null;
   /** The product was looked up, or could not be. */
   isReady: boolean;
 }
@@ -59,6 +62,10 @@ export function ScanIn({
   const [rack, setRack] = useState<string | null>(initialRack);
   const [isChoosingRack, setIsChoosingRack] = useState(initialRack === null);
   const [isLookingIn, setIsLookingIn] = useState(false);
+  // The label shows another product: the person is choosing the right one.
+  const [correcting, setCorrecting] = useState<number | null>(null);
+  // Pieces corrected here, whose sticker still shows the old product.
+  const [corrected, setCorrected] = useState<Set<number>>(() => new Set());
   const rackId = areas.flatMap(({ racks }) => racks).find(({ name }) => name === rack)?.id;
   const [sawUnknownCode, setSawUnknownCode] = useState(false);
   const { scans, getQueue } = useScanQueue(userId);
@@ -115,8 +122,10 @@ export function ScanIn({
         ? confirmAs("return", "Regresar al stock")
         : undefined;
 
-  const closeQuestion = (pieceId: number) =>
+  const closeQuestion = (pieceId: number) => {
+    setCorrecting((current) => (current === pieceId ? null : current));
     setQuestions((asked) => asked.filter((question) => question.pieceId !== pieceId));
+  };
 
   const handleScan = async (pieceId: number) => {
     if (rack === null) return;
@@ -128,7 +137,7 @@ export function ScanIn({
       return getQueue().add(pieceId, rack);
     }
 
-    setQuestions((asked) => [...asked, { pieceId, rack, etiquetado: null, isReady: false }]);
+    setQuestions((asked) => [...asked, { pieceId, rack, etiquetado: null, productCodeId: null, isReady: false }]);
     const found = await getJson<{ piece: StockPiece }>(`/api/pieces/${pieceId}`, fetch, LOOKUP_MS);
     const piece = found.ok ? found.value.piece : null;
 
@@ -141,7 +150,12 @@ export function ScanIn({
     setQuestions((asked) =>
       asked.map((question) =>
         question.pieceId === pieceId
-          ? { ...question, etiquetado: piece?.etiquetado ?? null, isReady: true }
+          ? {
+              ...question,
+              etiquetado: piece?.etiquetado ?? null,
+              productCodeId: piece?.product_code_id ?? null,
+              isReady: true,
+            }
           : question
       )
     );
@@ -233,9 +247,20 @@ export function ScanIn({
           <ul aria-labelledby="escaneadas" className="mt-2 divide-y divide-gray-200 dark:divide-gray-700">
             {scans.map((scan) => {
               const { tone, text } = describeScan(scan);
+              const wasCorrected = tone === "ok" && corrected.has(scan.pieceId);
               return (
                 <li key={scan.scanId} className={`py-3 flex items-center justify-between gap-4 ${toneClass[tone]}`}>
-                  <span className="min-w-0 break-words">{text}</span>
+                  <span className="min-w-0 break-words">
+                    {text}
+                    {wasCorrected && ". Etiqueta corregida, reimprímela"}
+                  </span>
+                  {wasCorrected && (
+                    <ReprintButton
+                      pieceId={scan.pieceId}
+                      rack={scan.rack}
+                      className="btn px-3 py-2 text-sm border border-current"
+                    />
+                  )}
                   {tone === "error" && (
                     <button
                       type="button"
@@ -260,6 +285,29 @@ export function ScanIn({
           action={alertAction}
           onClose={closeAlert}
         />
+      ) : question && dialog !== null && correcting === question.pieceId ? (
+        <ScanAlert
+          key={`${dialog}-correcting`}
+          isQuestion
+          title={`¿Qué producto es ${describeNumber(question.pieceId)}?`}
+          detail={`${question.etiquetado ? `La etiqueta dice ${question.etiquetado}. ` : ""}Elige el producto correcto: se corrige y se agrega a ${question.rack}.`}
+          closeLabel="Cancelar"
+          onClose={() => closeQuestion(question.pieceId)}
+        >
+          <CorrectProduct
+            piece={{
+              id: question.pieceId,
+              etiquetado: question.etiquetado ?? "",
+              product_code_id: question.productCodeId ?? "",
+            }}
+            submitLabel={() => `Corregir y agregar a ${question.rack}`}
+            onCorrected={() => {
+              closeQuestion(question.pieceId);
+              setCorrected((pieces) => new Set(pieces).add(question.pieceId));
+              getQueue().add(question.pieceId, question.rack);
+            }}
+          />
+        </ScanAlert>
       ) : question && dialog !== null ? (
         <ScanAlert
           key={dialog}
@@ -272,6 +320,7 @@ export function ScanIn({
               getQueue().add(question.pieceId, question.rack);
             },
           }}
+          secondary={{ label: "Es otro producto", onClick: () => setCorrecting(question.pieceId) }}
           closeLabel="No"
           onClose={() => closeQuestion(question.pieceId)}
         />

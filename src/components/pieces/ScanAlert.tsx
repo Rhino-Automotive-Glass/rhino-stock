@@ -7,8 +7,12 @@ interface ScanAlertProps {
   isQuestion?: boolean;
   /** What the person can do besides closing it. */
   action?: { label: string; onClick: () => void };
+  /** A second choice, below the main one. */
+  secondary?: { label: string; onClick: () => void };
   closeLabel?: string;
   onClose: () => void;
+  /** More to fill in, such as a form, above the close button. */
+  children?: React.ReactNode;
 }
 
 /** Covers the page until the person closes it, so it cannot be missed. */
@@ -17,8 +21,10 @@ export function ScanAlert({
   detail,
   isQuestion = false,
   action,
+  secondary,
   closeLabel = "Entendido",
   onClose,
+  children,
 }: ScanAlertProps) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
@@ -39,10 +45,20 @@ export function ScanAlert({
             {detail}
           </p>
         )}
+        {children}
         <div className="space-y-3">
           {action && (
             <button type="button" onClick={action.onClick} className="btn btn-primary btn-md w-full">
               {action.label}
+            </button>
+          )}
+          {secondary && (
+            <button
+              type="button"
+              onClick={secondary.onClick}
+              className="btn btn-md w-full border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"
+            >
+              {secondary.label}
             </button>
           )}
           <button
