@@ -124,3 +124,40 @@ export function describeRack({ withQr, counted, rows }: RackStock) {
   if (withQr === 0) return `${countPieces(counted)} del conteo manual`
   return `${countPieces(withQr + counted)}: ${withQr} con QR y ${counted} del conteo manual`
 }
+
+/** A product in one rack, with the numbers of its labels. */
+export interface RackContent {
+  etiquetado: string
+  /** Label numbers, lowest first. */
+  pieces: number[]
+  /** Rows of the manual count. */
+  rows: number
+  /** Their units; null when there are none, or when the person may not see them. */
+  counted: number | null
+}
+
+export function listRackContent(
+  rack: string,
+  pieces: { id: number; etiquetado: string }[],
+  counted: CountedRow[]
+): RackContent[] {
+  const products = new Map<string, RackContent>()
+  const product = (etiquetado: string) => {
+    if (!products.has(etiquetado)) products.set(etiquetado, { etiquetado, pieces: [], rows: 0, counted: null })
+    return products.get(etiquetado)!
+  }
+
+  for (const { id, etiquetado } of pieces) product(etiquetado).pieces.push(id)
+  for (const { etiquetado, ubicacion, unidades, unidades_2 } of counted) {
+    if (normalizeRack(ubicacion ?? '') !== rack) continue
+    const found = product(etiquetado)
+    found.rows += 1
+    const units = unidades ?? unidades_2
+    if (units !== null) found.counted = (found.counted ?? 0) + units
+  }
+
+  const totalOf = ({ pieces, counted }: RackContent) => pieces.length + (counted ?? 0)
+  return [...products.values()]
+    .map((content) => ({ ...content, pieces: content.pieces.sort((a, b) => a - b) }))
+    .sort((a, b) => totalOf(b) - totalOf(a) || a.etiquetado.localeCompare(b.etiquetado, 'es', { numeric: true }))
+}

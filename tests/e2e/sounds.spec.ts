@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { asRole, printLabels, sql } from '../api/session.ts'
-import { listen, loudness, record, signInAs } from './helpers.ts'
+import { chooseRack, listen, loudness, record, signInAs } from './helpers.ts'
 
 const alert = (page: Page) => page.getByRole('alertdialog')
 const type = async (page: Page, id: number) => {
@@ -8,12 +8,11 @@ const type = async (page: Page, id: number) => {
   await page.getByRole('button', { name: 'Agregar' }).click()
 }
 const openIn = async (page: Page) => {
-  await page.goto('/escanear')
-  await page.getByLabel('Rack', { exact: true }).fill('A14')
-  await page.getByRole('button', { name: 'Usar este rack' }).click()
+  await page.goto('/')
+  await chooseRack(page, 'A14')
 }
 const openOut = async (page: Page) => {
-  await page.goto('/escanear?modo=salida')
+  await page.goto('/?modo=salida')
   await page.getByRole('radio', { name: 'Vendida' }).check()
 }
 const rising = (pitches: number[]) => pitches.every((pitch, i) => i === 0 || pitch > pitches[i - 1])

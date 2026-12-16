@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { PRODUCT, asRole, printLabels, sql } from '../api/session.ts'
-import { signInAs, stubProductSearch } from './helpers.ts'
+import { chooseRack, signInAs, stubProductSearch } from './helpers.ts'
 
 const bar = (page: Page) => page.getByRole('navigation', { name: 'Principal' })
 
@@ -12,15 +12,13 @@ test.beforeEach(async ({ page }) => {
 test('an editor goes back and forth between labels, registering and the stock list', async ({ page, context }) => {
   await signInAs(context, 'editor')
   await page.goto('/')
-  await expect(bar(page).getByRole('link')).toHaveText(['Registrar', 'Etiquetas QR', 'Escanear', 'Inventario'])
+  await expect(bar(page).getByRole('link')).toHaveText(['Registrar', 'Etiquetas QR', 'Inventario'])
 
   for (const [name, path, heading] of [
     ['Etiquetas QR', '/etiquetas', 'Etiquetas QR'],
-    ['Registrar', '/', 'Registro de Inventario'],
-    ['Escanear', '/escanear', 'Escanear piezas'],
-    ['Etiquetas QR', '/etiquetas', 'Etiquetas QR'],
+    ['Registrar', '/', 'Registrar'],
     ['Inventario', '/lista-inventario', 'Lista de Inventario'],
-    ['Registrar', '/', 'Registro de Inventario'],
+    ['Registrar', '/', 'Registrar'],
   ]) {
     await bar(page).getByRole('link', { name }).click()
     await page.waitForURL(path)
@@ -60,10 +58,9 @@ test('from a new label to the stock list', async ({ page, context }) => {
   await page.getByRole('button', { name: 'Imprimir' }).click()
   await page.waitForURL(/\/etiquetas\/imprimir/)
 
-  await bar(page).getByRole('link', { name: 'Escanear' }).click()
-  await page.waitForURL('/escanear')
-  await page.getByLabel('Rack', { exact: true }).fill('A14')
-  await page.getByRole('button', { name: 'Usar este rack' }).click()
+  await bar(page).getByRole('link', { name: 'Registrar' }).click()
+  await page.waitForURL('/')
+  await chooseRack(page, 'A14')
   await page.getByLabel('Número de la etiqueta').fill(sql('SELECT id FROM public.stock_pieces'))
   await page.getByRole('button', { name: 'Agregar' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Sí', exact: true }).click()
@@ -73,7 +70,7 @@ test('from a new label to the stock list', async ({ page, context }) => {
   await expect(page.getByRole('tabpanel').getByRole('row').nth(1)).toHaveText(/RQ00003GT\s*A14\s*1/)
 })
 
-test('the bar is the only way to the scanner', async ({ page, context }) => {
+test('nothing links to the old scanner address; the bar leads to Registrar', async ({ page, context }) => {
   const [id] = printLabels(1)
   const toScanner = page.locator('a[href^="/escanear"]')
   const hint = page.getByText('Escanéala al ponerla en un rack')
@@ -83,8 +80,8 @@ test('the bar is the only way to the scanner', async ({ page, context }) => {
     for (const path of everyPage) {
       await page.goto(path)
       if (path === '/lista-inventario') await page.getByRole('tab', { name: 'Piezas con QR' }).click()
-      await expect(bar(page).getByRole('link', { name: 'Escanear' })).toBeVisible()
-      await expect(toScanner, path).toHaveCount(1)
+      await expect(bar(page).getByRole('link', { name: 'Registrar' })).toBeVisible()
+      await expect(toScanner, path).toHaveCount(0)
     }
   }
 
@@ -140,10 +137,10 @@ for (const width of [320, 390]) {
   test(`the bar fits a phone ${width} px wide`, async ({ page, context }) => {
     await page.setViewportSize({ width, height: 700 })
     await signInAs(context, 'super_admin')
-    for (const path of ['/', '/etiquetas', '/escanear', '/lista-inventario', '/racks']) {
+    for (const path of ['/', '/etiquetas', '/lista-inventario', '/racks']) {
       await page.goto(path)
       const links = await bar(page).getByRole('link').all()
-      expect(links.length).toBe(5)
+      expect(links.length).toBe(4)
       let previousRight = 0
       for (const link of links) {
         const box = (await link.boundingBox())!

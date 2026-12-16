@@ -1,0 +1,177 @@
+import { expect, test, type Page } from '@playwright/test'
+import { formatPieceNumber } from '../../src/app/lib/pieces/labels.ts'
+import { PRODUCT, asRole, printLabels, resetRacks, sql } from '../api/session.ts'
+import { chooseRack, rackButton, rackPicker, signInAs, stubProductSearch } from './helpers.ts'
+
+const bar = (page: Page) => page.getByRole('navigation', { name: 'Principal' })
+const dialog = (page: Page) => page.getByRole('dialog')
+const no = (id: number) => `No. ${formatPieceNumber(id)}`
+const putIn = (id: number, rack: string) =>
+  asRole('editor', `SELECT public.scan_stock_piece_in(${id}, '${rack}', gen_random_uuid())`)
+
+test.beforeEach(async ({ page }) => {
+  resetRacks()
+  await page.addInitScript(() => { window.print = () => {} })
+})
+test.afterAll(resetRacks)
+
+test('Registrar and Escanear are one section, and old links land in it', async ({ page, context }) => {
+  await signInAs(context, 'super_admin')
+  await page.goto('/')
+  await expect(bar(page).getByRole('link')).toHaveText(['Registrar', 'Etiquetas QR', 'Inventario', 'Racks'])
+  await expect(page.getByRole('heading', { name: 'Registrar', level: 2 })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Entrada' })).toHaveAttribute('aria-current', 'page')
+  // Nothing is typed by hand any more: no location, no units, no rack name.
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+  await expect(page.getByRole('spinbutton')).toHaveCount(0)
+
+  await page.goto('/escanear')
+  await expect(page).toHaveURL(/3100\/$/)
+  await expect(rackPicker(page)).toBeVisible()
+  await page.goto('/escanear?modo=salida')
+  await expect(page).toHaveURL(/3100\/\?modo=salida$/)
+  await expect(page.getByRole('link', { name: 'Salida' })).toHaveAttribute('aria-current', 'page')
+})
+
+test('a rack is chosen with its button: hovering shows what it holds, opening it shows every label', async ({ page, context }) => {
+  const [first, second, third] = printLabels(3)
+  putIn(second, 'A14')
+  putIn(first, 'A14')
+  putIn(third, 'B35')
+  await signInAs(context, 'editor')
+  await page.goto('/')
+
+  await expect(page.getByRole('group', { name: 'Área A' }).getByRole('button')).toHaveCount(2)
+  await expect(rackButton(page, 'A14')).toHaveAccessibleName('Rack A14, 2 piezas')
+  await expect(rackButton(page, 'A14')).toHaveAccessibleDescription(`${PRODUCT.code}: 2`)
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
+  await rackButton(page, 'A14').hover()
+  await expect(page.getByRole('tooltip')).toHaveText(`${PRODUCT.code}: 2`)
+  await rackButton(page, 'A 14').hover()
+  await expect(page.getByRole('tooltip')).toHaveText('Vacío')
+
+  await rackButton(page, 'A14').click()
+  await expect(dialog(page).getByRole('heading', { name: 'Rack A14' })).toBeVisible()
+  await expect(dialog(page)).toContainText('Área A')
+  await expect(dialog(page)).toContainText(`${PRODUCT.code}2 piezas`)
+  await expect(dialog(page).getByRole('link')).toHaveText([no(first), no(second)])
+  await expect(dialog(page).getByRole('link', { name: no(first) })).toHaveAttribute('href', `/p/${first}`)
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(page.getByText(/^Rack: /)).toHaveCount(0)
+
+  // The manual count is there, without the number somebody else counted.
+  await rackButton(page, 'B35').click()
+  await expect(dialog(page)).toContainText('RS00170GT')
+  await expect(dialog(page)).toContainText('En el conteo manual')
+  await expect(dialog(page)).not.toContainText('del conteo manual')
+  await dialog(page).getByRole('button', { name: 'Registrar en B35' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(page.getByText('Rack: B35', { exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Ver lo que hay en B35' }).click()
+  await expect(dialog(page).getByRole('link')).toHaveText([no(third)])
+  await expect(dialog(page).getByRole('button', { name: /^Registrar en/ })).toHaveCount(0)
+  await dialog(page).getByRole('button', { name: 'Cerrar' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+})
+
+test('a new piece: pick the product, its label is printed and it is already in the rack', async ({ page, context }) => {
+  await signInAs(context, 'editor')
+  await stubProductSearch(page)
+  await page.goto('/')
+  await expect(page.getByLabel('Producto')).toHaveCount(0)
+  await chooseRack(page, 'A14')
+
+  const register = page.getByRole('button', { name: 'Registrar e imprimir etiqueta' })
+  await expect(register).toBeDisabled()
+  await page.getByLabel('Producto').fill('RQ0000')
+  await page.getByRole('option', { name: /RQ00003GT/ }).click()
+  await register.click()
+  await page.waitForURL(/\/etiquetas\/imprimir\?pieza=\d+&rack=A14$/)
+
+  const id = Number(sql('SELECT id FROM public.stock_pieces'))
+  expect(sql(`SELECT concat_ws('@', status, ubicacion) FROM public.stock_pieces`)).toBe('in_rack@A14')
+  await expect(page.getByTestId('label')).toHaveCount(1)
+  await expect(page.getByTestId('label')).toContainText(no(id))
+  await page.getByRole('link', { name: 'Volver a Registrar' }).click()
+  await page.waitForURL('/?rack=A14')
+  await expect(page.getByText('Rack: A14', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Producto')).toHaveValue('')
+})
+
+test('a rack deleted while registering: nothing is printed, and it says so', async ({ page, context }) => {
+  await signInAs(context, 'editor')
+  await stubProductSearch(page)
+  await page.goto('/?rack=A14')
+  await page.getByLabel('Producto').fill('RQ0000')
+  await page.getByRole('option', { name: /RQ00003GT/ }).click()
+  sql(`DELETE FROM public.stock_racks WHERE name = 'A14'`)
+  await page.getByRole('button', { name: 'Registrar e imprimir etiqueta' }).click()
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText('El rack A14 no está en la lista')
+  expect(sql('SELECT count(*) FROM public.stock_pieces')).toBe('0')
+})
+
+test('only people who print and scan register; an unknown rack in the address is ignored', async ({ page, context }) => {
+  for (const role of ['quality_assurance', 'viewer'] as const) {
+    await signInAs(context, role)
+    await page.goto('/')
+    await expect(page.getByText('Tu cuenta no puede registrar piezas.')).toBeVisible()
+    await expect(rackPicker(page)).toHaveCount(0)
+  }
+  await signInAs(context, 'editor')
+  await page.goto('/?rack=Z9')
+  await expect(rackPicker(page)).toBeVisible()
+})
+
+test('from Racks, a rack opens with its labels and leads to registering in it', async ({ page, context }) => {
+  const [id] = printLabels(1)
+  putIn(id, 'A14')
+  await signInAs(context, 'admin')
+  await page.goto('/racks')
+
+  // Whoever can confirm the manual count sees its number.
+  await page.getByRole('button', { name: 'Ver lo que hay en B35' }).click()
+  await expect(dialog(page)).toContainText('5 del conteo manual')
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('button', { name: 'Ver lo que hay en A14' }).click()
+  await expect(dialog(page).getByRole('link', { name: no(id) })).toBeVisible()
+  await dialog(page).getByRole('link', { name: 'Registrar en A14' }).click()
+  await page.waitForURL('/?rack=A14')
+  await expect(page.getByText('Rack: A14', { exact: true })).toBeVisible()
+})
+
+test('Inventario calls it Producto, and the location is a rack of the list or another place', async ({ page, context }) => {
+  await signInAs(context, 'admin')
+  await page.goto('/lista-inventario')
+  await expect(page.getByRole('columnheader', { name: 'Producto' })).toBeVisible()
+  const place = page.getByLabel('Ubicación', { exact: true })
+  const save = page.getByRole('button', { name: 'Guardar Cambios' })
+  const open = () => page.getByRole('button', { name: 'Edit item' }).first().click()
+
+  await open()
+  await expect(page.getByLabel('Producto')).toHaveValue('RS00170GT')
+  await expect(place).toHaveValue('B35') // typed "b35", which is that rack
+  await expect(place.locator('optgroup')).toHaveText([/A 14\s*A14/, /B 35\s*B35/])
+  await save.click()
+  await expect(place, 'the window closes once saved').toHaveCount(0)
+  expect(sql('SELECT ubicacion FROM public.product_stock'), 'saved without changing the place').toBe('b35')
+
+  await open()
+  await place.selectOption('A14')
+  await save.click()
+  await expect(place, 'the window closes once saved').toHaveCount(0)
+  expect(sql('SELECT ubicacion FROM public.product_stock')).toBe('A14')
+
+  await open()
+  await place.selectOption({ label: 'Otro lugar…' })
+  await page.getByLabel('Otro lugar').fill('piso 2')
+  await save.click()
+  await expect(place, 'the window closes once saved').toHaveCount(0)
+  expect(sql('SELECT ubicacion FROM public.product_stock')).toBe('piso 2')
+
+  await open()
+  await expect(place.locator('option:checked')).toHaveText('Otro lugar…')
+  await expect(page.getByLabel('Otro lugar')).toHaveValue('piso 2')
+})

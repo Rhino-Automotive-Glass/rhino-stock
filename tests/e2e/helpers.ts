@@ -80,3 +80,17 @@ export function loudness(samples: number[], window = 4410) {
   }
   return loudest
 }
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** The button of a rack in Registrar: "Rack A14, 2 piezas". */
+export const rackButton = (page: Page, rack: string) =>
+  page.getByRole('button', { name: new RegExp(`^Rack ${escapeRegExp(rack)},`) })
+
+/** In Registrar: opens the rack from its button, and registers in it. */
+export async function chooseRack(page: Page, rack: string) {
+  await rackButton(page, rack).click()
+  await page.getByRole('dialog').getByRole('button', { name: `Registrar en ${rack}` }).click()
+}
+
+export const rackPicker = (page: Page) => page.getByRole('heading', { name: 'Elige el rack' })

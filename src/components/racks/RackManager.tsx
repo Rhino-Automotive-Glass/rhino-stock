@@ -15,6 +15,7 @@ import {
   type StockByRack,
 } from "@/app/lib/racks/stock";
 import { ErrorMessage } from "@/components/pieces/ErrorMessage";
+import { RackDialog } from "./RackDialog";
 import { RackDrawing } from "./RackDrawing";
 import { PencilIcon, RackIcon, SearchIcon, WarehouseIcon } from "./icons";
 
@@ -61,6 +62,7 @@ export function RackManager({
   // One at a time: "area-3" or "rack-12".
   const [editing, setEditing] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [lookingIn, setLookingIn] = useState<Rack | null>(null);
   const stopEditing = () => setEditing(null);
   const stockOf = (rack: Rack) => stock[rack.name] ?? EMPTY;
 
@@ -177,6 +179,7 @@ export function RackManager({
                           stock={inRack}
                           query={query}
                           onEdit={() => setEditing(`rack-${rack.id}`)}
+                          onOpen={() => setLookingIn(rack)}
                         />
                       )}
                     </li>
@@ -208,6 +211,15 @@ export function RackManager({
           prepare={(name) => ({ url: "/api/areas", body: { name } })}
         />
       </div>
+
+      {lookingIn && (
+        <RackDialog
+          rackId={lookingIn.id}
+          name={lookingIn.name}
+          onClose={() => setLookingIn(null)}
+          registerHref={`/?rack=${encodeURIComponent(lookingIn.name)}`}
+        />
+      )}
     </div>
   );
 }
@@ -260,11 +272,13 @@ function RackCard({
   stock,
   query,
   onEdit,
+  onOpen,
 }: {
   rack: Rack;
   stock: RackStock;
   query: string;
   onEdit: () => void;
+  onOpen: () => void;
 }) {
   const shown = stock.products.slice(0, MOST_PRODUCTS);
   const more = stock.products.length - shown.length;
@@ -283,7 +297,20 @@ function RackCard({
         </button>
       </div>
 
-      <RackDrawing name={rack.name} stock={stock} query={query} />
+      {/* The drawing opens the rack: its labels, and registering in it. */}
+      <div className="group relative">
+        <RackDrawing name={rack.name} stock={stock} query={query} />
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Ver lo que hay en ${rack.name}`}
+          className="absolute inset-0 flex items-end justify-end rounded-md p-1 hover:bg-sky-500/5 hover:ring-2 hover:ring-sky-400 focus-visible:ring-2 focus-visible:ring-sky-400"
+        >
+          <span className="hidden rounded bg-gray-900/85 px-2 py-0.5 text-xs text-white group-hover:block">
+            Ver contenido
+          </span>
+        </button>
+      </div>
 
       {shown.length > 0 && (
         <dl className="space-y-1 text-sm">

@@ -1,10 +1,53 @@
-import { badRequest, conflict, databaseError, notFound } from '@/app/lib/inventory/responses'
+import { getCurrentUser } from '@/app/lib/auth/user'
+import { hideOtherCounts } from '@/app/lib/inventory/counts'
+import { badRequest, conflict, databaseError, forbidden, notFound, unauthorized } from '@/app/lib/inventory/responses'
+import { listRackContent } from '@/app/lib/racks/stock'
+import { createClient } from '@/app/lib/supabase/server'
+import type { InventoryItem } from '@/types/inventory'
 import { normalizeRack } from '@/app/lib/pieces/labels'
 import { asRackManager, NAME_NEEDED, NO_AREA, NO_RACK, parseId } from '@/app/lib/racks/server'
 import { NextRequest, NextResponse } from 'next/server'
 
 interface Context {
   params: Promise<{ id: string }>
+}
+
+// What is in the rack: each product with its label numbers, and the manual count
+// rows, blind as everywhere else. For whoever scans into racks or manages them.
+export async function GET(_request: NextRequest, { params }: Context) {
+  const failure = 'Error al leer el rack'
+  try {
+    const supabase = await createClient()
+    const { userId, email, permissions } = await getCurrentUser(supabase)
+
+    if (!userId) return unauthorized()
+    if (!permissions.canScan && !permissions.canManageRacks) return forbidden()
+
+    const id = parseId((await params).id)
+    if (id === null) return notFound(NO_RACK)
+
+    const { data: rack, error } = await supabase
+      .from('stock_racks').select('name, area:stock_areas(name)').eq('id', id).maybeSingle()
+    if (error) return databaseError(error, failure)
+    if (!rack) return notFound(NO_RACK)
+
+    const [pieces, typed] = await Promise.all([
+      supabase.from('stock_pieces').select('id, etiquetado').eq('status', 'in_rack').eq('ubicacion', rack.name),
+      supabase.from('product_stock').select('etiquetado, ubicacion, unidades, unidades_2, contado_por, contado_por_2'),
+    ])
+    if (pieces.error) return databaseError(pieces.error, failure)
+    if (typed.error) return databaseError(typed.error, failure)
+
+    const counted = typed.data.map((row) => hideOtherCounts(row as InventoryItem, email, permissions.canConfirm))
+    return NextResponse.json({
+      name: rack.name,
+      area: (rack.area as unknown as { name: string }).name,
+      products: listRackContent(rack.name, pieces.data, counted),
+    })
+  } catch (error) {
+    console.error(failure, error)
+    return NextResponse.json({ error: failure }, { status: 500 })
+  }
 }
 
 // The name and the area. The database gives the new name to the pieces in it.

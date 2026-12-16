@@ -9,7 +9,7 @@ test('the demo shows the Primeko name and logo, never Rhino Stock', async ({ pag
   await expect(page.getByText(/Rhino Stock/)).toHaveCount(0)
 
   await signInAs(context, 'admin')
-  for (const path of ['/', '/etiquetas', '/escanear', '/lista-inventario', '/racks']) {
+  for (const path of ['/', '/etiquetas', '/lista-inventario', '/racks']) {
     await page.goto(path)
     await expect(page).toHaveTitle(/Primeko Stock/)
     const logo = page.getByRole('banner').locator('img')
