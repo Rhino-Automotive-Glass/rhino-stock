@@ -15,19 +15,13 @@ const SECTIONS: {
     href: "/",
     label: "Registrar",
     icon: "M12 4v16m8-8H4",
-    isAllowed: ({ canCreate }) => canCreate,
+    isAllowed: ({ canScan }) => canScan,
   },
   {
     href: "/etiquetas",
     label: "Etiquetas QR",
     icon: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2",
     isAllowed: ({ canPrint }) => canPrint,
-  },
-  {
-    href: "/escanear",
-    label: "Escanear",
-    icon: "M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2M4 12h16",
-    isAllowed: ({ canScan }) => canScan,
   },
   {
     href: "/lista-inventario",

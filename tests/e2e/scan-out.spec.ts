@@ -21,7 +21,7 @@ const type = async (page: Page, id: number) => {
 }
 
 async function openOut(page: Page, reason = 'Vendida') {
-  await page.goto('/escanear')
+  await page.goto('/')
   await page.getByRole('link', { name: 'Salida' }).click()
   await page.getByRole('radio', { name: reason }).check()
 }
@@ -156,7 +156,7 @@ test('switching to Entrada with pieces in the list asks first', async ({ page, c
 
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('link', { name: 'Entrada' }).click()
-  await expect(page.getByLabel('Rack', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Elige el rack' })).toBeVisible()
   expect(states()).toBe('in_rack@A14')
 })
 
@@ -231,7 +231,7 @@ test('going back, or reloading, keeps the list for the same person only', async 
     await expect(page.getByText('Esta lista quedó sin registrar')).toBeVisible()
   }
   await page.goBack()
-  await expect(page.getByLabel('Rack', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Elige el rack' })).toBeVisible()
   await page.getByRole('link', { name: 'Salida' }).click()
   await isKept()
   page.once('dialog', (question) => question.accept())

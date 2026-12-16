@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { InventoryListClient, InventoryTabs } from "@/components/inventory";
 import { PageShell } from "@/components/PageShell";
 import { ErrorMessage } from "@/components/pieces/ErrorMessage";
@@ -8,10 +7,12 @@ import { getCurrentUser } from "@/app/lib/auth/user";
 import { NO_STOCK_PERMISSIONS, type StockPermissions } from "@/app/lib/auth/permissions";
 import { hideOtherCounts } from "@/app/lib/inventory/counts";
 import { getPieceCounts, type PieceCount } from "@/app/lib/pieces/counts";
+import { getAreas, type Area } from "@/app/lib/racks/areas";
 import type { InventoryItem } from "@/types/inventory";
 
 interface InventoryAndUser {
   items: InventoryItem[];
+  areas: Area[];
   pieceCounts: PieceCount[];
   pieceCountsFailed: boolean;
   email: string;
@@ -23,13 +24,14 @@ async function getInventoryAndUser(): Promise<InventoryAndUser> {
   try {
     const supabase = await createClient();
 
-    const [{ email, roleName, permissions }, { data, error }, { counts, failed }] = await Promise.all([
+    const [{ email, roleName, permissions }, { data, error }, { counts, failed }, { areas }] = await Promise.all([
       getCurrentUser(supabase),
       supabase
         .from("product_stock")
         .select("*")
         .order("created_at", { ascending: false }),
       getPieceCounts(supabase),
+      getAreas(supabase),
     ]);
 
     if (error) {
@@ -38,11 +40,12 @@ async function getInventoryAndUser(): Promise<InventoryAndUser> {
 
     const items = (data || []).map((item: InventoryItem) => hideOtherCounts(item, email, permissions.canConfirm));
 
-    return { items, pieceCounts: counts, pieceCountsFailed: failed, email, roleName, permissions };
+    return { items, areas, pieceCounts: counts, pieceCountsFailed: failed, email, roleName, permissions };
   } catch (error) {
     console.error("Error fetching inventory:", error);
     return {
       items: [],
+      areas: [],
       pieceCounts: [],
       pieceCountsFailed: true,
       email: "Unknown",
@@ -53,7 +56,7 @@ async function getInventoryAndUser(): Promise<InventoryAndUser> {
 }
 
 export default async function ListaInventario() {
-  const { items: inventory, pieceCounts, pieceCountsFailed, email: currentUserEmail, roleName, permissions } =
+  const { items: inventory, areas, pieceCounts, pieceCountsFailed, email: currentUserEmail, roleName, permissions } =
     await getInventoryAndUser();
 
   return (
@@ -74,33 +77,12 @@ export default async function ListaInventario() {
           }
           manual={
             <>
-              <div className="flex items-center justify-between mb-6">
+              <div className="mb-6">
                 <p className="text-gray-600 dark:text-gray-400">
                   {inventory.length} {inventory.length === 1 ? "registro" : "registros"} en total
                 </p>
-                {permissions.canCreate && (
-                  <Link
-                    href="/"
-                    className="btn btn-primary btn-md flex items-center gap-2"
-                  >
-                    <svg
-                      className="w-5 h-5"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M12 4v16m8-8H4"
-                      />
-                    </svg>
-                    Agregar
-                  </Link>
-                )}
               </div>
-              <InventoryListClient initialItems={inventory} currentUserEmail={currentUserEmail} permissions={permissions} />
+              <InventoryListClient initialItems={inventory} areas={areas} currentUserEmail={currentUserEmail} permissions={permissions} />
             </>
           }
         />

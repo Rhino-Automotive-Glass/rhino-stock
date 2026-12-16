@@ -6,19 +6,23 @@ import { LabelSheet } from "@/components/pieces/LabelSheet";
 import { PrintButton } from "@/components/pieces/PrintButton";
 import { createClient } from "@/app/lib/supabase/server";
 import { getCurrentUser } from "@/app/lib/auth/user";
-import { parseTypedPiece } from "@/app/lib/pieces/labels";
+import { normalizeRack, parseTypedPiece } from "@/app/lib/pieces/labels";
 import { isUuid } from "@/app/lib/pieces/uuid";
 import type { StockPiece } from "@/types/pieces";
 
 export const metadata: Metadata = { title: "Imprimir etiquetas - Primeko Stock" };
 
-/** ?lote=<batch> prints everything from one order, ?pieza=<number> a single label. */
+/**
+ * ?lote=<batch> prints everything from one order, ?pieza=<number> a single label.
+ * &rack=<rack>: printed from Registrar, which it goes back to with that rack chosen.
+ */
 export default async function PrintLabelsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ lote?: string | string[]; pieza?: string | string[] }>;
+  searchParams: Promise<{ lote?: string | string[]; pieza?: string | string[]; rack?: string | string[] }>;
 }) {
-  const { lote, pieza } = await searchParams;
+  const { lote, pieza, rack } = await searchParams;
+  const fromRack = typeof rack === "string" ? normalizeRack(rack) : null;
   const supabase = await createClient();
   const { permissions } = await getCurrentUser(supabase);
 
@@ -39,10 +43,10 @@ export default async function PrintLabelsPage({
       <div className="mb-6 flex flex-wrap items-center gap-4 print:hidden">
         {pieces.length > 0 && <PrintButton />}
         <Link
-          href="/etiquetas"
+          href={fromRack === null ? "/etiquetas" : `/?rack=${encodeURIComponent(fromRack)}`}
           className="btn btn-md border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"
         >
-          Volver a etiquetas
+          {fromRack === null ? "Volver a etiquetas" : "Volver a Registrar"}
         </Link>
         {!permissions.canPrint ? (
           <p>Tu cuenta no puede imprimir etiquetas.</p>

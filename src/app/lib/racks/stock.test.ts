@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { countPieces, describeRack, describeSearch, searchStock, summarizeStock } from './stock.ts'
+import { countPieces, describeRack, describeSearch, listRackContent, searchStock, summarizeStock } from './stock.ts'
 
 const row = (etiquetado: string, ubicacion: string, unidades: number | null, unidades_2: number | null = null) =>
   ({ etiquetado, ubicacion, unidades, unidades_2 })
@@ -79,3 +79,23 @@ test('what a rack holds, in words', () => {
   assert.equal(countPieces(1), '1 pieza')
   assert.equal(countPieces(0), '0 piezas')
 })
+
+test('a rack lists each product with its label numbers, and the manual count in any letter case', () => {
+  const content = listRackContent(
+    'B35',
+    [
+      { id: 12, etiquetado: 'FW1' },
+      { id: 3, etiquetado: 'FW1' },
+      { id: 7, etiquetado: 'FW2' },
+    ],
+    [row('FW2', ' b35 ', 4), row('FW2', 'B35', null, 2), row('FW2', 'B 35', 50), row('FW3', 'b35', null), row('FW1', 'A14', 9)]
+  )
+  assert.deepEqual(content, [
+    { etiquetado: 'FW2', pieces: [7], rows: 2, counted: 6 },
+    { etiquetado: 'FW1', pieces: [3, 12], rows: 0, counted: null },
+    // Counted by somebody else, so the number is hidden: the row is still there.
+    { etiquetado: 'FW3', pieces: [], rows: 1, counted: null },
+  ])
+  assert.deepEqual(listRackContent('A 14', [], [row('FW1', 'A14', 9)]), [], '"A 14" and "A14" are two racks')
+})
+

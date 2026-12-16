@@ -3,10 +3,17 @@
 import { useState, useCallback } from "react";
 import { createPortal } from "react-dom";
 import type { InventoryItem } from "@/types/inventory";
+import { normalizeRack } from "@/app/lib/pieces/labels";
+import type { Area } from "@/app/lib/racks/areas";
 import { EtiquetadoSearch } from "./EtiquetadoSearch";
+
+/** The value of "Otro lugar…": no rack name can be empty. */
+const OTHER_PLACE = "";
 
 interface EditInventoryModalProps {
   item: InventoryItem;
+  /** The racks of the list, offered as the location. */
+  areas: Area[];
   isCreator: boolean;
   onClose: () => void;
   onSave: (data: Partial<InventoryItem>) => Promise<void>;
@@ -14,6 +21,7 @@ interface EditInventoryModalProps {
 
 export function EditInventoryModal({
   item,
+  areas,
   isCreator,
   onClose,
   onSave,
@@ -22,9 +30,16 @@ export function EditInventoryModal({
   const countField = isCreator ? "unidades" : "unidades_2";
   const [formData, setFormData] = useState({
     etiquetado: item.etiquetado,
-    ubicacion: item.ubicacion,
     countValue: item[countField] ?? 0,
   });
+  // A rack of the list, or any other place typed by hand. "b35" counted before
+  // the list existed is rack B35, and stays "b35" unless the place is changed.
+  const listed = normalizeRack(item.ubicacion);
+  const initialPlace = areas.some(({ racks }) => racks.some(({ name }) => name === listed)) ? listed! : OTHER_PLACE;
+  const [place, setPlace] = useState(initialPlace);
+  const [otherPlace, setOtherPlace] = useState(initialPlace === OTHER_PLACE ? item.ubicacion : "");
+  const ubicacion = place === OTHER_PLACE ? otherPlace.trim() : place;
+  const isSamePlace = place === initialPlace && (place !== OTHER_PLACE || otherPlace === item.ubicacion);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,7 +71,7 @@ export function EditInventoryModal({
       const saveData: Partial<InventoryItem> = {};
 
       if (formData.etiquetado !== item.etiquetado) saveData.etiquetado = formData.etiquetado;
-      if (formData.ubicacion !== item.ubicacion) saveData.ubicacion = formData.ubicacion;
+      if (!isSamePlace && ubicacion !== item.ubicacion) saveData.ubicacion = ubicacion;
       if (formData.countValue !== item[countField]) saveData[countField] = formData.countValue;
 
       await onSave(saveData);
@@ -69,7 +84,7 @@ export function EditInventoryModal({
 
   const isFormValid =
     formData.etiquetado.trim() !== "" &&
-    formData.ubicacion.trim() !== "" &&
+    ubicacion !== "" &&
     formData.countValue > 0;
 
   const modalContent = (
@@ -119,7 +134,7 @@ export function EditInventoryModal({
                 htmlFor="edit-etiquetado"
                 className="block text-sm font-medium text-gray-700 dark:text-gray-200"
               >
-                Etiquetado
+                Producto
               </label>
               <EtiquetadoSearch
                 value={formData.etiquetado}
@@ -135,16 +150,43 @@ export function EditInventoryModal({
                 htmlFor="edit-ubicacion"
                 className="block text-sm font-medium text-gray-700 dark:text-gray-200"
               >
-                Ubicacion
+                Ubicación
               </label>
-              <input
-                type="text"
+              <select
                 id="edit-ubicacion"
-                name="ubicacion"
-                value={formData.ubicacion}
-                onChange={handleChange}
+                value={place}
+                onChange={(event) => setPlace(event.target.value)}
                 className="input-base"
-              />
+              >
+                {areas
+                  .filter(({ racks }) => racks.length > 0)
+                  .map((area) => (
+                    <optgroup key={area.id} label={`Área ${area.name}`}>
+                      {area.racks.map(({ id, name }) => (
+                        <option key={id} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                <option value={OTHER_PLACE}>Otro lugar…</option>
+              </select>
+              {place === OTHER_PLACE && (
+                <div className="space-y-1">
+                  <label htmlFor="edit-otro-lugar" className="block text-sm text-gray-600 dark:text-gray-300">
+                    Otro lugar
+                  </label>
+                  <input
+                    type="text"
+                    id="edit-otro-lugar"
+                    value={otherPlace}
+                    maxLength={100}
+                    onChange={(event) => setOtherPlace(event.target.value)}
+                    placeholder="Ej: piso 2"
+                    className="input-base"
+                  />
+                </div>
+              )}
             </div>
 
             <div className="space-y-2">

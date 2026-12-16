@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { formatPieceNumber, pieceUrl } from '../../src/app/lib/pieces/labels.ts'
 import { PRODUCT, asRole, printLabels, sql } from '../api/session.ts'
-import { listen, signInAs } from './helpers.ts'
+import { chooseRack, listen, rackPicker, signInAs } from './helpers.ts'
 import { launchWithCamera } from './qr-video.ts'
 
 const no = (id: number) => `No. ${formatPieceNumber(id)}`
@@ -14,11 +14,6 @@ const putIn = (id: number, rack: string) =>
 
 const scans = (page: Page) => page.getByRole('list', { name: 'Escaneadas' }).getByRole('listitem')
 const alert = (page: Page) => page.getByRole('alertdialog')
-
-async function chooseRack(page: Page, rack: string) {
-  await page.getByLabel('Rack', { exact: true }).fill(rack)
-  await page.getByRole('button', { name: 'Usar este rack' }).click()
-}
 
 async function type(page: Page, id: number) {
   await page.getByLabel('Número de la etiqueta').fill(formatPieceNumber(id))
@@ -34,10 +29,10 @@ async function add(page: Page, id: number) {
 }
 
 const openFromBar = (page: Page) =>
-  page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Escanear' }).click()
+  page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Registrar' }).click()
 
-async function startScanning(page: Page, rack = 'a14') {
-  await page.goto('/escanear')
+async function startScanning(page: Page, rack = 'A14') {
+  await page.goto('/')
   await chooseRack(page, rack)
   await page.getByRole('button', { name: 'Empezar a escanear' }).click()
 }
@@ -109,7 +104,7 @@ test('a piece that is already in stock is never offered as new', async ({ page, 
   const [id] = printLabels(1)
   putIn(id, 'A14')
   await signInAs(context, 'editor')
-  await page.goto('/escanear')
+  await page.goto('/')
   await chooseRack(page, 'A14')
   const titles: string[] = []
   await page.exposeFunction('sawDialog', (title: string) => titles.push(title))
@@ -127,7 +122,7 @@ test('a piece that is already in stock is never offered as new', async ({ page, 
 test('without connection it still asks, and a piece already accepted is not asked twice', async ({ page, context }) => {
   const [id] = printLabels(1)
   await signInAs(context, 'editor')
-  await page.goto('/escanear')
+  await page.goto('/')
   await chooseRack(page, 'A14')
   await page.route('**/api/pieces/**', (route) => route.abort())
   await type(page, id)
@@ -148,7 +143,7 @@ test('without connection it still asks, and a piece already accepted is not aske
 test('a warning that arrives late waits behind the open question', async ({ page, context }) => {
   const [first, second] = printLabels(2)
   await signInAs(context, 'editor')
-  await page.goto('/escanear')
+  await page.goto('/')
   await chooseRack(page, 'A14')
   let answerFirst = () => {}
   const isHeld = new Promise<void>((resolve) => { answerFirst = resolve })
@@ -169,7 +164,7 @@ test('a warning that arrives late waits behind the open question', async ({ page
 test('on a very slow connection the question comes without the product', async ({ page, context }) => {
   const [id] = printLabels(1)
   await signInAs(context, 'editor')
-  await page.goto('/escanear')
+  await page.goto('/')
   await chooseRack(page, 'A14')
   await page.route(`**/api/pieces/${id}`, () => {}) // never answered
   await type(page, id)
@@ -327,7 +322,7 @@ test('without connection a scan is never shown as saved, and is saved later', as
 
     page.once('dialog', (question) => question.dismiss())
     await page.getByRole('link', { name: /Primeko Stock/ }).click()
-    await expect(page).toHaveURL(/\/escanear$/)
+    await expect(page).toHaveURL(/3100\/$/)
 
     await page.unroute('**/api/pieces/in')
     await expect(scans(page)).toHaveText([new RegExp(`✓.*${no(id)}`)], { timeout: 15_000 })
@@ -340,9 +335,8 @@ test('when the session ends the scan is not saved and the person is told', async
   await launchWithCamera([[pieceUrl(id), 1], [null, 60]], async (context) => {
     await signInAs(context, 'editor')
     const page = await context.newPage()
-    await page.goto('/escanear')
-    await page.getByLabel('Rack', { exact: true }).fill('A14')
-    await page.getByRole('button', { name: 'Usar este rack' }).click()
+    await page.goto('/')
+    await chooseRack(page, 'A14')
     await context.clearCookies()
     await add(page, id)
     await expect(scans(page)).toHaveText([/No guardado.*Tu sesión terminó/])
@@ -359,13 +353,11 @@ test('changing the rack keeps the earlier scans where they were', async () => {
   await launchWithCamera([[null, 5]], async (context) => {
     await signInAs(context, 'editor')
     const page = await context.newPage()
-    await page.goto('/escanear')
-    await page.getByLabel('Rack', { exact: true }).fill('A14')
-    await page.getByRole('button', { name: 'Usar este rack' }).click()
+    await page.goto('/')
+    await chooseRack(page, 'A14')
     await add(page, first)
     await page.getByRole('button', { name: 'Cambiar', exact: true }).click()
-    await page.getByLabel('Rack', { exact: true }).fill('b 35')
-    await page.getByRole('button', { name: 'Usar este rack' }).click()
+    await chooseRack(page, 'B 35')
     await add(page, second)
     await expect(scans(page)).toHaveText([/✓.*B 35/, /✓.*A14/])
     expect([state(first), state(second)]).toEqual(['in_rack@A14', 'in_rack@B 35'])
@@ -411,7 +403,7 @@ test('going back, or reloading, does not lose a scan that is not saved', async (
   const [closed, first, second] = printLabels(3)
   putIn(closed, 'A14')
   await signInAs(context, 'editor')
-  await page.goto('/')
+  await page.goto('/lista-inventario')
   await openFromBar(page)
   await chooseRack(page, 'A14')
   await type(page, closed)
@@ -421,7 +413,7 @@ test('going back, or reloading, does not lose a scan that is not saved', async (
   await add(page, first)
   await expect(scans(page).first()).toHaveText(/No guardado/)
   await page.goBack()
-  await expect(page).toHaveURL(/3100\/$/)
+  await expect(page).toHaveURL(/lista-inventario/)
   await openFromBar(page)
   await expect(scans(page).first()).toContainText(no(first))
   await expect(scans(page).first()).toContainText('No guardado')
@@ -442,7 +434,7 @@ test('coming back to the list does not repeat the sounds of earlier scans', asyn
   const ids = printLabels(2)
   const pitches = await listen(context)
   await signInAs(context, 'editor')
-  await page.goto('/')
+  await page.goto('/lista-inventario')
   await openFromBar(page)
   await chooseRack(page, 'A14')
   for (const id of ids) await add(page, id)
@@ -459,7 +451,7 @@ test('coming back to the list does not repeat the sounds of earlier scans', asyn
 test('signing out with unsaved scans asks first, and nobody else gets them', async ({ page, context }) => {
   const [id] = printLabels(1)
   await signInAs(context, 'editor')
-  await page.goto('/escanear')
+  await page.goto('/')
   await chooseRack(page, 'A14')
   await page.route('**/api/pieces/in', (route) => route.abort())
   await add(page, id)
@@ -471,7 +463,7 @@ test('signing out with unsaved scans asks first, and nobody else gets them', asy
   }
   page.once('dialog', (question) => question.dismiss())
   await signOut()
-  await expect(page).toHaveURL(/\/escanear$/)
+  await expect(page).toHaveURL(/3100\/$/)
   await page.getByRole('button', { name: 'User menu' }).click() // closes it
   page.once('dialog', (question) => question.accept())
   await signOut()
@@ -479,13 +471,13 @@ test('signing out with unsaved scans asks first, and nobody else gets them', asy
 
   await page.unroute('**/api/pieces/in')
   await signInAs(context, 'admin')
-  await page.goto('/escanear')
-  await expect(page.getByLabel('Rack', { exact: true })).toBeVisible()
+  await page.goto('/')
+  await expect(rackPicker(page)).toBeVisible()
   await expect(scans(page)).toHaveCount(0)
   expect(state(id)).toBe('printed')
 
   await signInAs(context, 'editor')
-  await page.goto('/escanear')
+  await page.goto('/')
   await expect(scans(page)).toHaveText([/✓.*en A14/])
   expect(sql(`SELECT actor FROM public.stock_piece_events WHERE piece_id = ${id} AND action = 'scanned_in'`))
     .toBe('editor@example.test')
@@ -494,7 +486,7 @@ test('signing out with unsaved scans asks first, and nobody else gets them', asy
 test('a piece moved to another rack is still one piece', async ({ page, context }) => {
   const [id] = printLabels(1)
   await signInAs(context, 'editor')
-  await page.goto('/escanear')
+  await page.goto('/')
   await chooseRack(page, 'A14')
   await add(page, id)
   await expect(page.getByText('1 pieza guardada')).toBeVisible()
@@ -561,13 +553,13 @@ test('without camera access there are instructions, and typing still works', asy
 test('roles without the permission cannot scan', async ({ page, context }) => {
   for (const role of ['viewer', 'quality_assurance'] as const) {
     await signInAs(context, role)
-    await page.goto('/escanear')
-    await expect(page.getByText('Tu cuenta no puede escanear piezas.')).toBeVisible()
-    await expect(page.getByRole('button')).not.toContainText(['Usar este rack'])
+    await page.goto('/')
+    await expect(page.getByText('Tu cuenta no puede registrar piezas.')).toBeVisible()
+    await expect(rackPicker(page)).toHaveCount(0)
     for (const path of ['/', '/lista-inventario']) {
       await page.goto(path)
       await expect(page.getByRole('link', { name: 'Inventario', exact: true }).first()).toBeVisible()
-      await expect(page.getByRole('link', { name: 'Escanear' })).toHaveCount(0)
+      await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Registrar' })).toHaveCount(0)
     }
   }
 })
@@ -590,14 +582,4 @@ test('the list counts pieces per product and rack, next to the typed list', asyn
   await expect(page.getByText('3 piezas en racks')).toBeVisible()
   await page.getByRole('tab', { name: 'Conteo manual' }).click()
   await expect(page.getByRole('cell', { name: 'RS00170GT' })).toBeVisible()
-})
-
-test('the racks are offered by area, also the empty ones', async ({ page, context }) => {
-  await signInAs(context, 'editor')
-  await page.goto('/')
-  await openFromBar(page)
-  await page.getByRole('button', { name: 'A14', exact: true }).click()
-  await expect(page.getByText('Rack: A14')).toBeVisible()
-  await page.getByRole('button', { name: 'Cambiar', exact: true }).click()
-  await expect(page.getByRole('group', { name: 'Área B' }).getByRole('button')).toHaveText(['B 35', 'B35'])
 })

@@ -12,9 +12,3 @@ export interface InventoryItem {
   created_at: string;
   updated_at: string;
 }
-
-export interface InventoryFormData {
-  etiquetado: string;
-  ubicacion: string;
-  unidades: number;
-}

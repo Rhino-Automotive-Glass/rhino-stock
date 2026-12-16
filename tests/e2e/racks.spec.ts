@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { formatPieceNumber } from '../../src/app/lib/pieces/labels.ts'
 import { asRole, printLabels, resetRacks, sql } from '../api/session.ts'
-import { signInAs } from './helpers.ts'
+import { chooseRack, rackButton, signInAs } from './helpers.ts'
 
 const area = (page: Page, name: string) => page.getByRole('region', { name: `Área ${name}`, exact: true })
 const racks = (page: Page, name: string) => area(page, name).getByRole('listitem')
@@ -33,8 +33,9 @@ test('an admin adds an area with several racks, and the scanner offers them', as
   await expect(racks(page, 'PATIO')).toHaveText([/^P1Vacío/, /^P2Vacío/, /^P10Vacío/])
   await expect(area(page, 'PATIO').getByLabel('Agregar racks')).toHaveValue('')
 
-  await page.goto('/escanear')
-  await page.getByRole('group', { name: 'Área PATIO' }).getByRole('button', { name: 'P10' }).click()
+  await page.goto('/')
+  await expect(page.getByRole('group', { name: 'Área PATIO' }).getByRole('button')).toHaveCount(3)
+  await chooseRack(page, 'P10')
   await expect(page.getByText('Rack: P10')).toBeVisible()
 })
 
@@ -170,29 +171,19 @@ test('only people who manage racks get the section', async ({ page, context }) =
   }
 })
 
-test('only racks from the list can be used to scan', async ({ page, context }) => {
-  const use = page.getByRole('button', { name: 'Usar este rack' })
-  const field = page.getByLabel('Rack', { exact: true })
+test('racks are chosen from the list only: there is nothing to type', async ({ page, context }) => {
   await signInAs(context, 'editor')
-  await page.goto('/escanear')
+  await page.goto('/')
   await expect(page.getByRole('group', { name: /^Área/ })).toHaveCount(2)
-  await expect(use).toBeDisabled()
-  await field.fill('b')
-  await expect(page.getByRole('group', { name: /^Área/ })).toHaveCount(1)
-  await expect(use).toBeDisabled()
-  await field.fill('z9')
-  await expect(page.getByText('Ese rack no está en la lista. Pide a un administrador que lo agregue.')).toBeVisible()
-  await field.press('Enter')
-  await expect(page.getByText(/^Rack:/)).toHaveCount(0)
-  await field.fill('a14')
-  // "A 14" reads the same to a person, so both are offered.
-  await expect(page.getByRole('group', { name: 'Área A' }).getByRole('button')).toHaveText(['A 14', 'A14'])
-  await use.click()
-  await expect(page.getByText('Rack: A14', { exact: true })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Área A' }).getByRole('button')).toHaveCount(2)
+  await expect(rackButton(page, 'A 14')).toHaveAccessibleName('Rack A 14, 0 piezas')
+  await expect(page.getByRole('textbox')).toHaveCount(0)
 
+  sql('TRUNCATE public.stock_pieces, public.stock_piece_events, public.stock_racks, public.stock_areas')
+  await page.reload()
+  await expect(page.getByText('Todavía no hay racks. Pide a un administrador que los agregue.')).toBeVisible()
   await signInAs(context, 'admin')
-  await page.goto('/escanear')
-  await field.fill('z9')
+  await page.reload()
   await page.getByRole('main').getByRole('link', { name: 'Racks' }).click()
   await page.waitForURL('/racks')
 })
@@ -200,8 +191,8 @@ test('only racks from the list can be used to scan', async ({ page, context }) =
 test('a rack that changes while somebody scans into it: the scan is not saved, and they are told', async ({ page, context }) => {
   const [id] = printLabels(1)
   await signInAs(context, 'editor')
-  await page.goto('/escanear')
-  await page.getByRole('button', { name: 'A14', exact: true }).click()
+  await page.goto('/')
+  await chooseRack(page, 'A14')
   asRole('admin', `UPDATE public.stock_racks SET name = 'A15' WHERE name = 'A14'`)
   const scan = async () => {
     await page.getByLabel('Número de la etiqueta').fill(String(id))
@@ -216,7 +207,7 @@ test('a rack that changes while somebody scans into it: the scan is not saved, a
 
   // The list is read again, so the new name is there without reloading.
   await page.getByRole('button', { name: 'Cambiar', exact: true }).click()
-  await page.getByRole('button', { name: 'A15', exact: true }).click()
+  await chooseRack(page, 'A15')
   await scan()
   await expect(page.getByText('1 pieza guardada')).toBeVisible()
   expect(sql(`SELECT ubicacion FROM public.stock_pieces WHERE id = ${id}`)).toBe('A15')
@@ -226,7 +217,7 @@ test('if the racks cannot be read, it says so instead of showing none', async ({
   sql('REVOKE SELECT ON public.stock_racks FROM authenticated')
   try {
     await signInAs(context, 'admin')
-    for (const path of ['/racks', '/escanear']) {
+    for (const path of ['/racks', '/']) {
       await page.goto(path)
       await expect(page.getByText('No se pudieron cargar los racks. Recarga la página.')).toBeVisible()
     }

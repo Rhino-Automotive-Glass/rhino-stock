@@ -3,10 +3,12 @@
 import { useState } from "react";
 import type { InventoryItem } from "@/types/inventory";
 import type { StockPermissions } from "@/app/lib/auth/permissions";
+import type { Area } from "@/app/lib/racks/areas";
 import { EditInventoryModal } from "./EditInventoryModal";
 
 interface InventoryTableProps {
   items: InventoryItem[];
+  areas: Area[];
   currentUserEmail: string;
   permissions: StockPermissions;
   onUpdate: (id: string, data: Partial<InventoryItem>) => Promise<void>;
@@ -16,8 +18,9 @@ interface InventoryTableProps {
 
 export function InventoryTable({
   items,
+  areas,
   currentUserEmail,
-  permissions: { canCreate, canAdjust, canConfirm, canDelete },
+  permissions: { canAdjust, canConfirm, canDelete },
   onUpdate,
   onDelete,
   onToggleVerified,
@@ -92,11 +95,9 @@ export function InventoryTable({
         <h3 className="mt-4 text-lg font-medium text-gray-900 dark:text-white">
           No hay registros
         </h3>
-        {canCreate && (
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Comienza agregando un nuevo registro de inventario.
-          </p>
-        )}
+        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+          Las piezas nuevas se registran con su etiqueta QR.
+        </p>
       </div>
     );
   }
@@ -120,13 +121,13 @@ export function InventoryTable({
                 scope="col"
                 className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider"
               >
-                Etiquetado
+                Producto
               </th>
               <th
                 scope="col"
                 className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider"
               >
-                Ubicacion
+                Ubicación
               </th>
               <th
                 scope="col"
@@ -369,6 +370,7 @@ export function InventoryTable({
       {editingItem && (
         <EditInventoryModal
           item={editingItem}
+          areas={areas}
           isCreator={editingItem.contado_por === currentUserEmail}
           onClose={() => setEditingItem(null)}
           onSave={handleSaveEdit}

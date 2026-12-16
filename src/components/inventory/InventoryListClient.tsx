@@ -4,15 +4,17 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { InventoryItem } from "@/types/inventory";
 import type { StockPermissions } from "@/app/lib/auth/permissions";
+import type { Area } from "@/app/lib/racks/areas";
 import { InventoryTable } from "./InventoryTable";
 
 interface InventoryListClientProps {
   initialItems: InventoryItem[];
+  areas: Area[];
   currentUserEmail: string;
   permissions: StockPermissions;
 }
 
-export function InventoryListClient({ initialItems, currentUserEmail, permissions }: InventoryListClientProps) {
+export function InventoryListClient({ initialItems, areas, currentUserEmail, permissions }: InventoryListClientProps) {
   const router = useRouter();
   const [items, setItems] = useState<InventoryItem[]>(initialItems);
 
@@ -63,6 +65,7 @@ export function InventoryListClient({ initialItems, currentUserEmail, permission
   return (
     <InventoryTable
       items={items}
+      areas={areas}
       currentUserEmail={currentUserEmail}
       permissions={permissions}
       onUpdate={handleUpdate}
