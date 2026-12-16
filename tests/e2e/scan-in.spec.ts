@@ -29,7 +29,7 @@ async function add(page: Page, id: number) {
 }
 
 const openFromBar = (page: Page) =>
-  page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Registrar' }).click()
+  page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Racks' }).click()
 
 async function startScanning(page: Page, rack = 'A14') {
   await page.goto('/')
@@ -322,7 +322,7 @@ test('without connection a scan is never shown as saved, and is saved later', as
 
     page.once('dialog', (question) => question.dismiss())
     await page.getByRole('link', { name: /Primeko Stock/ }).click()
-    await expect(page).toHaveURL(/3100\/$/)
+    await expect(page).toHaveURL(/3100\/racks$/)
 
     await page.unroute('**/api/pieces/in')
     await expect(scans(page)).toHaveText([new RegExp(`✓.*${no(id)}`)], { timeout: 15_000 })
@@ -463,7 +463,7 @@ test('signing out with unsaved scans asks first, and nobody else gets them', asy
   }
   page.once('dialog', (question) => question.dismiss())
   await signOut()
-  await expect(page).toHaveURL(/3100\/$/)
+  await expect(page).toHaveURL(/3100\/racks$/)
   await page.getByRole('button', { name: 'User menu' }).click() // closes it
   page.once('dialog', (question) => question.accept())
   await signOut()
@@ -553,13 +553,13 @@ test('without camera access there are instructions, and typing still works', asy
 test('roles without the permission cannot scan', async ({ page, context }) => {
   for (const role of ['viewer', 'quality_assurance'] as const) {
     await signInAs(context, role)
-    await page.goto('/')
+    await page.goto('/racks')
     await expect(page.getByText('Tu cuenta no puede registrar piezas.')).toBeVisible()
     await expect(rackPicker(page)).toHaveCount(0)
-    for (const path of ['/', '/lista-inventario']) {
+    for (const path of ['/racks', '/lista-inventario']) {
       await page.goto(path)
       await expect(page.getByRole('link', { name: 'Inventario', exact: true }).first()).toBeVisible()
-      await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Registrar' })).toHaveCount(0)
+      await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Racks' })).toHaveCount(0)
     }
   }
 })

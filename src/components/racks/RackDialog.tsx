@@ -17,20 +17,18 @@ interface Contents {
 /**
  * What is in a rack: each product with the numbers of its labels, and the rows
  * of the manual count. Opens over the page; Escape, the backdrop or Cerrar close it.
- * `onChoose` adds "Registrar en <rack>"; `registerHref` a link to Registrar instead.
+ * `onChoose` adds "Agregar piezas a <rack>", the button that starts adding to it.
  */
 export function RackDialog({
   rackId,
   name,
   onClose,
   onChoose,
-  registerHref,
 }: {
   rackId: number;
   name: string;
   onClose: () => void;
   onChoose?: () => void;
-  registerHref?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const choose = useRef<HTMLButtonElement>(null);
@@ -137,13 +135,8 @@ export function RackDialog({
           </button>
           {onChoose && (
             <button ref={choose} type="button" onClick={onChoose} className="btn btn-primary btn-md">
-              Registrar en {name}
+              Agregar piezas a {name}
             </button>
-          )}
-          {registerHref && (
-            <Link href={registerHref} className="btn btn-primary btn-md">
-              Registrar en {name}
-            </Link>
           )}
         </div>
       </div>

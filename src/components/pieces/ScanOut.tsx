@@ -150,7 +150,7 @@ function ScanOutList({ userId }: { userId: string }) {
   };
 
   return (
-    <div className="space-y-6 max-w-xl mx-auto">
+    <div className="space-y-6 max-w-xl">
       <fieldset disabled={isSaving || isUncertain} className="flex gap-3">
         <legend className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-200">¿Por qué salen?</legend>
         {reasons.map(({ value, label }) => (

@@ -8,7 +8,7 @@ import type { Area } from "@/app/lib/racks/areas";
 import type { StockByRack } from "@/app/lib/racks/stock";
 import type { StockPiece } from "@/types/pieces";
 import { RackDialog } from "@/components/racks/RackDialog";
-import { RackPicker } from "@/components/racks/RackPicker";
+import { RackManager } from "@/components/racks/RackManager";
 import { CorrectProduct } from "./CorrectProduct";
 import { NewPiece } from "./NewPiece";
 import { ReprintButton } from "./ReprintButton";
@@ -44,14 +44,17 @@ interface Question {
 export function ScanIn({
   areas,
   stock,
+  elsewhere,
   initialRack,
   canPrint,
   canManageRacks,
   userId,
 }: {
   areas: Area[];
-  /** Labelled pieces per rack, for the buttons. */
+  /** What each rack holds, for the map. */
   stock: StockByRack;
+  /** Counted units in places that are not racks of the list. */
+  elsewhere: { place: string; units: number }[];
   /** Chosen already, coming back from printing a label. Always a listed rack. */
   initialRack: string | null;
   canPrint: boolean;
@@ -166,19 +169,20 @@ export function ScanIn({
   ).size;
 
   return (
-    <div className="space-y-6 max-w-xl mx-auto">
+    <div className="space-y-6">
       {isChoosingRack || rack === null ? (
-        <RackPicker
+        <RackManager
           areas={areas}
           stock={stock}
-          canManageRacks={canManageRacks}
+          elsewhere={elsewhere}
+          canManage={canManageRacks}
           onChoose={(chosen) => {
             setRack(chosen);
             setIsChoosingRack(false);
           }}
         />
       ) : (
-        <>
+        <div className="space-y-6 max-w-xl">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-lg font-semibold text-gray-900 dark:text-white">Rack: {rack}</p>
             <div className="flex gap-2">
@@ -208,11 +212,11 @@ export function ScanIn({
             <RackDialog rackId={rackId} name={rack} onClose={() => setIsLookingIn(false)} />
           )}
           {canPrint && <NewPiece key={rack} rack={rack} />}
-        </>
+        </div>
       )}
 
       {rack !== null && (
-        <section aria-labelledby="ya-etiquetada" className={isChoosingRack ? "hidden" : "space-y-4"}>
+        <section aria-labelledby="ya-etiquetada" className={isChoosingRack ? "hidden" : "space-y-4 max-w-xl"}>
           <div>
             <h3 id="ya-etiquetada" className="font-semibold text-gray-900 dark:text-white">
               ¿Ya tiene etiqueta? Escanéala
@@ -237,7 +241,7 @@ export function ScanIn({
       )}
 
       {(rack !== null || scans.length > 0) && (
-        <section>
+        <section className="max-w-xl">
           <h3 id="escaneadas" className="text-sm font-medium text-gray-700 dark:text-gray-200">
             Escaneadas
           </h3>

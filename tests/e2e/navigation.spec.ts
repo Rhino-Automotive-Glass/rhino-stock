@@ -9,16 +9,17 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => { window.print = () => {} })
 })
 
-test('an editor goes back and forth between labels, registering and the stock list', async ({ page, context }) => {
+test('an editor goes back and forth between labels, racks and the stock list', async ({ page, context }) => {
   await signInAs(context, 'editor')
   await page.goto('/')
-  await expect(bar(page).getByRole('link')).toHaveText(['Registrar', 'Etiquetas QR', 'Inventario'])
+  await page.waitForURL('/racks')
+  await expect(bar(page).getByRole('link')).toHaveText(['Racks', 'Etiquetas QR', 'Inventario'])
 
   for (const [name, path, heading] of [
     ['Etiquetas QR', '/etiquetas', 'Etiquetas QR'],
-    ['Registrar', '/', 'Registrar'],
+    ['Racks', '/racks', 'Racks'],
     ['Inventario', '/lista-inventario', 'Lista de Inventario'],
-    ['Registrar', '/', 'Registrar'],
+    ['Racks', '/racks', 'Racks'],
   ]) {
     await bar(page).getByRole('link', { name }).click()
     await page.waitForURL(path)
@@ -39,8 +40,8 @@ test('the print sheet and the page of a piece are not dead ends', async ({ page,
   await expect(bar(page)).toBeHidden()
   await expect(page.getByRole('contentinfo')).toBeHidden()
   await page.emulateMedia({ media: 'screen' })
-  await bar(page).getByRole('link', { name: 'Registrar' }).click()
-  await page.waitForURL('/')
+  await bar(page).getByRole('link', { name: 'Racks' }).click()
+  await page.waitForURL('/racks')
 
   await page.goto(`/p/${id}`)
   await expect(page.getByRole('heading', { name: PRODUCT.code })).toBeVisible()
@@ -58,8 +59,8 @@ test('from a new label to the stock list', async ({ page, context }) => {
   await page.getByRole('button', { name: 'Imprimir' }).click()
   await page.waitForURL(/\/etiquetas\/imprimir/)
 
-  await bar(page).getByRole('link', { name: 'Registrar' }).click()
-  await page.waitForURL('/')
+  await bar(page).getByRole('link', { name: 'Racks' }).click()
+  await page.waitForURL('/racks')
   await chooseRack(page, 'A14')
   await page.getByLabel('Número de la etiqueta').fill(sql('SELECT id FROM public.stock_pieces'))
   await page.getByRole('button', { name: 'Agregar' }).click()
@@ -70,7 +71,7 @@ test('from a new label to the stock list', async ({ page, context }) => {
   await expect(page.getByRole('tabpanel').getByRole('row').nth(1)).toHaveText(/RQ00003GT\s*A14\s*1/)
 })
 
-test('nothing links to the old scanner address; the bar leads to Registrar', async ({ page, context }) => {
+test('nothing links to the old scanner address; the bar leads to Racks', async ({ page, context }) => {
   const [id] = printLabels(1)
   const toScanner = page.locator('a[href^="/escanear"]')
   const hint = page.getByText('Escanéala al ponerla en un rack')
@@ -80,7 +81,7 @@ test('nothing links to the old scanner address; the bar leads to Registrar', asy
     for (const path of everyPage) {
       await page.goto(path)
       if (path === '/lista-inventario') await page.getByRole('tab', { name: 'Piezas con QR' }).click()
-      await expect(bar(page).getByRole('link', { name: 'Registrar' })).toBeVisible()
+      await expect(bar(page).getByRole('link', { name: 'Racks' })).toBeVisible()
       await expect(toScanner, path).toHaveCount(0)
     }
   }
@@ -109,9 +110,8 @@ test('the bar only offers what the role can do', async ({ page, context }) => {
   for (const role of ['viewer', 'quality_assurance'] as const) {
     await signInAs(context, role)
     await page.goto('/')
-    await expect(bar(page).getByRole('link')).toHaveText(['Inventario'])
-    await page.getByRole('main').getByRole('link', { name: 'Inventario' }).click()
     await page.waitForURL('/lista-inventario')
+    await expect(bar(page).getByRole('link')).toHaveText(['Inventario'])
   }
 })
 
@@ -140,7 +140,7 @@ for (const width of [320, 390]) {
     for (const path of ['/', '/etiquetas', '/lista-inventario', '/racks']) {
       await page.goto(path)
       const links = await bar(page).getByRole('link').all()
-      expect(links.length).toBe(4)
+      expect(links.length).toBe(3)
       let previousRight = 0
       for (const link of links) {
         const box = (await link.boundingBox())!

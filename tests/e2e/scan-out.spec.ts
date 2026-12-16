@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { formatPieceNumber, pieceUrl } from '../../src/app/lib/pieces/labels.ts'
 import { PRODUCT, asRole, printLabels, sql } from '../api/session.ts'
-import { signInAs } from './helpers.ts'
+import { rackPicker, signInAs } from './helpers.ts'
 import { launchWithCamera } from './qr-video.ts'
 
 const no = (id: number) => `No. ${formatPieceNumber(id)}`
@@ -156,7 +156,7 @@ test('switching to Entrada with pieces in the list asks first', async ({ page, c
 
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('link', { name: 'Entrada' }).click()
-  await expect(page.getByRole('heading', { name: 'Elige el rack' })).toBeVisible()
+  await expect(rackPicker(page)).toBeVisible()
   expect(states()).toBe('in_rack@A14')
 })
 
@@ -231,7 +231,7 @@ test('going back, or reloading, keeps the list for the same person only', async 
     await expect(page.getByText('Esta lista quedó sin registrar')).toBeVisible()
   }
   await page.goBack()
-  await expect(page.getByRole('heading', { name: 'Elige el rack' })).toBeVisible()
+  await expect(rackPicker(page)).toBeVisible()
   await page.getByRole('link', { name: 'Salida' }).click()
   await isKept()
   page.once('dialog', (question) => question.accept())

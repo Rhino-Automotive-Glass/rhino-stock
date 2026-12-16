@@ -3,11 +3,11 @@ import Link from "next/link";
 /** Links, not buttons: leaving a list that is not saved asks first, like any other link. */
 export function ModeLinks({ isOut }: { isOut: boolean }) {
   const modes = [
-    { href: "/", label: "Entrada", isCurrent: !isOut },
-    { href: "/?modo=salida", label: "Salida", isCurrent: isOut },
+    { href: "/racks", label: "Entrada", isCurrent: !isOut },
+    { href: "/racks?modo=salida", label: "Salida", isCurrent: isOut },
   ];
   return (
-    <nav aria-label="Modo" className="mb-6 max-w-xl mx-auto flex border-b border-gray-200 dark:border-gray-700">
+    <nav aria-label="Modo" className="mb-6 max-w-xl flex border-b border-gray-200 dark:border-gray-700">
       {modes.map(({ href, label, isCurrent }) => (
         <Link
           key={href}
