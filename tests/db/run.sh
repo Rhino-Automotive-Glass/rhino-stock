@@ -54,6 +54,7 @@ done
 sql -f tests/db/racks_before.sql
 sql -f supabase/migrations/20261214000001_stock_racks.sql
 sql -o /dev/null -f tests/db/racks_after.sql
+sql -f supabase/migrations/20261216000001_correct_stock_labels.sql
 sql -f "$INVARIANTS"
 sql -c "NOTIFY pgrst, 'reload schema'"
 echo "[test-db] Loaded."
@@ -61,6 +62,7 @@ echo "[test-db] Loaded."
 
 sql -o /dev/null -f tests/db/stock_pieces.sql
 sql -o /dev/null -f tests/db/stock_racks.sql
+sql -o /dev/null -f tests/db/label_corrections.sql
 
 # Two phones at once. The first session keeps its transaction open for a
 # second, so the other one really does arrive in the middle of it.

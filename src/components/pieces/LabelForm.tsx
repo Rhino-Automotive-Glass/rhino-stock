@@ -54,46 +54,52 @@ export function LabelForm() {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form onSubmit={handleSubmit} aria-labelledby="imprimir-titulo" className="space-y-3">
+      <h3 id="imprimir-titulo" className="font-semibold text-gray-900 dark:text-white">
+        Imprimir etiquetas nuevas
+      </h3>
       {error && <ErrorMessage>{error}</ErrorMessage>}
 
-      <div className="space-y-2">
-        <label htmlFor="producto" className="block text-sm font-medium text-gray-700 dark:text-gray-200">
-          Producto
-        </label>
-        <EtiquetadoSearch
-          id="producto"
-          name="producto"
-          value={code}
-          onChange={handleCodeChange}
-          onSelectProduct={setProduct}
-          placeholder="Ej: RQ00003GT"
-        />
-        <p className="text-xs text-gray-500 dark:text-gray-400">Escribe el código y elige el producto de la lista</p>
-      </div>
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_auto] sm:items-end">
+        <div className="space-y-2">
+          <label htmlFor="producto" className="block text-sm font-medium text-gray-700 dark:text-gray-200">
+            Producto
+          </label>
+          <EtiquetadoSearch
+            id="producto"
+            name="producto"
+            value={code}
+            onChange={handleCodeChange}
+            onSelectProduct={setProduct}
+            placeholder="Ej: RQ00003GT"
+          />
+        </div>
 
-      <div className="space-y-2">
-        <label htmlFor="cantidad" className="block text-sm font-medium text-gray-700 dark:text-gray-200">
-          Cantidad
-        </label>
-        <input
-          type="number"
-          id="cantidad"
-          name="cantidad"
-          inputMode="numeric"
-          min="1"
-          max="100"
-          step="1"
-          value={quantity}
-          onChange={(event) => setQuantity(event.target.value)}
-          className="input-base"
-        />
-        <p className="text-xs text-gray-500 dark:text-gray-400">Una etiqueta por pieza, de 1 a 100</p>
-      </div>
+        <div className="space-y-2">
+          <label htmlFor="cantidad" className="block text-sm font-medium text-gray-700 dark:text-gray-200">
+            Cantidad
+          </label>
+          <input
+            type="number"
+            id="cantidad"
+            name="cantidad"
+            inputMode="numeric"
+            min="1"
+            max="100"
+            step="1"
+            value={quantity}
+            onChange={(event) => setQuantity(event.target.value)}
+            className="input-base"
+          />
+        </div>
 
-      <button type="submit" disabled={!isValid || isPrinting} className="btn btn-primary btn-md w-full">
-        {isPrinting ? "Creando etiquetas..." : "Imprimir"}
-      </button>
+        <button type="submit" disabled={!isValid || isPrinting} className="btn btn-primary btn-md w-full sm:w-auto">
+          {isPrinting ? "Creando etiquetas..." : "Imprimir"}
+        </button>
+      </div>
+      <p className="text-xs text-gray-500 dark:text-gray-400">
+        Elige el producto de la lista. Una etiqueta por pieza, de 1 a 100.
+      </p>
     </form>
   );
 }

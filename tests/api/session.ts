@@ -10,6 +10,8 @@ const DATABASE = 'postgresql://postgres:postgres@127.0.0.1:59422/postgres'
 
 export const PRODUCT = { id: '10000000-0000-4000-8000-000000000001', code: 'RQ00003GT' }
 export const ARCHIVED_PRODUCT_ID = '10000000-0000-4000-8000-000000000002'
+/** A second active product, to correct a label to. */
+export const OTHER_PRODUCT = { id: '10000000-0000-4000-8000-000000000003', code: 'RS00170GT' }
 
 export type Role =
   | 'super_admin' | 'admin' | 'editor' | 'quality_assurance' | 'approver' | 'viewer' | 'norole'

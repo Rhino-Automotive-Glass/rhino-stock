@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { formatPieceNumber, pieceUrl } from '../../src/app/lib/pieces/labels.ts'
-import { PRODUCT, asRole, printLabels, sql } from '../api/session.ts'
-import { chooseRack, listen, rackPicker, signInAs } from './helpers.ts'
+import { OTHER_PRODUCT, PRODUCT, asRole, printLabels, sql } from '../api/session.ts'
+import { chooseRack, listen, rackPicker, signInAs, stubProductSearch } from './helpers.ts'
 import { launchWithCamera } from './qr-video.ts'
 
 const no = (id: number) => `No. ${formatPieceNumber(id)}`
@@ -583,3 +583,70 @@ test('the list counts pieces per product and rack, next to the typed list', asyn
   await page.getByRole('tab', { name: 'Conteo manual' }).click()
   await expect(page.getByRole('cell', { name: 'RS00170GT' })).toBeVisible()
 })
+
+async function correctTo(page: Page, code: string) {
+  await alert(page).getByRole('button', { name: 'Es otro producto' }).click()
+  await alert(page).getByLabel('Producto').fill(code.slice(0, 4))
+  await page.getByRole('option', { name: new RegExp(code) }).click()
+}
+
+test.describe('a label printed for another product', () => {
+  test.beforeEach(async ({ page, context }) => {
+    await signInAs(context, 'editor')
+    await stubProductSearch(page)
+    await page.goto('/')
+    await chooseRack(page, 'A14')
+  })
+
+  test('is corrected and added while scanning it in', async ({ page }) => {
+    const [id] = printLabels(1)
+    await type(page, id)
+    await expect(alert(page)).toContainText(`¿Agregar ${PRODUCT.code} ${no(id)} al rack A14?`)
+    await correctTo(page, OTHER_PRODUCT.code)
+    await expect(alert(page)).toContainText(`La etiqueta dice ${PRODUCT.code}`)
+    await alert(page).getByRole('button', { name: 'Corregir y agregar a A14' }).click()
+
+    await expect(alert(page)).toHaveCount(0)
+    await expect(scans(page).first()).toHaveText(new RegExp(`✓ ${OTHER_PRODUCT.code} ${no(id)} en A14.*corregida`))
+    await expect(scans(page).first().getByRole('button', { name: 'Reimprimir' })).toBeVisible()
+    expect(state(id)).toBe('in_rack@A14')
+    expect(history(id)).toBe('printed,corrected,scanned_in')
+  })
+
+  test('cancelling the correction adds nothing', async ({ page }) => {
+    const [id] = printLabels(1)
+    await type(page, id)
+    await alert(page).getByRole('button', { name: 'Es otro producto' }).click()
+    await alert(page).getByRole('button', { name: 'Cancelar', exact: true }).click()
+    await expect(alert(page)).toHaveCount(0)
+    await expect(scans(page)).toHaveCount(0)
+    expect(state(id)).toBe('printed')
+    expect(history(id)).toBe('printed')
+  })
+
+  test('can be corrected even when the product could not be looked up in time', async ({ page }) => {
+    const [id] = printLabels(1)
+    await page.route(new RegExp(`/api/pieces/${id}$`), async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 6000))
+      await route.continue().catch(() => {})
+    })
+    await type(page, id)
+    await expect(alert(page)).toContainText(`¿Agregar ${no(id)} al rack A14?`, { timeout: 10_000 })
+    await correctTo(page, OTHER_PRODUCT.code)
+    await alert(page).getByRole('button', { name: 'Corregir y agregar a A14' }).click()
+    await expect(scans(page).first()).toHaveText(new RegExp(`✓ ${OTHER_PRODUCT.code} ${no(id)} en A14.*corregida`))
+  })
+
+  test('a refused correction says why, and adds nothing', async ({ page }) => {
+    const [id] = printLabels(1)
+    await page.route('**/api/labels/*/correct', (route) =>
+      route.fulfill({ status: 409, json: { error: 'Esta etiqueta ya salió del stock o está cancelada, no se puede corregir' } }))
+    await type(page, id)
+    await correctTo(page, OTHER_PRODUCT.code)
+    await alert(page).getByRole('button', { name: 'Corregir y agregar a A14' }).click()
+    await expect(alert(page).getByRole('alert')).toHaveText('Esta etiqueta ya salió del stock o está cancelada, no se puede corregir')
+    await expect(scans(page)).toHaveCount(0)
+    expect(state(id)).toBe('printed')
+  })
+})
+

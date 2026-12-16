@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PageShell, PageTitle } from "@/components/PageShell";
 import { ErrorMessage } from "@/components/pieces/ErrorMessage";
+import { PieceCorrection } from "@/components/pieces/CorrectionPanel";
 import { ReprintButton } from "@/components/pieces/ReprintButton";
 import { createClient } from "@/app/lib/supabase/server";
 import { getCurrentUser } from "@/app/lib/auth/user";
@@ -19,7 +20,7 @@ export default async function PiecePage({ params }: { params: Promise<{ id: stri
     getCurrentUser(supabase),
     supabase
       .from("stock_pieces")
-      .select("*, stock_piece_events(id, action, ubicacion, actor, created_at)")
+      .select("*, stock_piece_events(id, action, ubicacion, actor, created_at, etiquetado_antes, etiquetado)")
       .eq("id", pieceId ?? 0)
       .order("id", { referencedTable: "stock_piece_events", ascending: false })
       .maybeSingle(),
@@ -65,7 +66,12 @@ export default async function PiecePage({ params }: { params: Promise<{ id: stri
           </ol>
         </section>
 
-        {permissions.canPrint && piece.status !== "cancelled" && <ReprintButton pieceId={piece.id} />}
+        {permissions.canPrint && piece.status !== "cancelled" && (
+          <div className="flex flex-wrap items-start gap-2">
+            <ReprintButton pieceId={piece.id} />
+            {(piece.status === "printed" || piece.status === "in_rack") && <PieceCorrection piece={piece} />}
+          </div>
+        )}
       </div>
     </PageShell>
   );
