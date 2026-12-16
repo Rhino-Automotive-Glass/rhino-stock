@@ -149,3 +149,30 @@ body {
 .animate-fade-in {
   animation: fade-in 0.3s ease-out;
 }
+
+/* Racks: the glass standing on its shelves (src/components/racks/RackDrawing.tsx). */
+.rack-shelves {
+  --rail: var(--color-gray-300);
+  /* A rail under every row of panes: 28px of glass, then the shelf, 8px apart. */
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 28px,
+    var(--rail) 28px 30px,
+    transparent 30px 36px
+  );
+}
+.dark .rack-shelves {
+  --rail: var(--color-gray-600);
+}
+.pane-glass {
+  background: linear-gradient(90deg, var(--color-sky-100), var(--color-sky-300) 45%, var(--color-sky-400));
+  box-shadow: inset 1px 0 0 rgb(255 255 255 / 0.8);
+}
+.pane-counted {
+  border: 1.5px solid var(--color-slate-400);
+}
+.pane-glass.pane-found,
+.pane-counted.pane-found {
+  background: linear-gradient(90deg, var(--color-amber-100), var(--color-amber-300) 45%, var(--color-amber-500));
+  border-color: var(--color-amber-500);
+}

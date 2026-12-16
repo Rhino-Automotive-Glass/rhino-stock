@@ -5,18 +5,30 @@ import { useRouter } from "next/navigation";
 import { sendJson } from "@/app/lib/pieces/client";
 import { parseRacks } from "@/app/lib/pieces/labels";
 import type { Area, Rack } from "@/app/lib/racks/areas";
+import {
+  countPieces,
+  describeRack,
+  describeSearch,
+  matchesProduct,
+  searchStock,
+  type RackStock,
+  type StockByRack,
+} from "@/app/lib/racks/stock";
 import { ErrorMessage } from "@/components/pieces/ErrorMessage";
-
-type Usage = { pieces: number; rows: number };
+import { RackDrawing } from "./RackDrawing";
+import { PencilIcon, RackIcon, SearchIcon, WarehouseIcon } from "./icons";
 
 const secondaryButton = "btn px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white";
 const deleteButton = "btn px-4 py-2 border border-gray-200 dark:border-gray-700 text-red-600 dark:text-red-400";
+const iconButton =
+  "btn flex-none p-2 text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-white dark:hover:bg-gray-700";
 
-const describeUsage = ({ pieces, rows }: Usage) =>
-  [
-    pieces > 0 && `${pieces} ${pieces === 1 ? "pieza" : "piezas"} con QR`,
-    rows > 0 && `${rows} ${rows === 1 ? "registro" : "registros"} en conteo manual`,
-  ].filter(Boolean).join(" · ") || "Vacío";
+/** Products listed under a rack; the drawing shows all of them. */
+const MOST_PRODUCTS = 4;
+
+const EMPTY: RackStock = { withQr: 0, counted: 0, rows: 0, products: [] };
+const totalOf = ({ withQr, counted }: RackStock) => withQr + counted;
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 /** Saves one change and reads the page again. `save` says if it worked; if not, `error` says why. */
 function useSave() {
@@ -37,72 +49,135 @@ function useSave() {
   return { save, isSaving, error, setError };
 }
 
-export function RackManager({ areas, usage }: { areas: Area[]; usage: Record<string, Usage> }) {
+export function RackManager({
+  areas,
+  stock,
+  elsewhere,
+}: {
+  areas: Area[];
+  stock: StockByRack;
+  elsewhere: { place: string; units: number }[];
+}) {
   // One at a time: "area-3" or "rack-12".
   const [editing, setEditing] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const stopEditing = () => setEditing(null);
+  const stockOf = (rack: Rack) => stock[rack.name] ?? EMPTY;
+
+  const rackCount = areas.reduce((sum, area) => sum + area.racks.length, 0);
+  const pieceCount = Object.values(stock).reduce((sum, rack) => sum + totalOf(rack), 0);
+  const elsewhereCount = elsewhere.reduce((sum, { units }) => sum + units, 0);
+  const found = searchStock(stock, query);
 
   return (
     <div className="space-y-6">
-      <div className="card p-6 max-w-xl">
-        <AddForm
-          label="Área nueva"
-          placeholder="Ej: Bodega 1"
-          button="Agregar área"
-          prepare={(name) => ({ url: "/api/areas", body: { name } })}
-        />
+      <div className="space-y-2 text-gray-700 dark:text-gray-200">
+        <p>
+          {countPieces(pieceCount)} en {plural(rackCount, "rack", "racks")} de {plural(areas.length, "área", "áreas")}.
+        </p>
+        {elsewhereCount > 0 && (
+          <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700/60 dark:bg-amber-900/20 dark:text-amber-100">
+            {countPieces(elsewhereCount)} del conteo manual {elsewhereCount === 1 ? "está" : "están"} en lugares que no
+            son racks de la lista: {elsewhere.map(({ place, units }) => `${place} (${units})`).join(", ")}.
+          </p>
+        )}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-        {areas.map((area) => (
-          <section key={area.id} aria-label={`Área ${area.name}`} className="card p-6 space-y-4">
+      <div className="sticky top-0 z-10 -mx-4 px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 bg-background/90 backdrop-blur border-b border-gray-200 dark:border-gray-700">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div className="relative w-full md:max-w-sm">
+            <label htmlFor="rack-search" className="sr-only">
+              Buscar un producto
+            </label>
+            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
+            <input
+              id="rack-search"
+              type="search"
+              autoComplete="off"
+              autoCapitalize="characters"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Buscar un producto, ej: FW04491"
+              className="input-base"
+              style={{ paddingLeft: "2.5rem" }}
+            />
+          </div>
+          <Legend isSearching={found !== null} />
+        </div>
+        {found && (
+          <p role="status" className="mt-2 text-sm font-medium text-amber-700 dark:text-amber-300">
+            {describeSearch(found)}
+          </p>
+        )}
+      </div>
+
+      {areas.map((area) => {
+        const areaPieces = area.racks.reduce((sum, rack) => sum + totalOf(stockOf(rack)), 0);
+        return (
+          <section key={area.id} aria-label={`Área ${area.name}`} className="card p-4 sm:p-6 space-y-5">
             {editing === `area-${area.id}` ? (
               <AreaForm area={area} onDone={stopEditing} />
             ) : (
-              <div className="flex items-center justify-between gap-4">
-                <h3 className="min-w-0 break-words text-lg font-semibold text-gray-900 dark:text-white">
-                  Área {area.name}
-                </h3>
+              <div className="flex items-center gap-3">
+                <span className="flex h-11 w-11 flex-none items-center justify-center rounded-lg bg-sky-100 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300">
+                  <WarehouseIcon className="h-6 w-6" />
+                </span>
+                <div className="min-w-0 flex-auto">
+                  <h3 className="break-words text-lg font-semibold text-gray-900 dark:text-white">Área {area.name}</h3>
+                  {area.racks.length > 0 && (
+                    <p className="text-sm tabular-nums text-gray-500 dark:text-gray-400">
+                      {countPieces(areaPieces)} en {plural(area.racks.length, "rack", "racks")}
+                    </p>
+                  )}
+                </div>
                 <button
                   type="button"
                   onClick={() => setEditing(`area-${area.id}`)}
                   aria-label={`Cambiar nombre del área ${area.name}`}
-                  className={`${secondaryButton} flex-none text-sm`}
+                  className={`${secondaryButton} flex flex-none items-center gap-2 text-sm`}
                 >
-                  Cambiar nombre
+                  <PencilIcon className="h-4 w-4" />
+                  <span className="hidden sm:inline">Cambiar nombre</span>
                 </button>
               </div>
             )}
 
             {area.racks.length === 0 ? (
-              <p className="text-gray-600 dark:text-gray-400">Todavía no tiene racks.</p>
+              <p className="rounded-lg border-2 border-dashed border-gray-200 dark:border-gray-700 px-4 py-6 text-center text-gray-600 dark:text-gray-400">
+                Todavía no tiene racks. Agrégalos abajo.
+              </p>
             ) : (
-              <ul className="divide-y divide-gray-200 dark:divide-gray-700">
+              <ul className="grid gap-2 sm:gap-3 [grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(15rem,1fr))]">
                 {area.racks.map((rack) => {
-                  const used = usage[rack.name] ?? { pieces: 0, rows: 0 };
+                  const inRack = stockOf(rack);
+                  const foundHere = found?.racks.find(({ name }) => name === rack.name);
                   return (
-                    <li key={rack.id} className="py-3">
+                    <li
+                      key={rack.id}
+                      data-found={foundHere ? true : undefined}
+                      className={[
+                        "min-w-0 rounded-lg border bg-gray-50 p-2.5 sm:p-3 dark:bg-gray-900/50",
+                        foundHere
+                          ? "border-amber-400 ring-1 ring-amber-400 dark:border-amber-400/80"
+                          : "border-gray-200 dark:border-gray-700",
+                        found && !foundHere ? "opacity-60" : "",
+                      ].join(" ")}
+                    >
                       {editing === `rack-${rack.id}` ? (
-                        <RackForm rack={rack} areaId={area.id} areas={areas} used={used} onDone={stopEditing} />
+                        <RackForm
+                          rack={rack}
+                          areaId={area.id}
+                          areas={areas}
+                          isEmpty={inRack.withQr === 0 && inRack.rows === 0}
+                          onDone={stopEditing}
+                        />
                       ) : (
-                        <div className="flex items-center justify-between gap-4">
-                          <div className="min-w-0">
-                            <span className="block break-words font-medium text-gray-900 dark:text-white">
-                              {rack.name}
-                            </span>
-                            <span className="block text-sm text-gray-500 dark:text-gray-400">
-                              {describeUsage(used)}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setEditing(`rack-${rack.id}`)}
-                            aria-label={`Editar rack ${rack.name}`}
-                            className={`${secondaryButton} flex-none text-sm`}
-                          >
-                            Editar
-                          </button>
-                        </div>
+                        <RackCard
+                          rack={rack}
+                          stock={inRack}
+                          query={query}
+                          onEdit={() => setEditing(`rack-${rack.id}`)}
+                        />
                       )}
                     </li>
                   );
@@ -111,6 +186,7 @@ export function RackManager({ areas, usage }: { areas: Area[]; usage: Record<str
             )}
 
             <AddForm
+              className="max-w-xl"
               label="Agregar racks"
               placeholder="Ej: A15, A16, A17"
               hint="Para agregar varios, sepáralos con comas"
@@ -121,19 +197,137 @@ export function RackManager({ areas, usage }: { areas: Area[]; usage: Record<str
               }}
             />
           </section>
-        ))}
+        );
+      })}
+
+      <div className="rounded-xl border-2 border-dashed border-gray-300 dark:border-gray-600 p-4 sm:p-6 max-w-xl">
+        <AddForm
+          label="Área nueva"
+          placeholder="Ej: Bodega 1"
+          button="Agregar área"
+          prepare={(name) => ({ url: "/api/areas", body: { name } })}
+        />
       </div>
     </div>
   );
 }
 
+function Legend({ isSearching }: { isSearching: boolean }) {
+  const item = "flex items-center gap-2";
+  const pane = "h-5 w-1.5 rounded-[2px] -skew-x-[8deg]";
+  return (
+    <ul aria-label="Cómo leer los racks" className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-gray-600 dark:text-gray-300">
+      <li className={item}>
+        <span aria-hidden="true" className={`${pane} pane-glass`} /> Con QR
+      </li>
+      <li className={item}>
+        <span aria-hidden="true" className={`${pane} pane-counted`} /> Conteo manual
+      </li>
+      {isSearching && (
+        <li className={item}>
+          <span aria-hidden="true" className={`${pane} pane-glass pane-found`} /> Lo que buscas
+        </li>
+      )}
+    </ul>
+  );
+}
+
+/** "57 piezas", then how many have a QR and how many come from the manual count, marked like in the legend. */
+function RackTotals({ stock }: { stock: RackStock }) {
+  const all = totalOf(stock);
+  if (all === 0) return <span className="block text-sm text-gray-500 dark:text-gray-400">{describeRack(stock)}</span>;
+
+  const part = (count: number, pane: string, label: string) =>
+    count > 0 && (
+      <span className="flex items-center gap-1">
+        <span aria-hidden="true" className={`h-3.5 w-1 rounded-[1px] -skew-x-[8deg] ${pane}`} />
+        {count}
+        <span className="sr-only"> {label}</span>
+      </span>
+    );
+
+  return (
+    <span className="flex flex-wrap items-center gap-x-3 text-sm tabular-nums text-gray-500 dark:text-gray-400">
+      <span className="font-medium text-gray-700 dark:text-gray-200">{countPieces(all)}</span>
+      {part(stock.withQr, "pane-glass", "con QR")}
+      {part(stock.counted, "pane-counted", "del conteo manual")}
+    </span>
+  );
+}
+
+function RackCard({
+  rack,
+  stock,
+  query,
+  onEdit,
+}: {
+  rack: Rack;
+  stock: RackStock;
+  query: string;
+  onEdit: () => void;
+}) {
+  const shown = stock.products.slice(0, MOST_PRODUCTS);
+  const more = stock.products.length - shown.length;
+  const isSearching = query.trim() !== "";
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-start gap-2">
+        <RackIcon className="mt-0.5 h-5 w-5 flex-none text-gray-400 dark:text-gray-500" />
+        <div className="min-w-0 flex-auto">
+          <span className="block break-words font-semibold text-gray-900 dark:text-white">{rack.name}</span>
+          <RackTotals stock={stock} />
+        </div>
+        <button type="button" onClick={onEdit} aria-label={`Editar rack ${rack.name}`} title="Editar" className={iconButton}>
+          <PencilIcon className="h-5 w-5" />
+        </button>
+      </div>
+
+      <RackDrawing name={rack.name} stock={stock} query={query} />
+
+      {shown.length > 0 && (
+        <dl className="space-y-1 text-sm">
+          {shown.map(({ etiquetado, withQr, counted, disagree }) => (
+            <div
+              key={etiquetado}
+              className={[
+                "flex items-baseline justify-between gap-3",
+                isSearching && matchesProduct(etiquetado, query)
+                  ? "font-semibold text-amber-700 dark:text-amber-300"
+                  : "text-gray-700 dark:text-gray-300",
+              ].join(" ")}
+            >
+              <dt className="min-w-0 truncate">{etiquetado}</dt>
+              <dd className="flex-none tabular-nums">
+                {withQr + counted}
+                {disagree && (
+                  <span title="Los dos conteos no coinciden" className="ml-1 text-amber-600 dark:text-amber-400">
+                    *<span className="sr-only"> (los dos conteos no coinciden)</span>
+                  </span>
+                )}
+              </dd>
+            </div>
+          ))}
+          {more > 0 && (
+            <p className="text-gray-500 dark:text-gray-400">
+              y {plural(more, "producto más", "productos más")}
+            </p>
+          )}
+        </dl>
+      )}
+    </div>
+  );
+}
+
 function AddForm({
+  className = "",
   label,
   placeholder,
   hint,
   button,
   prepare,
 }: {
+  className?: string;
   label: string;
   placeholder: string;
   hint?: string;
@@ -153,7 +347,7 @@ function AddForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-2">
+    <form onSubmit={handleSubmit} className={`space-y-2 ${className}`}>
       <label htmlFor={id} className="block text-sm font-medium text-gray-700 dark:text-gray-200">
         {label}
       </label>
@@ -218,20 +412,19 @@ function RackForm({
   rack,
   areaId,
   areas,
-  used,
+  isEmpty,
   onDone,
 }: {
   rack: Rack;
   areaId: number;
   areas: Area[];
-  used: Usage;
+  isEmpty: boolean;
   onDone: () => void;
 }) {
   const id = useId();
   const [name, setName] = useState(rack.name);
   const [newAreaId, setNewAreaId] = useState(areaId);
   const { save, isSaving, error } = useSave();
-  const isEmpty = used.pieces === 0 && used.rows === 0;
 
   return (
     <form

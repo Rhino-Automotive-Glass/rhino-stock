@@ -79,4 +79,4 @@ export const resetRacks = () =>
        INSERT INTO public.stock_racks (name, area_id)
        SELECT rack, id FROM public.stock_areas, unnest(ARRAY[name || '14', name || ' 14', name || '35', name || ' 35']) rack
        WHERE rack IN ('A14', 'A 14', 'B35', 'B 35');
-       UPDATE public.product_stock SET ubicacion = 'b35'`)
+       UPDATE public.product_stock SET ubicacion = 'b35', unidades = 5, unidades_2 = NULL`)
