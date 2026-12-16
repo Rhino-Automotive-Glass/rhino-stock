@@ -180,7 +180,7 @@ function ScanOutList({ userId }: { userId: string }) {
           <Scanner
             paused={alert !== null || isSaving || isUncertain}
             onScan={handleScan}
-            onUnknown={() => showAlert("Este código no es una etiqueta de Rhino Stock", null)}
+            onUnknown={() => showAlert("Este código no es una etiqueta de Primeko Stock", null)}
           />
           <TypedPiece onScan={handleScan} disabled={isSaving} />
 

@@ -8,7 +8,7 @@ import { getCurrentUser } from "@/app/lib/auth/user";
 import { getAreas } from "@/app/lib/racks/areas";
 import { ErrorMessage } from "@/components/pieces/ErrorMessage";
 
-export const metadata: Metadata = { title: "Escanear piezas - Rhino Stock" };
+export const metadata: Metadata = { title: "Escanear piezas - Primeko Stock" };
 
 /** Links, not buttons: leaving a list that is not saved asks first, like any other link. */
 function ModeLinks({ isOut }: { isOut: boolean }) {

@@ -6,7 +6,7 @@ import { UnscannedLabels } from "@/components/pieces/UnscannedLabels";
 import { createClient } from "@/app/lib/supabase/server";
 import { getCurrentUser } from "@/app/lib/auth/user";
 
-export const metadata: Metadata = { title: "Etiquetas QR - Rhino Stock" };
+export const metadata: Metadata = { title: "Etiquetas QR - Primeko Stock" };
 
 const MAX_LISTED = 200;
 

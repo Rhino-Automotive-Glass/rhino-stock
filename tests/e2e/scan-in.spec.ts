@@ -292,7 +292,7 @@ test('codes that are not our labels, cancelled labels and numbers nobody printed
     await signInAs(context, 'editor')
     const page = await context.newPage()
     await startScanning(page)
-    await expect(alert(page)).toContainText('Este código no es una etiqueta de Rhino Stock')
+    await expect(alert(page)).toContainText('Este código no es una etiqueta de Primeko Stock')
     await alert(page).getByRole('button', { name: 'Entendido' }).click()
     await expect(scans(page)).toHaveCount(0)
 
@@ -326,7 +326,7 @@ test('without connection a scan is never shown as saved, and is saved later', as
     await closing
 
     page.once('dialog', (question) => question.dismiss())
-    await page.getByRole('link', { name: /Rhino Stock/ }).click()
+    await page.getByRole('link', { name: /Primeko Stock/ }).click()
     await expect(page).toHaveURL(/\/escanear$/)
 
     await page.unroute('**/api/pieces/in')

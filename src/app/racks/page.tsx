@@ -8,7 +8,7 @@ import { getPieceCounts } from "@/app/lib/pieces/counts";
 import { normalizeRack } from "@/app/lib/pieces/labels";
 import { getAreas } from "@/app/lib/racks/areas";
 
-export const metadata: Metadata = { title: "Racks - Rhino Stock" };
+export const metadata: Metadata = { title: "Racks - Primeko Stock" };
 
 export default async function RacksPage() {
   const supabase = await createClient();

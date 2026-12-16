@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { MainNav } from "@/components/MainNav";
 import { UserMenu } from "@/components/UserMenu";
@@ -28,18 +29,10 @@ export function PageShell({
       <header className="border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 print:hidden">
         <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-blue-600 flex items-center justify-center">
-              <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"
-                />
-              </svg>
-            </div>
+            {/* Temporary, for a demo. */}
+            <Image src="/primeko_logo.jpg" alt="" width={78} height={40} priority className="h-10 w-auto rounded-md" />
             <div>
-              <h1 className="text-xl font-semibold text-gray-900 dark:text-white">Rhino Stock</h1>
+              <h1 className="text-xl font-semibold text-gray-900 dark:text-white">Primeko Stock</h1>
               <p className="text-xs text-gray-500 dark:text-gray-400">Sistema de Inventario</p>
             </div>
           </Link>
@@ -66,7 +59,7 @@ export function PageShell({
 
       <footer className="border-t border-gray-200 dark:border-gray-700 mt-auto print:hidden">
         <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <p className="text-center text-sm text-gray-500 dark:text-gray-400">Rhino Stock - Gestion de Inventario</p>
+          <p className="text-center text-sm text-gray-500 dark:text-gray-400">Primeko Stock - Gestion de Inventario</p>
         </div>
       </footer>
     </div>

@@ -10,7 +10,7 @@ import { parseTypedPiece } from "@/app/lib/pieces/labels";
 import { isUuid } from "@/app/lib/pieces/uuid";
 import type { StockPiece } from "@/types/pieces";
 
-export const metadata: Metadata = { title: "Imprimir etiquetas - Rhino Stock" };
+export const metadata: Metadata = { title: "Imprimir etiquetas - Primeko Stock" };
 
 /** ?lote=<batch> prints everything from one order, ?pieza=<number> a single label. */
 export default async function PrintLabelsPage({

@@ -124,7 +124,7 @@ for (const width of [390, 1280]) {
     await signInAs(context, 'editor')
     for (const path of ['/', '/lista-inventario']) {
       await page.goto(path)
-      await expect(page.getByRole('banner').getByRole('link')).toHaveText([/Rhino Stock/])
+      await expect(page.getByRole('banner').getByRole('link')).toHaveText([/Primeko Stock/])
       const header = (await page.getByRole('banner').boundingBox())!
       const nav = (await bar(page).boundingBox())!
       const main = (await page.getByRole('main').boundingBox())!
