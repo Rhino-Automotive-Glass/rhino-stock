@@ -133,3 +133,37 @@ test('choosing the product it already has changes nothing', async ({ page, conte
   await expect(label).toContainText('Ya es ese producto')
   expect(history(id)).toBe('printed')
 })
+
+test('the page of a piece corrects its product and shows it in its history', async ({ page, context }) => {
+  const [id, sold] = printLabels(2)
+  putIn(id, 'A14')
+  putIn(sold, 'A14')
+  asRole('editor', `SELECT public.scan_stock_pieces_out(ARRAY[${sold}]::bigint[], 'sold', gen_random_uuid())`)
+  const correct = page.getByRole('button', { name: 'Corregir producto' })
+
+  await signInAs(context, 'viewer')
+  await page.goto(`/p/${id}`)
+  await expect(page.getByRole('heading', { name: PRODUCT.code })).toBeVisible()
+  await expect(correct).toHaveCount(0)
+
+  await signInAs(context, 'editor')
+  await stubProductSearch(page)
+  await page.goto(`/p/${sold}`)
+  await expect(page.getByTestId('status')).toHaveText('Vendida')
+  await expect(correct).toHaveCount(0)
+
+  await page.goto(`/p/${id}`)
+  await correct.click()
+  await expect(page.getByText(`La etiqueta impresa dice ${PRODUCT.code}`)).toBeVisible()
+  await page.getByLabel('Producto').fill('RS00')
+  await page.getByRole('option', { name: /RS00170GT/ }).click()
+  await page.getByRole('button', { name: `Corregir a ${OTHER_PRODUCT.code}` }).click()
+  await page.waitForURL(`/etiquetas/imprimir?pieza=${id}`)
+
+  await page.goto(`/p/${id}`)
+  await expect(page.getByRole('heading', { name: OTHER_PRODUCT.code })).toBeVisible()
+  await expect(page.getByTestId('status')).toHaveText('En rack A14')
+  await expect(page.getByRole('region', { name: 'Historial' })).toContainText(
+    `Producto corregido: ${PRODUCT.code} → ${OTHER_PRODUCT.code}`
+  )
+})

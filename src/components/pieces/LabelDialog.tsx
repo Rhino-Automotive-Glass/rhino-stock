@@ -7,7 +7,7 @@ import { postJson } from "@/app/lib/pieces/client";
 import { formatPieceNumber } from "@/app/lib/pieces/labels";
 import { formatDate } from "@/app/lib/pieces/text";
 import type { StockPiece } from "@/types/pieces";
-import { CorrectProduct } from "./CorrectProduct";
+import { CorrectionPanel } from "./CorrectionPanel";
 import { ErrorMessage } from "./ErrorMessage";
 import { ReprintButton } from "./ReprintButton";
 
@@ -42,17 +42,6 @@ export function LabelDialog({ label, onClose }: { label: ListedLabel; onClose: (
     onClose();
   };
 
-  // The sticker still shows the old product: print it again right away.
-  const handleCorrected = async () => {
-    const reprinted = await postJson(`/api/labels/${label.id}/reprint`, { scan_id: crypto.randomUUID() });
-    if (!reprinted.ok) {
-      setError(`El producto quedó corregido, pero no se pudo abrir la impresión: ${reprinted.message}`);
-      router.refresh();
-      return;
-    }
-    router.push(`/etiquetas/imprimir?pieza=${label.id}`);
-  };
-
   return (
     <dialog
       ref={dialog}
@@ -83,12 +72,7 @@ export function LabelDialog({ label, onClose }: { label: ListedLabel; onClose: (
         {error && <ErrorMessage>{error}</ErrorMessage>}
 
         {isCorrecting ? (
-          <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-400/40 dark:bg-amber-400/10">
-            <p className="text-sm text-amber-900 dark:text-amber-200">
-              La etiqueta impresa dice {label.etiquetado}. Al corregirla se abrirá para reimprimirla.
-            </p>
-            <CorrectProduct piece={label} onCorrected={handleCorrected} />
-          </div>
+          <CorrectionPanel piece={label} />
         ) : (
           <div className="flex flex-wrap gap-2">
             <ReprintButton pieceId={label.id} className={secondary} />
