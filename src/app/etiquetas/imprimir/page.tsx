@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Imprimir etiquetas - Primeko Stock" 
 
 /**
  * ?lote=<batch> prints everything from one order, ?pieza=<number> a single label.
- * &rack=<rack>: printed from Registrar, which it goes back to with that rack chosen.
+ * &rack=<rack>: printed while adding to that rack in Racks, which it goes back to with the rack chosen.
  */
 export default async function PrintLabelsPage({
   searchParams,
@@ -43,10 +43,10 @@ export default async function PrintLabelsPage({
       <div className="mb-6 flex flex-wrap items-center gap-4 print:hidden">
         {pieces.length > 0 && <PrintButton />}
         <Link
-          href={fromRack === null ? "/etiquetas" : `/?rack=${encodeURIComponent(fromRack)}`}
+          href={fromRack === null ? "/etiquetas" : `/racks?rack=${encodeURIComponent(fromRack)}`}
           className="btn btn-md border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"
         >
-          {fromRack === null ? "Volver a etiquetas" : "Volver a Registrar"}
+          {fromRack === null ? "Volver a etiquetas" : `Volver al rack ${fromRack}`}
         </Link>
         {!permissions.canPrint ? (
           <p>Tu cuenta no puede imprimir etiquetas.</p>

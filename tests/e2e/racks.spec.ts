@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { formatPieceNumber } from '../../src/app/lib/pieces/labels.ts'
 import { asRole, printLabels, resetRacks, sql } from '../api/session.ts'
-import { chooseRack, rackButton, signInAs } from './helpers.ts'
+import { chooseRack, signInAs } from './helpers.ts'
 
 const area = (page: Page, name: string) => page.getByRole('region', { name: `Área ${name}`, exact: true })
 const racks = (page: Page, name: string) => area(page, name).getByRole('listitem')
@@ -18,10 +18,9 @@ const edit = (page: Page, rack: string) => page.getByRole('button', { name: `Edi
 test.beforeEach(resetRacks)
 test.afterAll(resetRacks)
 
-test('an admin adds an area with several racks, and the scanner offers them', async ({ page, context }) => {
+test('an admin adds an area with several racks, and adds pieces to them from the same map', async ({ page, context }) => {
   await signInAs(context, 'admin')
   await page.goto('/')
-  await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Racks' }).click()
   await page.waitForURL('/racks')
   await expect(racks(page, 'A')).toHaveText([/^A 14/, /^A14/])
 
@@ -33,8 +32,6 @@ test('an admin adds an area with several racks, and the scanner offers them', as
   await expect(racks(page, 'PATIO')).toHaveText([/^P1Vacío/, /^P2Vacío/, /^P10Vacío/])
   await expect(area(page, 'PATIO').getByLabel('Agregar racks')).toHaveValue('')
 
-  await page.goto('/')
-  await expect(page.getByRole('group', { name: 'Área PATIO' }).getByRole('button')).toHaveCount(3)
   await chooseRack(page, 'P10')
   await expect(page.getByText('Rack: P10')).toBeVisible()
 })
@@ -161,22 +158,26 @@ test('only what is empty can be deleted', async ({ page, context }) => {
   expect(sql('SELECT string_agg(name, $$,$$) FROM public.stock_areas')).toBe('B')
 })
 
-test('only people who manage racks get the section', async ({ page, context }) => {
-  for (const role of ['editor', 'quality_assurance', 'viewer'] as const) {
+test('only people who manage racks change them; QA and viewers do not get the section', async ({ page, context }) => {
+  for (const role of ['quality_assurance', 'viewer'] as const) {
     await signInAs(context, role)
     await page.goto('/racks')
-    await expect(page.getByText('Tu cuenta no puede cambiar los racks.')).toBeVisible()
+    await expect(page.getByText('Tu cuenta no puede registrar piezas.')).toBeVisible()
     await expect(page.getByRole('main').getByRole('button')).toHaveCount(0)
     await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Racks' })).toHaveCount(0)
   }
+  await signInAs(context, 'editor')
+  await page.goto('/racks')
+  await expect(racks(page, 'A')).toHaveCount(2)
+  await expect(page.getByRole('button', { name: /^Editar rack/ })).toHaveCount(0)
+  await expect(page.getByLabel('Agregar racks')).toHaveCount(0)
 })
 
 test('racks are chosen from the list only: there is nothing to type', async ({ page, context }) => {
   await signInAs(context, 'editor')
-  await page.goto('/')
-  await expect(page.getByRole('group', { name: /^Área/ })).toHaveCount(2)
-  await expect(page.getByRole('group', { name: 'Área A' }).getByRole('button')).toHaveCount(2)
-  await expect(rackButton(page, 'A 14')).toHaveAccessibleName('Rack A 14, 0 piezas')
+  await page.goto('/racks')
+  await expect(page.getByRole('region', { name: /^Área/ })).toHaveCount(2)
+  await expect(racks(page, 'A')).toHaveText([/^A 14Vacío/, /^A14Vacío/])
   await expect(page.getByRole('textbox')).toHaveCount(0)
 
   sql('TRUNCATE public.stock_pieces, public.stock_piece_events, public.stock_racks, public.stock_areas')
@@ -184,14 +185,13 @@ test('racks are chosen from the list only: there is nothing to type', async ({ p
   await expect(page.getByText('Todavía no hay racks. Pide a un administrador que los agregue.')).toBeVisible()
   await signInAs(context, 'admin')
   await page.reload()
-  await page.getByRole('main').getByRole('link', { name: 'Racks' }).click()
-  await page.waitForURL('/racks')
+  await expect(page.getByLabel('Área nueva')).toBeVisible()
 })
 
 test('a rack that changes while somebody scans into it: the scan is not saved, and they are told', async ({ page, context }) => {
   const [id] = printLabels(1)
   await signInAs(context, 'editor')
-  await page.goto('/')
+  await page.goto('/racks')
   await chooseRack(page, 'A14')
   asRole('admin', `UPDATE public.stock_racks SET name = 'A15' WHERE name = 'A14'`)
   const scan = async () => {

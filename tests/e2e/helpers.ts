@@ -85,16 +85,15 @@ export function loudness(samples: number[], window = 4410) {
   return loudest
 }
 
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-/** The button of a rack in Registrar: "Rack A14, 2 piezas". */
+/** The drawing of a rack on the Racks map, which opens it. */
 export const rackButton = (page: Page, rack: string) =>
-  page.getByRole('button', { name: new RegExp(`^Rack ${escapeRegExp(rack)},`) })
+  page.getByRole('button', { name: `Ver lo que hay en ${rack}`, exact: true })
 
-/** In Registrar: opens the rack from its button, and registers in it. */
+/** On the Racks map: opens the rack, and starts adding pieces to it. */
 export async function chooseRack(page: Page, rack: string) {
   await rackButton(page, rack).click()
-  await page.getByRole('dialog').getByRole('button', { name: `Registrar en ${rack}` }).click()
+  await page.getByRole('dialog').getByRole('button', { name: `Agregar piezas a ${rack}` }).click()
 }
 
-export const rackPicker = (page: Page) => page.getByRole('heading', { name: 'Elige el rack' })
+/** The Racks map, where a rack is chosen. */
+export const rackPicker = (page: Page) => page.getByRole('searchbox', { name: 'Buscar un producto' })

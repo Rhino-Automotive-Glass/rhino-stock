@@ -12,10 +12,10 @@ const SECTIONS: {
   isAllowed: (permissions: StockPermissions) => boolean;
 }[] = [
   {
-    href: "/",
-    label: "Registrar",
-    icon: "M12 4v16m8-8H4",
-    isAllowed: ({ canScan }) => canScan,
+    href: "/racks",
+    label: "Racks",
+    icon: "M4 4v16M20 4v16M4 8h16M4 13h16M4 18h16",
+    isAllowed: ({ canScan, canManageRacks }) => canScan || canManageRacks,
   },
   {
     href: "/etiquetas",
@@ -28,12 +28,6 @@ const SECTIONS: {
     label: "Inventario",
     icon: "M4 6h16M4 10h16M4 14h16M4 18h16",
     isAllowed: () => true,
-  },
-  {
-    href: "/racks",
-    label: "Racks",
-    icon: "M4 4v16M20 4v16M4 8h16M4 13h16M4 18h16",
-    isAllowed: ({ canManageRacks }) => canManageRacks,
   },
 ];
 

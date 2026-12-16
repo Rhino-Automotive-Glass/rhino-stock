@@ -1,47 +1,100 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { PageShell, PageTitle } from "@/components/PageShell";
 import { ErrorMessage } from "@/components/pieces/ErrorMessage";
+import { ModeLinks } from "@/components/pieces/ModeLinks";
+import { ScanIn } from "@/components/pieces/ScanIn";
+import { ScanOut } from "@/components/pieces/ScanOut";
 import { RackManager } from "@/components/racks/RackManager";
 import { createClient } from "@/app/lib/supabase/server";
 import { getCurrentUser } from "@/app/lib/auth/user";
 import { hideOtherCounts } from "@/app/lib/inventory/counts";
 import { getPieceCounts } from "@/app/lib/pieces/counts";
+import { normalizeRack } from "@/app/lib/pieces/labels";
 import { getAreas } from "@/app/lib/racks/areas";
 import { summarizeStock } from "@/app/lib/racks/stock";
 import type { InventoryItem } from "@/types/inventory";
 
 export const metadata: Metadata = { title: "Racks - Primeko Stock" };
 
-export default async function RacksPage() {
+/**
+ * Racks: the warehouse map, where pieces go into racks (Entrada: a new piece
+ * with its label printed, or one already labelled, scanned) and out of them
+ * (Salida). Who manages racks also changes them here.
+ * ?rack=A14 opens with that rack chosen; ?modo=salida opens Salida.
+ */
+export default async function RacksPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ modo?: string | string[]; rack?: string | string[] }>;
+}) {
+  const { modo, rack } = await searchParams;
   const supabase = await createClient();
-  const { email, permissions } = await getCurrentUser(supabase);
+  const { userId, email, roleName, permissions } = await getCurrentUser(supabase);
+  const welcome = { email, roleName };
+  const canScan = userId !== null && permissions.canScan;
 
-  if (!permissions.canManageRacks) {
+  if (!canScan && !permissions.canManageRacks) {
     return (
-      <PageShell permissions={permissions}>
-        <PageTitle title="Racks">Tu cuenta no puede cambiar los racks.</PageTitle>
+      <PageShell permissions={permissions} welcome={welcome}>
+        <PageTitle title="Racks">
+          Tu cuenta no puede registrar piezas. Consulta las existentes en{" "}
+          <Link href="/lista-inventario" className="font-medium text-blue-600 dark:text-blue-400 hover:underline">
+            Inventario
+          </Link>
+          .
+        </PageTitle>
       </PageShell>
     );
   }
 
+  if (canScan && modo === "salida") {
+    return (
+      <PageShell permissions={permissions} welcome={welcome}>
+        <PageTitle title="Racks">Lo que hay en cada rack, y las piezas que entran y salen</PageTitle>
+        <ModeLinks isOut />
+        <ScanOut userId={userId} />
+      </PageShell>
+    );
+  }
+
+  // The manual count is blind: only who manages racks gets it on the map, and
+  // only those who can confirm it see everybody's numbers.
   const [{ areas, failed }, pieces, typed] = await Promise.all([
     getAreas(supabase),
     getPieceCounts(supabase),
-    supabase.from("product_stock").select("etiquetado, ubicacion, unidades, unidades_2, contado_por, contado_por_2"),
+    permissions.canManageRacks
+      ? supabase.from("product_stock").select("etiquetado, ubicacion, unidades, unidades_2, contado_por, contado_por_2")
+      : Promise.resolve({ data: [], error: null }),
   ]);
-
-  // The manual count is blind: only those who can confirm it see everybody's numbers.
   const counted = (typed.data ?? []).map((row) => hideOtherCounts(row as InventoryItem, email, permissions.canConfirm));
   const racks = areas.flatMap((area) => area.racks.map(({ name }) => name));
   const { byRack, elsewhere } = summarizeStock(pieces.counts, counted, racks);
+  const chosen = typeof rack === "string" ? normalizeRack(rack) : null;
+  const hasFailed = failed || pieces.failed || typed.error !== null;
 
   return (
-    <PageShell permissions={permissions}>
-      <PageTitle title="Racks">Las áreas del almacén, sus racks y lo que hay en cada uno</PageTitle>
-      {failed || pieces.failed || typed.error ? (
+    <PageShell permissions={permissions} welcome={welcome}>
+      <PageTitle title="Racks">
+        {canScan
+          ? "Lo que hay en cada rack, y las piezas que entran y salen"
+          : "Las áreas del almacén, sus racks y lo que hay en cada uno"}
+      </PageTitle>
+      {canScan && <ModeLinks isOut={false} />}
+      {hasFailed ? (
         <ErrorMessage>No se pudieron cargar los racks. Recarga la página.</ErrorMessage>
+      ) : canScan ? (
+        <ScanIn
+          userId={userId}
+          areas={areas}
+          stock={byRack}
+          elsewhere={elsewhere}
+          initialRack={chosen !== null && racks.includes(chosen) ? chosen : null}
+          canPrint={permissions.canPrint}
+          canManageRacks={permissions.canManageRacks}
+        />
       ) : (
-        <RackManager areas={areas} stock={byRack} elsewhere={elsewhere} />
+        <RackManager areas={areas} stock={byRack} elsewhere={elsewhere} canManage />
       )}
     </PageShell>
   );

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { postJson } from "@/app/lib/pieces/client";
 import { ErrorMessage } from "./ErrorMessage";
 
-/** Records the reprint, then opens the print page. With `rack`, it comes back to Registrar there. */
+/** Records the reprint, then opens the print page. With `rack`, it comes back to that rack in Racks. */
 export function ReprintButton({
   pieceId,
   rack,

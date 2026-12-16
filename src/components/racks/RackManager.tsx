@@ -50,20 +50,32 @@ function useSave() {
   return { save, isSaving, error, setError };
 }
 
+/**
+ * The warehouse map: areas, their racks and what each holds. Who manages racks
+ * changes them here; with `onChoose`, a rack opens with the button that starts
+ * adding pieces to it.
+ */
 export function RackManager({
-  areas,
+  areas: allAreas,
   stock,
   elsewhere,
+  canManage,
+  onChoose,
 }: {
   areas: Area[];
   stock: StockByRack;
   elsewhere: { place: string; units: number }[];
+  /** Rename, add and delete areas and racks; also shows the manual count, which it was given. */
+  canManage: boolean;
+  onChoose?: (rack: string) => void;
 }) {
   // One at a time: "area-3" or "rack-12".
   const [editing, setEditing] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [lookingIn, setLookingIn] = useState<Rack | null>(null);
   const stopEditing = () => setEditing(null);
+  // An area with no racks is only there to add some.
+  const areas = canManage ? allAreas : allAreas.filter(({ racks }) => racks.length > 0);
   const stockOf = (rack: Rack) => stock[rack.name] ?? EMPTY;
 
   const rackCount = areas.reduce((sum, area) => sum + area.racks.length, 0);
@@ -71,11 +83,20 @@ export function RackManager({
   const elsewhereCount = elsewhere.reduce((sum, { units }) => sum + units, 0);
   const found = searchStock(stock, query);
 
+  if (!canManage && areas.length === 0) {
+    return (
+      <p role="status" className="text-gray-700 dark:text-gray-200">
+        Todavía no hay racks. Pide a un administrador que los agregue.
+      </p>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="space-y-2 text-gray-700 dark:text-gray-200">
         <p>
           {countPieces(pieceCount)} en {plural(rackCount, "rack", "racks")} de {plural(areas.length, "área", "áreas")}.
+          {onChoose && rackCount > 0 && " Toca un rack para ver lo que tiene y agregar piezas."}
         </p>
         {elsewhereCount > 0 && (
           <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700/60 dark:bg-amber-900/20 dark:text-amber-100">
@@ -104,7 +125,7 @@ export function RackManager({
               style={{ paddingLeft: "2.5rem" }}
             />
           </div>
-          <Legend isSearching={found !== null} />
+          <Legend isSearching={found !== null} withCount={canManage} />
         </div>
         {found && (
           <p role="status" className="mt-2 text-sm font-medium text-amber-700 dark:text-amber-300">
@@ -132,15 +153,17 @@ export function RackManager({
                     </p>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setEditing(`area-${area.id}`)}
-                  aria-label={`Cambiar nombre del área ${area.name}`}
-                  className={`${secondaryButton} flex flex-none items-center gap-2 text-sm`}
-                >
-                  <PencilIcon className="h-4 w-4" />
-                  <span className="hidden sm:inline">Cambiar nombre</span>
-                </button>
+                {canManage && (
+                  <button
+                    type="button"
+                    onClick={() => setEditing(`area-${area.id}`)}
+                    aria-label={`Cambiar nombre del área ${area.name}`}
+                    className={`${secondaryButton} flex flex-none items-center gap-2 text-sm`}
+                  >
+                    <PencilIcon className="h-4 w-4" />
+                    <span className="hidden sm:inline">Cambiar nombre</span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -178,7 +201,7 @@ export function RackManager({
                           rack={rack}
                           stock={inRack}
                           query={query}
-                          onEdit={() => setEditing(`rack-${rack.id}`)}
+                          onEdit={canManage ? () => setEditing(`rack-${rack.id}`) : undefined}
                           onOpen={() => setLookingIn(rack)}
                         />
                       )}
@@ -188,43 +211,53 @@ export function RackManager({
               </ul>
             )}
 
-            <AddForm
-              className="max-w-xl"
-              label="Agregar racks"
-              placeholder="Ej: A15, A16, A17"
-              hint="Para agregar varios, sepáralos con comas"
-              button="Agregar"
-              prepare={(text) => {
-                const names = parseRacks(text);
-                return names && { url: "/api/racks", body: { area_id: area.id, names } };
-              }}
-            />
+            {canManage && (
+              <AddForm
+                className="max-w-xl"
+                label="Agregar racks"
+                placeholder="Ej: A15, A16, A17"
+                hint="Para agregar varios, sepáralos con comas"
+                button="Agregar"
+                prepare={(text) => {
+                  const names = parseRacks(text);
+                  return names && { url: "/api/racks", body: { area_id: area.id, names } };
+                }}
+              />
+            )}
           </section>
         );
       })}
 
-      <div className="rounded-xl border-2 border-dashed border-gray-300 dark:border-gray-600 p-4 sm:p-6 max-w-xl">
-        <AddForm
-          label="Área nueva"
-          placeholder="Ej: Bodega 1"
-          button="Agregar área"
-          prepare={(name) => ({ url: "/api/areas", body: { name } })}
-        />
-      </div>
+      {canManage && (
+        <div className="rounded-xl border-2 border-dashed border-gray-300 dark:border-gray-600 p-4 sm:p-6 max-w-xl">
+          <AddForm
+            label="Área nueva"
+            placeholder="Ej: Bodega 1"
+            button="Agregar área"
+            prepare={(name) => ({ url: "/api/areas", body: { name } })}
+          />
+        </div>
+      )}
 
       {lookingIn && (
         <RackDialog
           rackId={lookingIn.id}
           name={lookingIn.name}
           onClose={() => setLookingIn(null)}
-          registerHref={`/?rack=${encodeURIComponent(lookingIn.name)}`}
+          onChoose={
+            onChoose &&
+            (() => {
+              setLookingIn(null);
+              onChoose(lookingIn.name);
+            })
+          }
         />
       )}
     </div>
   );
 }
 
-function Legend({ isSearching }: { isSearching: boolean }) {
+function Legend({ isSearching, withCount }: { isSearching: boolean; withCount: boolean }) {
   const item = "flex items-center gap-2";
   const pane = "h-5 w-1.5 rounded-[2px] -skew-x-[8deg]";
   return (
@@ -232,9 +265,11 @@ function Legend({ isSearching }: { isSearching: boolean }) {
       <li className={item}>
         <span aria-hidden="true" className={`${pane} pane-glass`} /> Con QR
       </li>
-      <li className={item}>
-        <span aria-hidden="true" className={`${pane} pane-counted`} /> Conteo manual
-      </li>
+      {withCount && (
+        <li className={item}>
+          <span aria-hidden="true" className={`${pane} pane-counted`} /> Conteo manual
+        </li>
+      )}
       {isSearching && (
         <li className={item}>
           <span aria-hidden="true" className={`${pane} pane-glass pane-found`} /> Lo que buscas
@@ -277,40 +312,37 @@ function RackCard({
   rack: Rack;
   stock: RackStock;
   query: string;
-  onEdit: () => void;
+  /** Absent for who cannot change racks. */
+  onEdit?: () => void;
   onOpen: () => void;
 }) {
   const shown = stock.products.slice(0, MOST_PRODUCTS);
   const more = stock.products.length - shown.length;
   const isSearching = query.trim() !== "";
 
+  // The whole card opens the rack: its labels, and adding pieces to it.
   return (
-    <div className="space-y-3">
+    <div className="relative space-y-3">
       <div className="flex items-start gap-2">
         <RackIcon className="mt-0.5 h-5 w-5 flex-none text-gray-400 dark:text-gray-500" />
         <div className="min-w-0 flex-auto">
           <span className="block break-words font-semibold text-gray-900 dark:text-white">{rack.name}</span>
           <RackTotals stock={stock} />
         </div>
-        <button type="button" onClick={onEdit} aria-label={`Editar rack ${rack.name}`} title="Editar" className={iconButton}>
-          <PencilIcon className="h-5 w-5" />
-        </button>
+        {onEdit && (
+          <button
+            type="button"
+            onClick={onEdit}
+            aria-label={`Editar rack ${rack.name}`}
+            title="Editar"
+            className={`${iconButton} relative z-10`}
+          >
+            <PencilIcon className="h-5 w-5" />
+          </button>
+        )}
       </div>
 
-      {/* The drawing opens the rack: its labels, and registering in it. */}
-      <div className="group relative">
-        <RackDrawing name={rack.name} stock={stock} query={query} />
-        <button
-          type="button"
-          onClick={onOpen}
-          aria-label={`Ver lo que hay en ${rack.name}`}
-          className="absolute inset-0 flex items-end justify-end rounded-md p-1 hover:bg-sky-500/5 hover:ring-2 hover:ring-sky-400 focus-visible:ring-2 focus-visible:ring-sky-400"
-        >
-          <span className="hidden rounded bg-gray-900/85 px-2 py-0.5 text-xs text-white group-hover:block">
-            Ver contenido
-          </span>
-        </button>
-      </div>
+      <RackDrawing name={rack.name} stock={stock} query={query} />
 
       {shown.length > 0 && (
         <dl className="space-y-1 text-sm">
@@ -342,6 +374,13 @@ function RackCard({
           )}
         </dl>
       )}
+
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`Ver lo que hay en ${rack.name}`}
+        className="absolute -inset-2.5 sm:-inset-3 rounded-lg hover:bg-sky-500/5 hover:ring-2 hover:ring-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+      />
     </div>
   );
 }
