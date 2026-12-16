@@ -91,20 +91,24 @@ test('a long product code stays inside the label', async ({ page, context }) => 
   })).toBe(true)
 })
 
-test('labels that were never scanned are listed and can be cancelled', async ({ page, context }) => {
+test('a free label can be cancelled from its window; one in a rack cannot', async ({ page, context }) => {
   const ids = printLabels(3)
   const [scanned] = printLabels(1)
   asRole('editor', `SELECT public.scan_stock_piece_in(${scanned}, 'A14', gen_random_uuid())`)
   await signInAs(context, 'editor')
   await page.goto('/etiquetas')
 
-  const list = page.getByRole('region', { name: 'Impresas sin escanear' })
-  await expect(list.getByRole('listitem')).toHaveCount(3)
-
+  const free = page.getByRole('region', { name: 'Libres para usar' })
+  await expect(free.getByRole('button', { name: /^No\./ })).toHaveCount(3)
+  await free.getByRole('button', { name: `No. ${String(ids[0]).padStart(6, '0')}` }).click()
   page.once('dialog', (dialog) => dialog.accept())
-  await list.getByRole('button', { name: `Cancelar etiqueta ${String(ids[0]).padStart(6, '0')}` }).click()
-  await expect(list.getByRole('listitem')).toHaveCount(2)
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar etiqueta' }).click()
+  await expect(free.getByRole('button', { name: /^No\./ })).toHaveCount(2)
   expect(sql(`SELECT status FROM public.stock_pieces WHERE id = ${ids[0]}`)).toBe('cancelled')
+
+  await page.getByRole('region', { name: 'Asignadas' }).getByRole('button', { name: /^No\./ }).click()
+  await expect(page.getByRole('dialog')).toContainText('En rack A14')
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Cancelar etiqueta' })).toHaveCount(0)
 })
 
 test('roles without the permission cannot print', async ({ page, context }) => {
@@ -114,7 +118,7 @@ test('roles without the permission cannot print', async ({ page, context }) => {
     await page.goto('/etiquetas')
     await expect(page.getByText('Tu cuenta no puede imprimir etiquetas.')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Imprimir' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /Cancelar etiqueta/ })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Libres para usar' })).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Inventario', exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Etiquetas QR' })).toHaveCount(0)
   }

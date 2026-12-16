@@ -5,7 +5,16 @@ import { useRouter } from "next/navigation";
 import { postJson } from "@/app/lib/pieces/client";
 import { ErrorMessage } from "./ErrorMessage";
 
-export function ReprintButton({ pieceId }: { pieceId: number }) {
+/** Records the reprint, then opens the print page. With `rack`, it comes back to Registrar there. */
+export function ReprintButton({
+  pieceId,
+  rack,
+  className = "btn btn-primary btn-md",
+}: {
+  pieceId: number;
+  rack?: string;
+  className?: string;
+}) {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -16,7 +25,7 @@ export function ReprintButton({ pieceId }: { pieceId: number }) {
     const saved = await postJson(`/api/labels/${pieceId}/reprint`, { scan_id: crypto.randomUUID() });
 
     if (saved.ok) {
-      router.push(`/etiquetas/imprimir?pieza=${pieceId}`);
+      router.push(`/etiquetas/imprimir?pieza=${pieceId}${rack ? `&rack=${encodeURIComponent(rack)}` : ""}`);
     } else {
       setIsSaving(false);
       setError(saved.message);
@@ -24,11 +33,11 @@ export function ReprintButton({ pieceId }: { pieceId: number }) {
   };
 
   return (
-    <div className="space-y-4">
+    <>
       {error && <ErrorMessage>{error}</ErrorMessage>}
-      <button type="button" onClick={handleReprint} disabled={isSaving} className="btn btn-primary btn-md">
+      <button type="button" onClick={handleReprint} disabled={isSaving} className={className}>
         Reimprimir
       </button>
-    </div>
+    </>
   );
 }
