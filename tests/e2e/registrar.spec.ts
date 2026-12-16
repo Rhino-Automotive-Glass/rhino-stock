@@ -203,3 +203,42 @@ test('Inventario calls it Producto, and the location is a rack of the list or an
   await expect(place.locator('option:checked')).toHaveText('Otro lugar…')
   await expect(page.getByLabel('Otro lugar')).toHaveValue('piso 2')
 })
+
+for (const width of [390, 1280]) {
+  test(`Entrada and Salida fill the width, and the open one joins what is below it, ${width} px wide`, async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await signInAs(context, 'editor')
+    for (const [path, open, closed] of [
+      ['/racks', 'Entrada', 'Salida'],
+      ['/racks?modo=salida', 'Salida', 'Entrada'],
+    ]) {
+      await page.goto(path)
+      const tabs = page.getByRole('navigation', { name: 'Modo' })
+      const panel = page.getByRole('region', { name: open })
+      await expect(panel).toBeVisible()
+      const main = (await page.getByRole('main').boundingBox())!
+      const content = await page.getByRole('main').evaluate((element) => {
+        const style = getComputedStyle(element)
+        return element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      })
+      const bar = (await tabs.boundingBox())!
+      const below = (await panel.boundingBox())!
+      expect(bar.width).toBeCloseTo(content, 0)
+      expect(below.width).toBeCloseTo(bar.width, 0)
+      expect(below.x).toBeCloseTo(bar.x, 0)
+      expect(bar.x).toBeGreaterThan(main.x)
+      expect(below.y).toBeCloseTo(bar.y + bar.height, 0)
+
+      const openTab = (await tabs.getByRole('link', { name: open }).boundingBox())!
+      const closedTab = (await tabs.getByRole('link', { name: closed }).boundingBox())!
+      expect(openTab.width).toBeCloseTo(bar.width / 2, 0)
+      expect(closedTab.width).toBeCloseTo(bar.width / 2, 0)
+      // The open tab has no line under it, so it opens into the panel; the other one does.
+      const bottom = (name: string) =>
+        tabs.getByRole('link', { name }).evaluate((element) => getComputedStyle(element).borderBottomColor)
+      const panelColor = await panel.evaluate((element) => getComputedStyle(element).borderLeftColor)
+      expect(await bottom(open)).toBe('rgba(0, 0, 0, 0)')
+      expect(await bottom(closed)).toBe(panelColor)
+    }
+  })
+}

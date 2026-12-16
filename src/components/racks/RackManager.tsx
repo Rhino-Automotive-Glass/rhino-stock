@@ -172,7 +172,7 @@ export function RackManager({
                 Todavía no tiene racks. Agrégalos abajo.
               </p>
             ) : (
-              <ul className="grid gap-2 sm:gap-3 [grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(15rem,1fr))]">
+              <ul className="grid gap-2 sm:gap-3 [grid-template-columns:repeat(auto-fill,minmax(8.5rem,1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(15rem,1fr))]">
                 {area.racks.map((rack) => {
                   const inRack = stockOf(rack);
                   const foundHere = found?.racks.find(({ name }) => name === rack.name);
