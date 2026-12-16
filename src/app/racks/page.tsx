@@ -52,8 +52,9 @@ export default async function RacksPage({
     return (
       <PageShell permissions={permissions} welcome={welcome}>
         <PageTitle title="Racks">Lo que hay en cada rack, y las piezas que entran y salen</PageTitle>
-        <ModeLinks isOut />
-        <ScanOut userId={userId} />
+        <ModeLinks isOut>
+          <ScanOut userId={userId} />
+        </ModeLinks>
       </PageShell>
     );
   }
@@ -80,19 +81,24 @@ export default async function RacksPage({
           ? "Lo que hay en cada rack, y las piezas que entran y salen"
           : "Las áreas del almacén, sus racks y lo que hay en cada uno"}
       </PageTitle>
-      {canScan && <ModeLinks isOut={false} />}
-      {hasFailed ? (
+      {canScan ? (
+        <ModeLinks isOut={false}>
+          {hasFailed ? (
+            <ErrorMessage>No se pudieron cargar los racks. Recarga la página.</ErrorMessage>
+          ) : (
+            <ScanIn
+              userId={userId}
+              areas={areas}
+              stock={byRack}
+              elsewhere={elsewhere}
+              initialRack={chosen !== null && racks.includes(chosen) ? chosen : null}
+              canPrint={permissions.canPrint}
+              canManageRacks={permissions.canManageRacks}
+            />
+          )}
+        </ModeLinks>
+      ) : hasFailed ? (
         <ErrorMessage>No se pudieron cargar los racks. Recarga la página.</ErrorMessage>
-      ) : canScan ? (
-        <ScanIn
-          userId={userId}
-          areas={areas}
-          stock={byRack}
-          elsewhere={elsewhere}
-          initialRack={chosen !== null && racks.includes(chosen) ? chosen : null}
-          canPrint={permissions.canPrint}
-          canManageRacks={permissions.canManageRacks}
-        />
       ) : (
         <RackManager areas={areas} stock={byRack} elsewhere={elsewhere} canManage />
       )}
