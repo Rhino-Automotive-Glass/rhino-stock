@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Rhino Stock - Sistema de Inventario de Vidrio Automotriz",
+  title: "Primeko Stock - Sistema de Inventario de Vidrio Automotriz",
   description: "Sistema de gestion de inventario para vidrio automotriz",
 };
 

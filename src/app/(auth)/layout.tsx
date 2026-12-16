@@ -10,7 +10,7 @@ export default function AuthRootLayout({
     <AuthLayout
       backgroundImage="/parabrisas-medallones-van-camioneta-autobuses.webp"
       backgroundAlt="Rhino Automotive Glass"
-      title="Rhino Stock"
+      title="Primeko Stock"
       subtitle="Sistema de Inventario"
     >
       {children}
