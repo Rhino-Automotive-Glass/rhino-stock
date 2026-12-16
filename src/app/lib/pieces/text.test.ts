@@ -62,3 +62,10 @@ test('a rack that is not in the list any more is an alert, not a saved scan', ()
     { title: 'No. 000123 no se guardó: ese rack ya no está en la lista', detail: 'Elige otro rack y escanéala de nuevo.' })
   assert.equal(describeScan({ ...scan, state: 'done', response }).tone, 'alert')
 })
+
+test('a corrected product reads as before and after', () => {
+  assert.equal(
+    describeEvent({ action: 'corrected', ubicacion: 'A14', etiquetado_antes: 'RQ00003GT', etiquetado: 'RS00170GT' }),
+    'Producto corregido: RQ00003GT → RS00170GT'
+  )
+})

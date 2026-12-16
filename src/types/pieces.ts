@@ -19,6 +19,10 @@ export interface PieceEvent {
   ubicacion: string | null
   actor: string
   created_at: string
+  /** Only for 'corrected': the product before. */
+  etiquetado_antes?: string | null
+  /** Only for 'corrected': the product after. */
+  etiquetado?: string | null
 }
 
 export type ScanInResult =

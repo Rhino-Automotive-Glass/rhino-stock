@@ -22,7 +22,12 @@ export function describeStatus({ status, ubicacion }: Pick<StockPiece, 'status' 
   }
 }
 
-export function describeEvent({ action, ubicacion }: Pick<PieceEvent, 'action' | 'ubicacion'>): string {
+export function describeEvent({
+  action,
+  ubicacion,
+  etiquetado_antes,
+  etiquetado,
+}: Pick<PieceEvent, 'action' | 'ubicacion' | 'etiquetado_antes' | 'etiquetado'>): string {
   const wasIn = ubicacion ? `, estaba en ${ubicacion}` : ''
   switch (action) {
     case 'printed': return 'Etiqueta impresa'
@@ -33,6 +38,7 @@ export function describeEvent({ action, ubicacion }: Pick<PieceEvent, 'action' |
     case 'sold': return `Vendida${wasIn}`
     case 'broken': return `Rota${wasIn}`
     case 'cancelled': return 'Etiqueta cancelada'
+    case 'corrected': return `Producto corregido: ${etiquetado_antes} → ${etiquetado}`
     default: return action
   }
 }
