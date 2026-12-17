@@ -94,4 +94,28 @@ expect "two phones, one piece: second phone" "$(sed -n 1p "$OUT/b")" duplicate_o
 expect "two phones, one piece: counted once" \
   "$(sql -At -c "SELECT count(*) FROM public.stock_piece_events WHERE piece_id = $piece AND action = 'scanned_in'")" 1
 
+# Two people pick up the same piece at once: the first has it, and the
+# second, who scanned it, takes it from that hand. Never two holders, never none.
+as_admin="SET request.jwt.claims = '{\"sub\": \"00000000-0000-4000-8000-000000000002\", \"email\": \"admin@example.test\", \"role\": \"authenticated\"}'; SET ROLE authenticated;"
+pick() { echo "SELECT public.pick_up_stock_pieces(ARRAY[$piece]::bigint[], gen_random_uuid(), $1) -> 'pieces' -> 0 ->> 'result'"; }
+sql -At -c "$as_editor BEGIN; $(pick true); SELECT pg_sleep(1); COMMIT;" >"$OUT/a" &
+sleep 0.4
+sql -At -c "$as_admin $(pick true);" >"$OUT/b"
+wait $!
+expect "two people pick up one piece: first" "$(sed -n 1p "$OUT/a")" picked_up
+expect "two people pick up one piece: second takes it" "$(sed -n 1p "$OUT/b")" taken
+expect "two people pick up one piece: one holder" \
+  "$(sql -At -c "SELECT status || '@' || holder FROM public.stock_pieces WHERE id = $piece")" in_hand@admin@example.test
+
+# From two rack windows at once, the second is told who has it, and takes nothing.
+sql -At -c "$as_admin SELECT public.put_down_stock_pieces(ARRAY[$piece]::bigint[], 'A14', gen_random_uuid()) ->> 'result'" >/dev/null
+sql -At -c "$as_editor BEGIN; $(pick false); SELECT pg_sleep(1); COMMIT;" >"$OUT/a" &
+sleep 0.4
+sql -At -c "$as_admin $(pick false);" >"$OUT/b"
+wait $!
+expect "two windows, one piece: first" "$(sed -n 1p "$OUT/a")" picked_up
+expect "two windows, one piece: second is told" "$(sed -n 1p "$OUT/b")" held_by_other
+expect "two windows, one piece: one holder" \
+  "$(sql -At -c "SELECT status || '@' || holder FROM public.stock_pieces WHERE id = $piece")" in_hand@editor@example.test
+
 echo "[test-db] All database checks passed."
