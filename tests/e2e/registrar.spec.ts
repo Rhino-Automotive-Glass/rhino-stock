@@ -23,7 +23,7 @@ test('Registrar is part of Racks, and old links land in it', async ({ page, cont
   await signInAs(context, 'super_admin')
   await page.goto('/')
   await page.waitForURL('/racks')
-  await expect(bar(page).getByRole('link')).toHaveText(['Racks', 'Etiquetas QR', 'Inventario'])
+  await expect(bar(page).getByRole('link')).toHaveText(['Racks', 'Etiquetas QR', 'Inventario', 'Movimientos'])
   await expect(bar(page).locator('[aria-current="page"]')).toHaveText(['Racks'])
   await expect(page.getByRole('heading', { name: 'Racks', level: 2 })).toBeVisible()
   await expect(page.getByText('Bienvenido')).toBeVisible()

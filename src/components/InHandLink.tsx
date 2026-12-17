@@ -22,9 +22,14 @@ export async function InHandLink() {
   return (
     <Link
       href="/racks?modo=mover"
-      className="rounded-full border-2 border-dashed border-amber-400 bg-amber-50 px-3 py-1 text-sm font-semibold whitespace-nowrap text-amber-900 hover:bg-amber-100 dark:border-amber-400/60 dark:bg-amber-400/10 dark:text-amber-200 dark:hover:bg-amber-400/20"
+      className="flex items-center gap-1.5 rounded-full border-2 border-dashed border-amber-400 bg-amber-50 px-2.5 py-1 text-sm font-semibold whitespace-nowrap text-amber-900 hover:bg-amber-100 sm:px-3 dark:border-amber-400/60 dark:bg-amber-400/10 dark:text-amber-200 dark:hover:bg-amber-400/20"
     >
-      En mano: {count}
+      {/* On a phone the header has room for the mark and the number only. */}
+      <svg className="h-4 w-4 sm:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+      </svg>
+      <span className="sr-only sm:not-sr-only">En mano: </span>
+      {count}
     </Link>
   );
 }
