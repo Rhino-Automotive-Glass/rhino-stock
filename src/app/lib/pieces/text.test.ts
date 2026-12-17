@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { ScanInResponse } from '@/types/pieces'
-import { describeAlert, describeEvent, describeScan, describeStatus, formatDate, formatDateTime } from './text.ts'
+import type { PickUpResponse, PickUpResult, ScanInResponse } from '@/types/pieces'
+import {
+  describeAlert, describeEvent, describePickUp, describeScan, describeStatus, formatDate, formatDateTime,
+} from './text.ts'
 
 test('dates are those of Mexico, not of the server', () => {
   assert.equal(formatDate('2026-12-13T03:00:00Z'), '12 dic 2026')
@@ -19,7 +21,7 @@ test('statuses and history in plain Spanish', () => {
 })
 
 const piece = {
-  id: 123, product_code_id: 'p', etiquetado: 'RQ00003GT', status: 'in_rack', ubicacion: 'A14',
+  id: 123, product_code_id: 'p', etiquetado: 'RQ00003GT', status: 'in_rack', ubicacion: 'A14', holder: null,
   batch_id: 'b', created_by: 'x', created_at: '', updated_at: '',
 } as const
 const last = { action: 'scanned_in', ubicacion: 'A14', actor: 'ana@example.test', created_at: '2026-12-12T22:18:00Z' }
@@ -68,4 +70,47 @@ test('a corrected product reads as before and after', () => {
     describeEvent({ action: 'corrected', ubicacion: 'A14', etiquetado_antes: 'RQ00003GT', etiquetado: 'RS00170GT' }),
     'Producto corregido: RQ00003GT → RS00170GT'
   )
+})
+
+test('pieces in a hand, and the steps through it', () => {
+  assert.equal(describeStatus({ status: 'in_hand', ubicacion: null, holder: 'juan@example.test' }),
+    'En mano de juan@example.test')
+  assert.equal(describeEvent({ action: 'picked_up', ubicacion: null, rack_antes: 'A14' }), 'Levantada de A14')
+  assert.equal(describeEvent({ action: 'picked_up', ubicacion: null, rack_antes: 'A14', sin_escaneo: true }),
+    'Levantada de A14, sin escanear')
+  assert.equal(describeEvent({ action: 'taken', ubicacion: null, mano_antes: 'juan@example.test' }),
+    'Tomada de la mano de juan@example.test')
+  assert.equal(describeEvent({ action: 'put_down', ubicacion: 'S03', mano_antes: 'ana@example.test', actor: 'ana@example.test' }),
+    'Dejada en S03')
+  assert.equal(describeEvent({ action: 'put_down', ubicacion: 'S03', mano_antes: 'juan@example.test', actor: 'ana@example.test' }),
+    'Dejada en S03, de la mano de juan@example.test')
+  assert.equal(describeEvent({ action: 'moved', ubicacion: 'B35', rack_antes: 'A14' }), 'Se movió al rack B35, desde A14')
+  assert.equal(describeEvent({ action: 'moved', ubicacion: 'B35' }), 'Se movió al rack B35')
+  assert.equal(describeEvent({ action: 'sold', ubicacion: null, mano_antes: 'juan@example.test' }),
+    'Vendida, estaba en la mano de juan@example.test')
+})
+
+test('Entrada of a piece in a hand reads as put down', () => {
+  const response: ScanInResponse = { result: 'put_down', piece: { ...piece, ubicacion: 'B35' }, last }
+  assert.deepEqual(describeScan({ ...scan, rack: 'B35', state: 'done', response }),
+    { tone: 'ok', text: '✓ RQ00003GT No. 000123 dejada en B35' })
+})
+
+test('a pick-up says where the piece came from, or why it stayed', () => {
+  const done = (result: PickUpResult, more: Partial<PickUpResponse['pieces'][number]> = {}) =>
+    describePickUp({ scanId: 's', pieceId: 123, rack: 'mano', state: 'done',
+      response: { pieces: [{ id: 123, etiquetado: 'RQ00003GT', result, rack: null, mano: null, ...more }] } })
+  assert.deepEqual(done('picked_up', { rack: 'A14' }), { tone: 'ok', text: '✓ RQ00003GT No. 000123 levantada de A14' })
+  assert.deepEqual(done('taken', { mano: 'juan@example.test' }),
+    { tone: 'ok', text: '✓ RQ00003GT No. 000123 tomada de juan@example.test' })
+  assert.deepEqual(done('in_your_hand'), { tone: 'ok', text: 'RQ00003GT No. 000123 ya estaba en tu mano' })
+  assert.deepEqual(done('not_in_stock'),
+    { tone: 'alert', text: '⚠ No. 000123 todavía no está en un rack: regístrala en Entrada' })
+  assert.deepEqual(done('already_out'), { tone: 'alert', text: '⚠ No. 000123 ya salió del stock' })
+  assert.deepEqual(done('cancelled'), { tone: 'alert', text: '⚠ La etiqueta No. 000123 está cancelada' })
+  assert.deepEqual(done('unknown', { etiquetado: null }), { tone: 'alert', text: '⚠ La etiqueta No. 000123 no existe' })
+  assert.deepEqual(done('held_by_other', { mano: 'juan@example.test' }),
+    { tone: 'alert', text: '⚠ No. 000123 está en la mano de juan@example.test' })
+  assert.deepEqual(describePickUp({ scanId: 's', pieceId: 123, rack: 'mano', state: 'retrying', message: 'Sin conexión' }),
+    { tone: 'error', text: 'No. 000123 No guardado. Sin conexión, se reintentará solo' })
 })

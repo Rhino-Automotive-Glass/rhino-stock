@@ -155,3 +155,17 @@ test('a refusal that is an answer about the scan is finished, not left as unsave
   assert.deepEqual([list()[0].state, list()[0].response?.result], ['done', 'unknown_rack'])
   assert.equal(queue.unsaved(), 0)
 })
+
+test('the same queue keeps the answers of pick-ups', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  type PickUp = { pieces: { id: number; result: string }[] }
+  let scans: QueuedScan<PickUp>[] = []
+  const queue = createScanQueue<PickUp>(
+    async (scan) => ({ ok: true, value: { pieces: [{ id: scan.pieceId, result: 'picked_up' }] } }),
+    (latest) => { scans = latest }
+  )
+  queue.add(7, 'mano')
+  await settle()
+  assert.equal(scans[0].state, 'done')
+  assert.equal(scans[0].response?.pieces[0].result, 'picked_up')
+})

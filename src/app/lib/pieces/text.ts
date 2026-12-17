@@ -1,4 +1,4 @@
-import type { PieceEvent, ScanInResponse, StockPiece } from '@/types/pieces'
+import type { PickUpResponse, PieceEvent, ScanInResponse, StockPiece } from '@/types/pieces'
 import { formatPieceNumber } from './labels.ts'
 import type { QueuedScan } from './scan-queue.ts'
 
@@ -12,10 +12,15 @@ const dateTime = new Intl.DateTimeFormat('es-MX', {
 export const formatDate = (iso: string) => date.format(new Date(iso))
 export const formatDateTime = (iso: string) => dateTime.format(new Date(iso))
 
-export function describeStatus({ status, ubicacion }: Pick<StockPiece, 'status' | 'ubicacion'>): string {
+export function describeStatus({
+  status,
+  ubicacion,
+  holder,
+}: Pick<StockPiece, 'status' | 'ubicacion'> & { holder?: string | null }): string {
   switch (status) {
     case 'printed': return 'Impresa, sin escanear'
     case 'in_rack': return `En rack ${ubicacion}`
+    case 'in_hand': return `En mano de ${holder}`
     case 'sold': return 'Vendida'
     case 'broken': return 'Rota'
     case 'cancelled': return 'Cancelada'
@@ -25,15 +30,24 @@ export function describeStatus({ status, ubicacion }: Pick<StockPiece, 'status' 
 export function describeEvent({
   action,
   ubicacion,
+  actor,
   etiquetado_antes,
   etiquetado,
-}: Pick<PieceEvent, 'action' | 'ubicacion' | 'etiquetado_antes' | 'etiquetado'>): string {
-  const wasIn = ubicacion ? `, estaba en ${ubicacion}` : ''
+  rack_antes,
+  mano_antes,
+  sin_escaneo,
+}: Pick<PieceEvent, 'action' | 'ubicacion'> &
+  Partial<Pick<PieceEvent, 'actor' | 'etiquetado_antes' | 'etiquetado' | 'rack_antes' | 'mano_antes' | 'sin_escaneo'>>): string {
+  const wasIn = ubicacion ? `, estaba en ${ubicacion}` : mano_antes ? `, estaba en la mano de ${mano_antes}` : ''
   switch (action) {
     case 'printed': return 'Etiqueta impresa'
     case 'reprinted': return 'Etiqueta reimpresa'
     case 'scanned_in': return `Entró al rack ${ubicacion}`
-    case 'moved': return `Se movió al rack ${ubicacion}`
+    case 'moved': return `Se movió al rack ${ubicacion}${rack_antes ? `, desde ${rack_antes}` : ''}`
+    case 'picked_up': return `Levantada de ${rack_antes}${sin_escaneo ? ', sin escanear' : ''}`
+    case 'taken': return `Tomada de la mano de ${mano_antes}`
+    case 'put_down':
+      return `Dejada en ${ubicacion}${mano_antes && mano_antes !== actor ? `, de la mano de ${mano_antes}` : ''}`
     case 'returned': return `Regresó al stock, rack ${ubicacion}`
     case 'sold': return `Vendida${wasIn}`
     case 'broken': return `Rota${wasIn}`
@@ -83,12 +97,41 @@ export function describeScan(scan: QueuedScan): { tone: 'ok' | 'alert' | 'error'
     const alert = describeAlert(scan.pieceId, scan.response)
     if (alert) return { tone: 'alert', text: `⚠ ${alert.title}` }
 
-    const verb = { added: 'en', moved: 'movida a', returned: 'regresó al stock en' }[scan.response.result as string]
+    const verb = { added: 'en', moved: 'movida a', returned: 'regresó al stock en', put_down: 'dejada en' }[
+      scan.response.result as string
+    ]
     return { tone: 'ok', text: `✓ ${scan.response.piece?.etiquetado} ${number} ${verb} ${scan.rack}` }
   }
 
+  return describeUnsaved(scan)
+}
+
+type Line = { tone: 'ok' | 'alert' | 'error' | 'waiting'; text: string }
+
+/** A scan still waiting for the server, or that it did not take. */
+function describeUnsaved(scan: Pick<QueuedScan<unknown>, 'pieceId' | 'state' | 'message'>): Line {
+  const number = describeNumber(scan.pieceId)
   if (scan.state === 'saving') return { tone: 'waiting', text: `${number} guardando…` }
 
   const retry = scan.state === 'retrying' ? ', se reintentará solo' : ''
   return { tone: 'error', text: `${number} No guardado. ${scan.message}${retry}` }
+}
+
+/** One line of the list of pick-ups. */
+export function describePickUp(scan: QueuedScan<PickUpResponse>): Line {
+  const answer = scan.state === 'done' ? scan.response?.pieces[0] : undefined
+  if (!answer) return describeUnsaved(scan)
+
+  const number = describeNumber(scan.pieceId)
+  const piece = `${answer.etiquetado} ${number}`
+  switch (answer.result) {
+    case 'picked_up': return { tone: 'ok', text: `✓ ${piece} levantada de ${answer.rack}` }
+    case 'taken': return { tone: 'ok', text: `✓ ${piece} tomada de ${answer.mano}` }
+    case 'in_your_hand': return { tone: 'ok', text: `${piece} ya estaba en tu mano` }
+    case 'held_by_other': return { tone: 'alert', text: `⚠ ${number} está en la mano de ${answer.mano}` }
+    case 'not_in_stock': return { tone: 'alert', text: `⚠ ${number} todavía no está en un rack: regístrala en Entrada` }
+    case 'already_out': return { tone: 'alert', text: `⚠ ${number} ya salió del stock` }
+    case 'cancelled': return { tone: 'alert', text: `⚠ La etiqueta ${number} está cancelada` }
+    case 'unknown': return { tone: 'alert', text: `⚠ La etiqueta ${number} no existe` }
+  }
 }
