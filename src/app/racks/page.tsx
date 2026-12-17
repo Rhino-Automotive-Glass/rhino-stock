@@ -15,7 +15,7 @@ import { getAreas } from "@/app/lib/racks/areas";
 import { summarizeStock } from "@/app/lib/racks/stock";
 import type { InventoryItem } from "@/types/inventory";
 
-export const metadata: Metadata = { title: "Racks - Primeko Stock" };
+export const metadata: Metadata = { title: "Racks - Rhino Stock" };
 
 /**
  * Racks: the warehouse map, where pieces go into racks (Entrada: a new piece

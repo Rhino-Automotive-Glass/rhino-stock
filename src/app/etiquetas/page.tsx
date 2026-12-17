@@ -11,7 +11,7 @@ import { getCurrentUser } from "@/app/lib/auth/user";
 import { parseLabelSearch } from "@/app/lib/pieces/label-lists";
 import type { ListedLabel } from "@/components/pieces/LabelDialog";
 
-export const metadata: Metadata = { title: "Etiquetas QR - Primeko Stock" };
+export const metadata: Metadata = { title: "Etiquetas QR - Rhino Stock" };
 
 /** Labels loaded per list; search reaches the others. */
 const LOAD_LIMIT = 500;
