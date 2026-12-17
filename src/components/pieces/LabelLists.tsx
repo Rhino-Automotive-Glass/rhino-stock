@@ -128,21 +128,28 @@ function List({
                 <span className="flex-none text-sm tabular-nums text-gray-500 dark:text-gray-400">{pieces.length}</span>
               </p>
               <div className="flex flex-wrap gap-1.5">
-                {pieces.slice(0, MOST_CHIPS).map(({ id, ubicacion }) => {
+                {pieces.slice(0, MOST_CHIPS).map(({ id, ubicacion, holder }) => {
                   const number = `No. ${formatPieceNumber(id)}`;
+                  const place = holder ? `en la mano de ${holder}` : ubicacion ? `en ${ubicacion}` : null;
                   return (
                     <button
                       key={id}
                       type="button"
                       onClick={() => onOpen(byId.get(id)!)}
-                      aria-label={ubicacion ? `${number}, en ${ubicacion}` : number}
+                      aria-label={place ? `${number}, ${place}` : number}
                       className="flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2 py-1 text-sm tabular-nums text-gray-800 hover:border-blue-400 dark:border-gray-600 dark:bg-gray-900/40 dark:text-gray-100 dark:hover:border-blue-400"
                     >
                       <span>{number}</span>
-                      {ubicacion && (
-                        <span className="rounded bg-sky-100 px-1 text-xs font-medium text-sky-800 dark:bg-sky-400/15 dark:text-sky-200">
-                          {ubicacion}
+                      {holder ? (
+                        <span className="rounded bg-amber-100 px-1 text-xs font-medium text-amber-900 dark:bg-amber-400/15 dark:text-amber-200">
+                          en mano
                         </span>
+                      ) : (
+                        ubicacion && (
+                          <span className="rounded bg-sky-100 px-1 text-xs font-medium text-sky-800 dark:bg-sky-400/15 dark:text-sky-200">
+                            {ubicacion}
+                          </span>
+                        )
                       )}
                     </button>
                   );

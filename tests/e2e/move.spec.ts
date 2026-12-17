@@ -162,3 +162,42 @@ test('who cannot scan has no Mover tab', async ({ page, context }) => {
   await page.goto('/racks?modo=mover')
   await expect(page.getByRole('navigation', { name: 'Modo' })).toHaveCount(0)
 })
+
+test('a piece in a hand shows where it is in Inventario, Etiquetas and its own page', async ({ page, context }) => {
+  const [inRack, held] = printLabels(2)
+  putIn([inRack, held])
+  holdAs('editor', [held, inRack])
+  // Whoever receives scans it in from somebody else's hand.
+  asRole('admin', `SELECT public.scan_stock_piece_in(${inRack}, 'B35', gen_random_uuid())`)
+  await signInAs(context, 'editor')
+
+  await page.goto('/lista-inventario')
+  await expect(page.getByText('1 pieza en racks, 1 en mano')).toBeVisible()
+  await expect(page.getByRole('row', { name: new RegExp(PRODUCT.code) })).toHaveText([
+    new RegExp(`${PRODUCT.code}\\s*B35\\s*1`),
+    new RegExp(`${PRODUCT.code}\\s*En mano de editor@example.test\\s*1`),
+  ])
+
+  await page.goto('/etiquetas')
+  const used = page.getByRole('region', { name: 'Asignadas' })
+  await expect(used.getByRole('heading', { level: 3 })).toHaveText(/^Asignadas\s*2$/)
+  await expect(used.getByRole('button', { name: `${no(held)}, en la mano de editor@example.test` })).toBeVisible()
+  await used.getByRole('button', { name: new RegExp(`^${no(held)}`) }).click()
+  await expect(page.getByRole('dialog')).toContainText('En mano de editor@example.test')
+
+  await page.goto(`/p/${held}`)
+  await expect(page.getByText('En mano de editor@example.test').first()).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Historial' }).getByRole('listitem').first()).toContainText('Levantada de A14')
+  await page.goto(`/p/${inRack}`)
+  await expect(page.getByRole('region', { name: 'Historial' }).getByRole('listitem').first())
+    .toContainText('Dejada en B35, de la mano de editor@example.test')
+})
+
+test('a piece in a hand can have its product corrected', async ({ page, context }) => {
+  const [held] = printLabels(1)
+  putIn([held])
+  holdAs('editor', [held])
+  await signInAs(context, 'editor')
+  await page.goto(`/p/${held}`)
+  await expect(page.getByRole('button', { name: 'Corregir producto' })).toBeVisible()
+})

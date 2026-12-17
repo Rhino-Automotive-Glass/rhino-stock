@@ -2,13 +2,16 @@ import type { createClient } from '@/app/lib/supabase/server'
 
 export interface PieceCount {
   etiquetado: string
-  ubicacion: string
+  /** Null while the pieces are in somebody's hand. */
+  ubicacion: string | null
   piezas: number
+  /** Whose hand they are in, when they are not in a rack. */
+  holder: string | null
 }
 
 const PAGE = 1000
 
-/** Scanned pieces in racks, per product and rack. The API returns 1000 rows at a time. */
+/** Scanned pieces in racks and in hands, per product and rack or hand. The API returns 1000 rows at a time. */
 export async function getPieceCounts(
   supabase: Awaited<ReturnType<typeof createClient>>
 ): Promise<{ counts: PieceCount[]; failed: boolean }> {
@@ -17,9 +20,10 @@ export async function getPieceCounts(
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await supabase
       .from('stock_piece_counts')
-      .select('etiquetado, ubicacion, piezas')
+      .select('etiquetado, ubicacion, piezas, holder')
       .order('etiquetado')
-      .order('ubicacion')
+      .order('ubicacion', { nullsFirst: false })
+      .order('holder')
       .range(from, from + PAGE - 1)
 
     if (error) {

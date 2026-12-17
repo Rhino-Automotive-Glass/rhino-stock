@@ -26,3 +26,9 @@ test('labels are grouped by product, the biggest group first, numbers in order',
   ])
   assert.deepEqual(groupLabels([]), [])
 })
+
+test('a label in a hand keeps whose hand it is in', () => {
+  assert.deepEqual(groupLabels([{ id: 5, etiquetado: 'FW2', ubicacion: null, holder: 'editor@example.test' }]), [
+    { etiquetado: 'FW2', pieces: [{ id: 5, ubicacion: null, holder: 'editor@example.test' }] },
+  ])
+})

@@ -15,15 +15,18 @@ export function parseLabelSearch(text: string): LabelSearch | null {
 
 export interface LabelGroup {
   etiquetado: string
-  pieces: { id: number; ubicacion: string | null }[]
+  /** `holder` only for a piece in somebody's hand. */
+  pieces: { id: number; ubicacion: string | null; holder?: string }[]
 }
 
 /** Labels by product: the product with most labels first, numbers in order. */
-export function groupLabels(pieces: Pick<StockPiece, 'id' | 'etiquetado' | 'ubicacion'>[]): LabelGroup[] {
+export function groupLabels(
+  pieces: (Pick<StockPiece, 'id' | 'etiquetado' | 'ubicacion'> & { holder?: string | null })[]
+): LabelGroup[] {
   const groups = new Map<string, LabelGroup>()
-  for (const { id, etiquetado, ubicacion } of pieces) {
+  for (const { id, etiquetado, ubicacion, holder } of pieces) {
     if (!groups.has(etiquetado)) groups.set(etiquetado, { etiquetado, pieces: [] })
-    groups.get(etiquetado)!.pieces.push({ id, ubicacion })
+    groups.get(etiquetado)!.pieces.push(holder ? { id, ubicacion, holder } : { id, ubicacion })
   }
   return [...groups.values()]
     .map((group) => ({ ...group, pieces: group.pieces.sort((a, b) => a.id - b.id) }))

@@ -11,7 +11,10 @@ import { CorrectionPanel } from "./CorrectionPanel";
 import { ErrorMessage } from "./ErrorMessage";
 import { ReprintButton } from "./ReprintButton";
 
-export type ListedLabel = Pick<StockPiece, "id" | "etiquetado" | "product_code_id" | "status" | "ubicacion" | "created_at">;
+export type ListedLabel = Pick<
+  StockPiece,
+  "id" | "etiquetado" | "product_code_id" | "status" | "ubicacion" | "holder" | "created_at"
+>;
 
 const secondary = "btn btn-md border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white";
 
@@ -63,7 +66,7 @@ export function LabelDialog({ label, onClose }: { label: ListedLabel; onClose: (
           <p className="mt-1 break-words text-2xl font-semibold">{label.etiquetado}</p>
           <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
             <span className={isFree ? "text-emerald-700 dark:text-emerald-300" : "text-sky-700 dark:text-sky-300"}>
-              {isFree ? "Libre para usar" : `En rack ${label.ubicacion}`}
+              {isFree ? "Libre para usar" : label.holder ? `En mano de ${label.holder}` : `En rack ${label.ubicacion}`}
             </span>
             {" · "}impresa el {formatDate(label.created_at)}
           </p>
