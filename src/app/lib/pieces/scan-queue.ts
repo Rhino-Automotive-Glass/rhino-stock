@@ -3,15 +3,16 @@ import type { Saved } from './client.ts'
 
 export type ScanConfirm = 'move' | 'return'
 
-export interface QueuedScan {
+/** `R`: what the server answers; a scan into a rack by default. */
+export interface QueuedScan<R = ScanInResponse> {
   /** Sent with every attempt, so the server can tell a retry from a new scan. */
   scanId: string
   pieceId: number
-  /** The rack chosen when it was scanned, whatever is chosen now. */
+  /** The rack chosen when it was scanned, whatever is chosen now; 'mano' for a pick-up. */
   rack: string
   confirm?: ScanConfirm
   state: 'saving' | 'retrying' | 'done' | 'failed'
-  response?: ScanInResponse
+  response?: R
   message?: string
   /** The person read the alert and closed it. */
   isAlertClosed?: boolean
@@ -22,21 +23,21 @@ export interface QueuedScan {
  * `onChange` gets the whole list, newest first, after every change. A scan is
  * `done` only when the server answered.
  */
-export function createScanQueue(
-  save: (scan: QueuedScan) => Promise<Saved<ScanInResponse>>,
-  onChange: (scans: QueuedScan[]) => void,
+export function createScanQueue<R = ScanInResponse>(
+  save: (scan: QueuedScan<R>) => Promise<Saved<R>>,
+  onChange: (scans: QueuedScan<R>[]) => void,
   delaysMs = [2000, 5000, 10_000]
 ) {
-  let scans: QueuedScan[] = []
+  let scans: QueuedScan<R>[] = []
   let isStopped = false
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
 
-  function update(scanId: string, changes: Partial<QueuedScan>) {
+  function update(scanId: string, changes: Partial<QueuedScan<R>>) {
     scans = scans.map((scan) => (scan.scanId === scanId ? { ...scan, ...changes } : scan))
     onChange(scans)
   }
 
-  async function send(scan: QueuedScan, attempt: number) {
+  async function send(scan: QueuedScan<R>, attempt: number) {
     update(scan.scanId, { state: 'saving' })
     const saved = await save(scan)
 
@@ -47,9 +48,9 @@ export function createScanQueue(
       if (isStopped) return
       const delay = delaysMs[Math.min(attempt, delaysMs.length - 1)]
       timers.set(scan.scanId, setTimeout(() => send(scan, attempt + 1), delay))
-    } else if ((saved.body as Partial<ScanInResponse> | undefined)?.result) {
+    } else if ((saved.body as { result?: unknown } | undefined)?.result) {
       // Refused for good, with the reason: trying again would not help.
-      update(scan.scanId, { state: 'done', response: saved.body as ScanInResponse, message: undefined })
+      update(scan.scanId, { state: 'done', response: saved.body as R, message: undefined })
     } else {
       update(scan.scanId, { state: 'failed', message: saved.message })
     }
@@ -70,7 +71,7 @@ export function createScanQueue(
       )
       if (waiting) return retry(waiting.scanId)
 
-      const scan: QueuedScan = { scanId: crypto.randomUUID(), pieceId, rack, confirm, state: 'saving' }
+      const scan: QueuedScan<R> = { scanId: crypto.randomUUID(), pieceId, rack, confirm, state: 'saving' }
       scans = [scan, ...scans]
       void send(scan, 0)
     },
@@ -80,7 +81,7 @@ export function createScanQueue(
      * sent again as the same scans, but a "move" or "return" is asked again: it
      * was about where the piece was then.
      */
-    restore(kept: QueuedScan[]) {
+    restore(kept: QueuedScan<R>[]) {
       scans = [...scans, ...kept.map((scan) => ({ ...scan, confirm: undefined }))]
       for (const scan of scans.slice(-kept.length)) void send(scan, 0)
     },

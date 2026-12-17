@@ -20,7 +20,9 @@ export default async function PiecePage({ params }: { params: Promise<{ id: stri
     getCurrentUser(supabase),
     supabase
       .from("stock_pieces")
-      .select("*, stock_piece_events(id, action, ubicacion, actor, created_at, etiquetado_antes, etiquetado)")
+      .select(
+        "*, stock_piece_events(id, action, ubicacion, actor, created_at, etiquetado_antes, etiquetado, rack_antes, mano_antes, sin_escaneo)"
+      )
       .eq("id", pieceId ?? 0)
       .order("id", { referencedTable: "stock_piece_events", ascending: false })
       .maybeSingle(),
@@ -69,7 +71,9 @@ export default async function PiecePage({ params }: { params: Promise<{ id: stri
         {permissions.canPrint && piece.status !== "cancelled" && (
           <div className="flex flex-wrap items-start gap-2">
             <ReprintButton pieceId={piece.id} />
-            {(piece.status === "printed" || piece.status === "in_rack") && <PieceCorrection piece={piece} />}
+            {(piece.status === "printed" || piece.status === "in_rack" || piece.status === "in_hand") && (
+              <PieceCorrection piece={piece} />
+            )}
           </div>
         )}
       </div>

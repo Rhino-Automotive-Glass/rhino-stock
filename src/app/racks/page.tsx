@@ -3,6 +3,7 @@ import Link from "next/link";
 import { PageShell, PageTitle } from "@/components/PageShell";
 import { ErrorMessage } from "@/components/pieces/ErrorMessage";
 import { ModeLinks } from "@/components/pieces/ModeLinks";
+import { MovePieces } from "@/components/pieces/MovePieces";
 import { ScanIn } from "@/components/pieces/ScanIn";
 import { ScanOut } from "@/components/pieces/ScanOut";
 import { RackManager } from "@/components/racks/RackManager";
@@ -10,6 +11,7 @@ import { createClient } from "@/app/lib/supabase/server";
 import { getCurrentUser } from "@/app/lib/auth/user";
 import { hideOtherCounts } from "@/app/lib/inventory/counts";
 import { getPieceCounts } from "@/app/lib/pieces/counts";
+import { getHand } from "@/app/lib/pieces/hand";
 import { normalizeRack } from "@/app/lib/pieces/labels";
 import { getAreas } from "@/app/lib/racks/areas";
 import { summarizeStock } from "@/app/lib/racks/stock";
@@ -19,9 +21,10 @@ export const metadata: Metadata = { title: "Racks - Rhino Stock" };
 
 /**
  * Racks: the warehouse map, where pieces go into racks (Entrada: a new piece
- * with its label printed, or one already labelled, scanned) and out of them
- * (Salida). Who manages racks also changes them here.
- * ?rack=A14 opens with that rack chosen; ?modo=salida opens Salida.
+ * with its label printed, or one already labelled, scanned), from rack to rack
+ * through a person's hand (Mover) and out of them (Salida). Who manages racks
+ * also changes them here.
+ * ?rack=A14 opens with that rack chosen; ?modo=mover opens Mover; ?modo=salida opens Salida.
  */
 export default async function RacksPage({
   searchParams,
@@ -52,7 +55,7 @@ export default async function RacksPage({
     return (
       <PageShell permissions={permissions} welcome={welcome}>
         <PageTitle title="Racks">Lo que hay en cada rack, y las piezas que entran y salen</PageTitle>
-        <ModeLinks isOut>
+        <ModeLinks mode="out">
           <ScanOut userId={userId} />
         </ModeLinks>
       </PageShell>
@@ -61,18 +64,43 @@ export default async function RacksPage({
 
   // The manual count is blind: only who manages racks gets it on the map, and
   // only those who can confirm it see everybody's numbers.
-  const [{ areas, failed }, pieces, typed] = await Promise.all([
+  const isMoving = canScan && modo === "mover";
+  const [{ areas, failed }, pieces, typed, held] = await Promise.all([
     getAreas(supabase),
     getPieceCounts(supabase),
     permissions.canManageRacks
       ? supabase.from("product_stock").select("etiquetado, ubicacion, unidades, unidades_2, contado_por, contado_por_2")
       : Promise.resolve({ data: [], error: null }),
+    isMoving ? getHand(supabase, email) : Promise.resolve({ hand: [], failed: false }),
   ]);
   const counted = (typed.data ?? []).map((row) => hideOtherCounts(row as InventoryItem, email, permissions.canConfirm));
   const racks = areas.flatMap((area) => area.racks.map(({ name }) => name));
   const { byRack, elsewhere } = summarizeStock(pieces.counts, counted, racks);
   const chosen = typeof rack === "string" ? normalizeRack(rack) : null;
-  const hasFailed = failed || pieces.failed || typed.error !== null;
+  const hasFailed = failed || pieces.failed || typed.error !== null || held.failed;
+  const couldNotLoad = <ErrorMessage>No se pudieron cargar los racks. Recarga la página.</ErrorMessage>;
+
+  if (isMoving) {
+    return (
+      <PageShell permissions={permissions} welcome={welcome}>
+        <PageTitle title="Racks">Lo que hay en cada rack, y las piezas que entran y salen</PageTitle>
+        <ModeLinks mode="move">
+          {hasFailed ? (
+            couldNotLoad
+          ) : (
+            <MovePieces
+              userId={userId}
+              hand={held.hand}
+              areas={areas}
+              stock={byRack}
+              elsewhere={elsewhere}
+              canManageRacks={permissions.canManageRacks}
+            />
+          )}
+        </ModeLinks>
+      </PageShell>
+    );
+  }
 
   return (
     <PageShell permissions={permissions} welcome={welcome}>
@@ -82,9 +110,9 @@ export default async function RacksPage({
           : "Las áreas del almacén, sus racks y lo que hay en cada uno"}
       </PageTitle>
       {canScan ? (
-        <ModeLinks isOut={false}>
+        <ModeLinks mode="in">
           {hasFailed ? (
-            <ErrorMessage>No se pudieron cargar los racks. Recarga la página.</ErrorMessage>
+            couldNotLoad
           ) : (
             <ScanIn
               userId={userId}
@@ -98,7 +126,7 @@ export default async function RacksPage({
           )}
         </ModeLinks>
       ) : hasFailed ? (
-        <ErrorMessage>No se pudieron cargar los racks. Recarga la página.</ErrorMessage>
+        couldNotLoad
       ) : (
         <RackManager areas={areas} stock={byRack} elsewhere={elsewhere} canManage />
       )}

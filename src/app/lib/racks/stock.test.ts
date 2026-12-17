@@ -99,3 +99,16 @@ test('a rack lists each product with its label numbers, and the manual count in 
   assert.deepEqual(listRackContent('A 14', [], [row('FW1', 'A14', 9)]), [], '"A 14" and "A14" are two racks')
 })
 
+
+test('pieces in a hand are in no rack', () => {
+  const { byRack, elsewhere } = summarizeStock(
+    [
+      { etiquetado: 'FW1', ubicacion: 'A14', piezas: 1 },
+      { etiquetado: 'FW1', ubicacion: null, piezas: 2 },
+    ],
+    [],
+    ['A14']
+  )
+  assert.equal(byRack.A14.withQr, 1)
+  assert.deepEqual(elsewhere, [])
+})

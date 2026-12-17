@@ -10,6 +10,7 @@ import { createClient } from "@/app/lib/supabase/server";
 import { getCurrentUser } from "@/app/lib/auth/user";
 import { parseLabelSearch } from "@/app/lib/pieces/label-lists";
 import type { ListedLabel } from "@/components/pieces/LabelDialog";
+import type { StockPiece } from "@/types/pieces";
 
 export const metadata: Metadata = { title: "Etiquetas QR - Rhino Stock" };
 
@@ -34,11 +35,11 @@ export default async function LabelsPage({ searchParams }: { searchParams: Promi
     );
   }
 
-  const load = async (status: "printed" | "in_rack"): Promise<LabelList | null> => {
+  const load = async (statuses: StockPiece["status"][]): Promise<LabelList | null> => {
     let query = supabase
       .from("stock_pieces")
-      .select("id, etiquetado, product_code_id, status, ubicacion, created_at", { count: "exact" })
-      .eq("status", status)
+      .select("id, etiquetado, product_code_id, status, ubicacion, holder, created_at", { count: "exact" })
+      .in("status", statuses)
       .order("id", { ascending: false })
       .limit(LOAD_LIMIT);
     if (search && "number" in search) query = query.eq("id", search.number);
@@ -51,7 +52,8 @@ export default async function LabelsPage({ searchParams }: { searchParams: Promi
     }
     return { labels: data as ListedLabel[], total: count ?? data.length };
   };
-  const [free, used] = await Promise.all([load("printed"), load("in_rack")]);
+  // A piece in a hand is between two racks: its label is still assigned.
+  const [free, used] = await Promise.all([load(["printed"]), load(["in_rack", "in_hand"])]);
 
   return (
     <PageShell permissions={permissions}>

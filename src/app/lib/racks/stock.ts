@@ -22,7 +22,8 @@ export type StockByRack = Record<string, RackStock>
 
 interface ScannedCount {
   etiquetado: string
-  ubicacion: string
+  /** Null for pieces in somebody's hand, which are in no rack. */
+  ubicacion: string | null
   piezas: number
 }
 
@@ -48,7 +49,7 @@ export function summarizeStock(scanned: ScannedCount[], counted: CountedRow[], r
   }
 
   for (const { etiquetado, ubicacion, piezas } of scanned) {
-    if (products.has(ubicacion)) product(ubicacion, etiquetado).withQr += piezas
+    if (ubicacion !== null && products.has(ubicacion)) product(ubicacion, etiquetado).withQr += piezas
   }
 
   for (const { etiquetado, ubicacion, unidades, unidades_2 } of counted) {

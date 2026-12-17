@@ -107,11 +107,14 @@ test('nothing links to the old scanner address; the bar leads to Racks', async (
 })
 
 test('the bar only offers what the role can do', async ({ page, context }) => {
-  for (const role of ['viewer', 'quality_assurance'] as const) {
+  for (const [role, links] of [
+    ['viewer', ['Inventario']],
+    ['quality_assurance', ['Inventario', 'Movimientos']],
+  ] as const) {
     await signInAs(context, role)
     await page.goto('/')
     await page.waitForURL('/lista-inventario')
-    await expect(bar(page).getByRole('link')).toHaveText(['Inventario'])
+    await expect(bar(page).getByRole('link')).toHaveText([...links])
   }
 })
 
@@ -137,10 +140,10 @@ for (const width of [320, 390]) {
   test(`the bar fits a phone ${width} px wide`, async ({ page, context }) => {
     await page.setViewportSize({ width, height: 700 })
     await signInAs(context, 'super_admin')
-    for (const path of ['/', '/etiquetas', '/lista-inventario', '/racks']) {
+    for (const path of ['/', '/etiquetas', '/lista-inventario', '/racks', '/movimientos']) {
       await page.goto(path)
       const links = await bar(page).getByRole('link').all()
-      expect(links.length).toBe(3)
+      expect(links.length).toBe(4)
       let previousRight = 0
       for (const link of links) {
         const box = (await link.boundingBox())!

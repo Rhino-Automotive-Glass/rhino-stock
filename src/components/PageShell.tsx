@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import Link from "next/link";
+import { InHandLink } from "@/components/InHandLink";
 import { MainNav } from "@/components/MainNav";
 import { UserMenu } from "@/components/UserMenu";
 import type { StockPermissions } from "@/app/lib/auth/permissions";
@@ -43,7 +45,14 @@ export function PageShell({
               <p className="text-xs text-gray-500 dark:text-gray-400">Sistema de Inventario</p>
             </div>
           </Link>
-          <UserMenu />
+          <div className="flex items-center gap-3">
+            {permissions.canScan && (
+              <Suspense fallback={null}>
+                <InHandLink />
+              </Suspense>
+            )}
+            <UserMenu />
+          </div>
         </div>
       </header>
 

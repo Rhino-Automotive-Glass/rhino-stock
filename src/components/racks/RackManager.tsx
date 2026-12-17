@@ -15,7 +15,7 @@ import {
   type StockByRack,
 } from "@/app/lib/racks/stock";
 import { ErrorMessage } from "@/components/pieces/ErrorMessage";
-import { RackDialog } from "./RackDialog";
+import { RackDialog, type RackMoving } from "./RackDialog";
 import { RackDrawing } from "./RackDrawing";
 import { PencilIcon, RackIcon, SearchIcon, WarehouseIcon } from "./icons";
 
@@ -53,7 +53,8 @@ function useSave() {
 /**
  * The warehouse map: areas, their racks and what each holds. Who manages racks
  * changes them here; with `onChoose`, a rack opens with the button that starts
- * adding pieces to it.
+ * adding pieces to it; with `moving`, its pieces can be picked up, and the hand
+ * put down in it.
  */
 export function RackManager({
   areas: allAreas,
@@ -61,6 +62,7 @@ export function RackManager({
   elsewhere,
   canManage,
   onChoose,
+  moving,
 }: {
   areas: Area[];
   stock: StockByRack;
@@ -68,6 +70,11 @@ export function RackManager({
   /** Rename, add and delete areas and racks; also shows the manual count, which it was given. */
   canManage: boolean;
   onChoose?: (rack: string) => void;
+  moving?: {
+    handCount: number;
+    onPickUp: (rack: string, pieceIds: number[]) => Promise<boolean>;
+    onPutDown: (rack: string) => Promise<boolean>;
+  };
 }) {
   // One at a time: "area-3" or "rack-12".
   const [editing, setEditing] = useState<string | null>(null);
@@ -97,6 +104,7 @@ export function RackManager({
         <p>
           {countPieces(pieceCount)} en {plural(rackCount, "rack", "racks")} de {plural(areas.length, "área", "áreas")}.
           {onChoose && rackCount > 0 && " Toca un rack para ver lo que tiene y agregar piezas."}
+          {moving && rackCount > 0 && " Toca un rack para levantar piezas de él, o para dejar ahí las que tienes en mano."}
         </p>
         {elsewhereCount > 0 && (
           <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700/60 dark:bg-amber-900/20 dark:text-amber-100">
@@ -250,6 +258,14 @@ export function RackManager({
               setLookingIn(null);
               onChoose(lookingIn.name);
             })
+          }
+          moving={
+            moving &&
+            ({
+              handCount: moving.handCount,
+              onPickUp: (pieceIds) => moving.onPickUp(lookingIn.name, pieceIds),
+              onPutDown: () => moving.onPutDown(lookingIn.name),
+            } satisfies RackMoving)
           }
         />
       )}
