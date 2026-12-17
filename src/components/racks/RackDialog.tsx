@@ -14,26 +14,39 @@ interface Contents {
   products: RackContent[];
 }
 
+/** Mover: what the rack window can do with a person's hand. Each answers true when it is done. */
+export interface RackMoving {
+  /** Pieces ticked in the hand, that "Dejar … aquí" puts in this rack. */
+  handCount: number;
+  onPickUp: (pieceIds: number[]) => Promise<boolean>;
+  onPutDown: () => Promise<boolean>;
+}
+
 /**
  * What is in a rack: each product with the numbers of its labels, and the rows
  * of the manual count. Opens over the page; Escape, the backdrop or Cerrar close it.
  * `onChoose` adds "Agregar piezas a <rack>", the button that starts adding to it.
+ * `moving` makes the labels choosable, to pick them up, and puts the hand down here.
  */
 export function RackDialog({
   rackId,
   name,
   onClose,
   onChoose,
+  moving,
 }: {
   rackId: number;
   name: string;
   onClose: () => void;
   onChoose?: () => void;
+  moving?: RackMoving;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const choose = useRef<HTMLButtonElement>(null);
   const [contents, setContents] = useState<Contents | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
+  const [isBusy, setIsBusy] = useState(false);
 
   useEffect(() => {
     const element = dialog.current!;
@@ -55,6 +68,22 @@ export function RackDialog({
   }, [rackId]);
 
   const labelled = contents?.products.reduce((sum, { pieces }) => sum + pieces.length, 0) ?? 0;
+  const all = contents?.products.flatMap(({ pieces }) => pieces) ?? [];
+  const isAllChosen = all.length > 0 && all.every((id) => chosen.has(id));
+
+  const toggle = (id: number) =>
+    setChosen((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
+  const run = async (action: () => Promise<boolean>) => {
+    setIsBusy(true);
+    const isDone = await action();
+    setIsBusy(false);
+    if (isDone) onClose();
+  };
 
   return (
     <dialog
@@ -89,6 +118,19 @@ export function RackDialog({
           {contents && contents.products.length === 0 && (
             <p className="text-gray-600 dark:text-gray-400">Este rack está vacío.</p>
           )}
+          {moving && all.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-gray-600 dark:text-gray-400">Elige las que levantas.</p>
+              <button
+                type="button"
+                aria-pressed={isAllChosen}
+                onClick={() => setChosen(isAllChosen ? new Set() : new Set(all))}
+                className="btn px-3 py-1.5 text-sm border border-gray-300 text-gray-900 dark:border-gray-600 dark:text-white"
+              >
+                Todas ({all.length})
+              </button>
+            </div>
+          )}
           {contents && contents.products.length > 0 && (
             <ul className="space-y-4">
               {contents.products.map(({ etiquetado, pieces, rows, counted }) => (
@@ -103,15 +145,32 @@ export function RackDialog({
                   </div>
                   {pieces.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
-                      {pieces.map((id) => (
-                        <Link
-                          key={id}
-                          href={`/p/${id}`}
-                          className="rounded-md border border-sky-200 bg-sky-50 px-2 py-1 text-sm tabular-nums text-sky-800 hover:border-sky-400 dark:border-sky-400/30 dark:bg-sky-400/10 dark:text-sky-200 dark:hover:border-sky-300"
-                        >
-                          No. {formatPieceNumber(id)}
-                        </Link>
-                      ))}
+                      {pieces.map((id) =>
+                        moving ? (
+                          <button
+                            key={id}
+                            type="button"
+                            aria-pressed={chosen.has(id)}
+                            onClick={() => toggle(id)}
+                            className={`rounded-md border px-2 py-1 text-sm tabular-nums ${
+                              chosen.has(id)
+                                ? "border-blue-600 bg-blue-600 text-white"
+                                : "border-sky-200 bg-sky-50 text-sky-800 hover:border-sky-400 dark:border-sky-400/30 dark:bg-sky-400/10 dark:text-sky-200 dark:hover:border-sky-300"
+                            }`}
+                          >
+                            <span aria-hidden="true">{chosen.has(id) ? "✓ " : ""}</span>
+                            No. {formatPieceNumber(id)}
+                          </button>
+                        ) : (
+                          <Link
+                            key={id}
+                            href={`/p/${id}`}
+                            className="rounded-md border border-sky-200 bg-sky-50 px-2 py-1 text-sm tabular-nums text-sky-800 hover:border-sky-400 dark:border-sky-400/30 dark:bg-sky-400/10 dark:text-sky-200 dark:hover:border-sky-300"
+                          >
+                            No. {formatPieceNumber(id)}
+                          </Link>
+                        )
+                      )}
                     </div>
                   )}
                   {rows > 0 && (
@@ -136,6 +195,27 @@ export function RackDialog({
           {onChoose && (
             <button ref={choose} type="button" onClick={onChoose} className="btn btn-primary btn-md">
               Agregar piezas a {name}
+            </button>
+          )}
+          {moving && moving.handCount > 0 && (
+            <button
+              ref={choose}
+              type="button"
+              disabled={isBusy}
+              onClick={() => run(moving.onPutDown)}
+              className={`btn btn-md ${chosen.size > 0 ? "border border-gray-300 text-gray-900 dark:border-gray-600 dark:text-white" : "btn-primary"}`}
+            >
+              Dejar {countPieces(moving.handCount)} aquí
+            </button>
+          )}
+          {moving && chosen.size > 0 && (
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => run(() => moving.onPickUp([...chosen]))}
+              className="btn btn-primary btn-md"
+            >
+              Levantar {countPieces(chosen.size)}
             </button>
           )}
         </div>

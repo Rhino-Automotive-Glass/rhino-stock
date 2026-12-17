@@ -100,7 +100,7 @@ function ScanOutList({ userId }: { userId: string }) {
     if (!found.ok) return showAlert(`${describeNumber(pieceId)} no se agregó`, found.message);
 
     const { piece, last } = found.value;
-    if (piece.status !== "printed" && piece.status !== "in_rack") {
+    if (piece.status !== "printed" && piece.status !== "in_rack" && piece.status !== "in_hand") {
       const result = piece.status === "cancelled" ? "cancelled" : "already_out";
       const refusal = describeAlert(pieceId, { result, piece, last });
       return showAlert(refusal?.title ?? "", refusal?.detail ?? null);
@@ -205,6 +205,8 @@ function ScanOutList({ userId }: { userId: string }) {
                         <span className="block text-sm text-amber-700 dark:text-amber-300">
                           ⚠ Nunca se escaneó en un rack
                         </span>
+                      ) : piece.status === "in_hand" ? (
+                        <span className="block text-sm text-gray-500 dark:text-gray-400">En mano de {piece.holder}</span>
                       ) : (
                         <span className="block text-sm text-gray-500 dark:text-gray-400">Rack {piece.ubicacion}</span>
                       )}

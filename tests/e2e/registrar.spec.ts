@@ -205,12 +205,14 @@ test('Inventario calls it Producto, and the location is a rack of the list or an
 })
 
 for (const width of [390, 1280]) {
-  test(`Entrada and Salida fill the width, and the open one joins what is below it, ${width} px wide`, async ({ page, context }) => {
+  test(`Entrada, Mover and Salida fill the width, and the open one joins what is below it, ${width} px wide`, async ({ page, context }) => {
     await page.setViewportSize({ width, height: 900 })
     await signInAs(context, 'editor')
-    for (const [path, open, closed] of [
-      ['/racks', 'Entrada', 'Salida'],
-      ['/racks?modo=salida', 'Salida', 'Entrada'],
+    const modes = ['Entrada', 'Mover', 'Salida']
+    for (const [path, open] of [
+      ['/racks', 'Entrada'],
+      ['/racks?modo=mover', 'Mover'],
+      ['/racks?modo=salida', 'Salida'],
     ]) {
       await page.goto(path)
       const tabs = page.getByRole('navigation', { name: 'Modo' })
@@ -229,16 +231,16 @@ for (const width of [390, 1280]) {
       expect(bar.x).toBeGreaterThan(main.x)
       expect(below.y).toBeCloseTo(bar.y + bar.height, 0)
 
-      const openTab = (await tabs.getByRole('link', { name: open }).boundingBox())!
-      const closedTab = (await tabs.getByRole('link', { name: closed }).boundingBox())!
-      expect(openTab.width).toBeCloseTo(bar.width / 2, 0)
-      expect(closedTab.width).toBeCloseTo(bar.width / 2, 0)
-      // The open tab has no line under it, so it opens into the panel; the other one does.
+      for (const mode of modes) {
+        const tab = (await tabs.getByRole('link', { name: mode }).boundingBox())!
+        expect(tab.width).toBeCloseTo(bar.width / 3, 0)
+      }
+      // The open tab has no line under it, so it opens into the panel; the others do.
       const bottom = (name: string) =>
         tabs.getByRole('link', { name }).evaluate((element) => getComputedStyle(element).borderBottomColor)
       const panelColor = await panel.evaluate((element) => getComputedStyle(element).borderLeftColor)
       expect(await bottom(open)).toBe('rgba(0, 0, 0, 0)')
-      expect(await bottom(closed)).toBe(panelColor)
+      for (const closed of modes.filter((mode) => mode !== open)) expect(await bottom(closed)).toBe(panelColor)
     }
   })
 }
