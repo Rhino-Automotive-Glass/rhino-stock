@@ -331,7 +331,7 @@ export function ScanIn({
       ) : (
         sawUnknownCode && (
           <ScanAlert
-            title="Este código no es una etiqueta de Primeko Stock"
+            title="Este código no es una etiqueta de Rhino Stock"
             onClose={() => setSawUnknownCode(false)}
           />
         )
