@@ -44,38 +44,24 @@ CREATE SCHEMA private;
 REVOKE ALL ON SCHEMA private FROM PUBLIC;
 SQL
 sql -o /dev/null -f "$SCHEMA"
-sql -f tests/db/seed.sql
-
 # The copy is refreshed from production now and then, so it may already have
-# some of this repo's migrations. Apply only the ones it lacks, each one told
-# apart by something it creates.
-in_copy=()
-has() { [ "$(sql -At -c "SELECT $1")" = t ]; }
-migrate() { # migrate <migration> <SQL that is true once it is in>
-  if has "$2"; then in_copy+=("$1"); else sql -f "supabase/migrations/$1.sql"; fi
-}
-migrate 20261212000001_add_stock_approve_permission \
-  "EXISTS (SELECT 1 FROM public.permissions WHERE app = 'stock' AND action = 'approve')"
-migrate 20261212000002_product_stock_permission_policies \
-  "to_regprocedure('public.enforce_product_stock_permissions()') IS NOT NULL"
-migrate 20261212000003_stock_pieces "to_regclass('public.stock_pieces') IS NOT NULL"
-if has "to_regclass('public.stock_racks') IS NOT NULL"; then
-  in_copy+=(20261214000001_stock_racks)
-else
-  # The racks migration has to find the racks that were already in use.
-  sql -f tests/db/racks_before.sql
-  sql -f supabase/migrations/20261214000001_stock_racks.sql
-  sql -o /dev/null -f tests/db/racks_after.sql
-fi
-sql -f tests/db/racks.sql
-migrate 20261216000001_correct_stock_labels \
-  "to_regprocedure('public.correct_stock_piece_product(bigint, uuid, uuid)') IS NOT NULL"
-migrate 20261217000001_move_pieces \
-  "EXISTS (SELECT 1 FROM information_schema.columns
-     WHERE table_schema = 'public' AND table_name = 'stock_pieces' AND column_name = 'holder')"
+# some of this repo's migrations. Take Stock out of it, then apply every
+# migration from the first Stock one on: a new migration needs no change here.
+sql -f tests/db/without_stock.sql
+sql -f tests/db/seed.sql
+for file in supabase/migrations/*.sql; do
+  [[ "$(basename "$file")" < 20261212000001 ]] && continue
+  if [ "$(basename "$file")" = 20261214000001_stock_racks.sql ]; then
+    # The racks migration has to find the racks that were already in use.
+    sql -f tests/db/racks_before.sql
+    sql -f "$file"
+    sql -o /dev/null -f tests/db/racks_after.sql
+  else
+    sql -f "$file"
+  fi
+done
 sql -f "$INVARIANTS"
 sql -c "NOTIFY pgrst, 'reload schema'"
-[ ${#in_copy[@]} -eq 0 ] || echo "[test-db] Already in the copy: ${in_copy[*]}."
 echo "[test-db] Loaded."
 [ "${1:-}" = "--load" ] && exit 0
 
