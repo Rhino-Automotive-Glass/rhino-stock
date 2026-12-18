@@ -1,6 +1,7 @@
 -- Correcting the product of a label (asked for on 2026-12-16).
 --
 -- Applied by hand in the Supabase SQL editor, after 20261214000001_stock_racks.sql.
+-- Applied in production on 2026-12-16.
 -- Never with `supabase db push`.
 --
 -- A label printed for the wrong product can be corrected by whoever prints

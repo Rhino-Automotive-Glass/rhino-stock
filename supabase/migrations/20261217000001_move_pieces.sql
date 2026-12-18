@@ -1,6 +1,8 @@
 -- Moving pieces through a person's hand (asked for on 2026-12-17).
 --
 -- Applied by hand in the Supabase SQL editor, after 20261216000001_correct_stock_labels.sql.
+-- Applied in production on 2026-12-17, at the owner's request with
+-- `supabase db query --file` (the same SQL, not db push).
 -- Never with `supabase db push`.
 --
 -- A piece leaves a rack into the hand of whoever picks it up (status in_hand,
