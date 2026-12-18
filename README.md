@@ -1,108 +1,168 @@
+# Rhino Stock
 
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+Rhino Stock keeps track of the glass in Rhino Automotive Glass's warehouses: what is on each rack, who
+is carrying what, and what left and why. Every piece gets its own QR label, and people scan it with a
+phone when it goes into a rack, moves, or leaves.
 
-## Authentication
+- Live at <https://stock.app.rhinoautoglass.mx> (the domain still needs its Cloudflare DNS record).
+- Spanish interface, for phones in the warehouse and computers in the office.
+- Not yet released to users.
 
-Login, signup, password reset and the email-link callback (`/auth/callback`) come from
-`@rhino-automotive-glass/auth-ui`, shared by every Rhino app; `src/proxy.ts` uses its
-`createAuthProxy`. The package is on GitHub Packages, so installs need a token with
-`read:packages` (see `.npmrc`):
+How to use it, task by task: [docs/user-guide.md](docs/user-guide.md). A demo video script:
+[docs/demo-video.md](docs/demo-video.md). For AI agents working on the code:
+[.claude/skills/rhino-stock/SKILL.md](.claude/skills/rhino-stock/SKILL.md).
 
-```bash
-export NPM_TOKEN=$(gh auth token)
-npm install
+## The main ideas
+
+| Word in the app | What it is |
+| --- | --- |
+| **Producto** | A product code from the Rhino catalog, such as `RQ00003GT`. Stored as `etiquetado`. |
+| **Pieza** / **etiqueta** | One physical piece of glass and its label. The label number (`No. 000123`) is the piece's id. |
+| **Área** | A zone of a warehouse that holds racks, such as `A` or `BODEGA EXTERIOR A`. |
+| **Rack** | A shelf in an area, such as `A14`. Names are capitals, unique across all areas. Stored as `ubicacion`. |
+| **En mano** | A piece someone has picked up and not yet put down. Shown with that person's email. |
+| **Historial** | Everything that happened to a piece: who, when, from where, to where. |
+| **Conteo manual** | The older way: a typed row "product, rack, units", counted twice by two people and confirmed. Still kept for glass that has no labels. |
+
+### The life of a piece
+
+```
+           Entrada                 Levantar / Mover            Dejar
+printed ───────────▶ in_rack ─────────────────────────▶ in_hand ──────▶ in_rack
+(label printed,       (on a rack)                       (someone's hand;
+ not used yet)            │                              another scan
+                          │ Salida                       takes it over)
+                          ▼                                  │ Salida
+                    sold / broken ◀──────────────────────────┘
+
+A free label can also be cancelled.
 ```
 
-Vercel needs `NPM_TOKEN` too. `.env.local` needs `NEXT_PUBLIC_SUPABASE_URL` and
-`NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+A piece is always in exactly one place: on one rack, in one person's hand, or out of stock. Moving
+between warehouses works the same way: the pieces stay in the hand of whoever carries them until
+somebody scans them into a rack or into their own hand.
 
-## Permissions
+## Sections
 
-What a person can do comes from the `stock.*` permissions in Rhino Access: role grants plus per-user
-overrides. `src/app/lib/auth/permissions.ts` reads them once per request; the API refuses what
-is missing and the pages hide it. Row level security on `product_stock` checks the same permissions.
+| Section | Address | What it is for | Who sees it |
+| --- | --- | --- | --- |
+| **Racks** | `/racks` | The warehouse map. Tabs **Entrada** (pieces into a rack), **Mover** (pick up and put down) and **Salida** (sold or broken). Areas and racks are managed here. | Whoever scans or manages racks |
+| **Etiquetas QR** | `/etiquetas` | Print labels in batches; lists of free labels and labels in use; correct a label's product, reprint, cancel. | Whoever prints |
+| **Inventario** | `/lista-inventario` | Totals per product and rack: **Piezas con QR** and **Conteo manual**. | Everybody |
+| **Movimientos** | `/movimientos` | The audit: every print, entry, move, hand-over, exit and correction, with filters and a CSV download. **En mano ahora** lists who holds what. | Whoever confirms counts |
+| Piece page | `/p/<number>` | What a label's QR opens: the product, where it is, and its history. | Everybody signed in |
+
+The header shows **En mano: N** on every page for anyone carrying pieces. `/` and the old `/escanear`
+redirect to Racks (or to Inventario for people who cannot use Racks).
+
+## Who can do what
+
+Permissions come from Rhino Access (`stock.*`: role grants plus per-user overrides). Each is checked
+three times: the page hides what is missing, the API refuses it, and the database refuses it again.
 
 | Permission | Allows | Roles |
 | --- | --- | --- |
-| `create` | Register a row | super_admin, admin, editor |
-| `adjust_inventory` | Change label, location or a count | super_admin, admin, editor, quality_assurance |
-| `approve` | Confirm a row and see both counts | super_admin, admin, quality_assurance |
-| `delete` | Delete a row | super_admin, admin |
-| `print` (resource `labels`) | Print, reprint and cancel QR labels | super_admin, admin, editor |
-| `scan` | Scan pieces in, between racks and out | super_admin, admin, editor |
-| `manage` (resource `racks`) | Add, change and delete areas and racks | super_admin, admin |
+| `view` | See racks, labels, Inventario and piece pages (manual counts: only your own) | every role |
+| `create` | Add a manual count row | super_admin, admin, editor |
+| `adjust_inventory` | Change a manual row's product, place or count | super_admin, admin, editor, quality_assurance |
+| `approve` | Confirm a manual row, see both counts, open Movimientos | super_admin, admin, quality_assurance |
+| `delete` | Delete a manual row | super_admin, admin |
+| `print` (labels) | Print, reprint, cancel and correct labels | super_admin, admin, editor |
+| `scan` | Scan pieces in, move them, scan them out | super_admin, admin, editor |
+| `manage` (racks) | Add, rename, move and delete areas and racks | super_admin, admin |
 
-Every role can view the list. Editing a confirmed row needs `approve` as well as `adjust_inventory`, so
-editors cannot change it. The database also refuses any name in the `*_por` columns other than the
-caller's own email. The SQL is in `supabase/migrations/`, applied in production by hand in the Supabase
-SQL editor (never `supabase db push`); the header of each file says whether it is applied.
+Someone with no role in Rhino Access is treated as a viewer, on purpose. Editing a confirmed manual row
+needs `approve` too, so editors cannot change it.
 
-## QR labels
+## How it is built
 
-Every piece of glass that passes the spec check gets a label with its own number.
+- **Next.js 16** (App Router, React 19, Tailwind 4) on **Vercel**. Merging to `main` deploys production.
+- **Supabase**, one project shared with the other Rhino apps (Access, Code, Origin, Plan, Catalog).
+  Products come from `product_codes` (Rhino Code); roles and permissions from Rhino Access.
+- Sign-in comes from `@rhino-automotive-glass/auth-ui`, shared by every Rhino app (invite-only, one
+  session across `*.app.rhinoautoglass.mx`). `src/proxy.ts` uses its `createAuthProxy`.
 
-- `/etiquetas` prints labels, and lists those that were never scanned. `LABEL` in
-  `src/app/lib/pieces/labels.ts` is the label size.
-- `/escanear` puts pieces in a rack (Entrada) and takes them out when sold or broken (Salida).
-- `/p/<number>` is the page a label's QR code opens, with the history of that piece. The address is
-  printed on real labels, so it must keep working.
+### Data
 
-`stock_pieces` has one row per label and `stock_piece_events` its history. The app can only read them:
-changes go through the `*_stock_*` database functions, which check the permission, lock the piece and
-recognise a repeated request by its `scan_id`. That is what makes the duplicate alert reliable with
-several phones at once. The design is in `docs/superpowers/specs/2026-12-12-qr-stock-labels-design.md`.
+| Table | Holds |
+| --- | --- |
+| `stock_pieces` | One row per label: product, `status`, `ubicacion` (rack), `holder` (email, while in a hand). |
+| `stock_piece_events` | The history: `action`, who (`actor`), when, `ubicacion`, `rack_antes`, `mano_antes`, `sin_escaneo`. |
+| `stock_areas`, `stock_racks` | The rack list. `stock_pieces.ubicacion` references the rack name, so a rename carries the pieces along and a rack with pieces cannot be deleted. |
+| `product_stock` | Manual count rows. |
+| `stock_piece_counts` (view) | Pieces per product and place, for Inventario and the rack map. |
 
-Racks are a list, grouped by area, managed in `/racks`. `stock_pieces.ubicacion` references the name of
-the rack, so the database refuses any other name, gives its pieces the new one when a rack is renamed,
-and keeps a rack that has pieces from being deleted. The design is in
-`docs/superpowers/specs/2026-12-14-racks-and-areas-design.md`.
+The app can only **read** the piece tables. Every change goes through a database function
+(`print_stock_labels`, `scan_stock_piece_in`, `pick_up_stock_pieces`, `put_down_stock_pieces`,
+`scan_stock_pieces_out`, `correct_stock_piece_product`, `reprint_stock_label`, `cancel_stock_label`).
+Each one checks the permission, locks the pieces, and recognises a repeated request by its `scan_id`,
+so a double tap or a lost answer never counts a piece twice, even with several phones scanning at once.
 
-The QR reader (`public/zxing_reader.wasm`) is copied from `node_modules` before `dev` and `build`.
+### Where the code is
 
-## Tests
+| Path | What |
+| --- | --- |
+| `src/app/<section>/page.tsx` | The pages. `src/app/api/` has the routes the pages call. |
+| `src/app/lib/auth/` | The signed-in user and their permissions (`permissions.ts`). |
+| `src/app/lib/pieces/` | Labels, scanning, the offline-safe scan queue, Spanish texts (`text.ts`). |
+| `src/app/lib/movements/` | Movimientos: filters, periods (Mexico City time, `-06:00`), CSV. |
+| `src/app/lib/racks/`, `src/app/lib/inventory/` | Racks and areas; manual counts. |
+| `src/components/` | UI, by section. |
+| `supabase/migrations/` | The SQL. Each file's header says when it was applied. |
+| `docs/superpowers/specs/` | The design of each feature and the decisions behind it. |
+| `DESIGN-GUIDELINES.md` | Layout and spacing rules shared with rhino-origin. |
+
+The label size is `LABEL` in `src/app/lib/pieces/labels.ts` (60 × 30 mm). The QR code holds
+`https://stock.app.rhinoautoglass.mx/p/<number>`: it is printed on real labels, so that address must
+keep working.
+
+## Working on it
+
+```bash
+export NPM_TOKEN=$(gh auth token)   # the auth-ui package is on GitHub Packages (read:packages)
+npm install
+```
+
+`.env.local` holds `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NPM_TOKEN`. It points
+at **production**, so `npm run dev` works on live data. To work on local data instead:
+
+```bash
+bash tests/db/run.sh --load   # local Supabase with test users and products (needs Docker)
+bash tests/serve.sh           # the app on http://localhost:3100, wired to that database
+```
+
+The test users are `<role>@example.test` (super_admin, admin, editor, quality_assurance, approver,
+viewer, norole); their local-only password is in `tests/db/seed.sql`. `(cd tests/stack && supabase stop)`
+stops the local database.
+
+### Tests
 
 ```bash
 npm test           # helpers, no setup
-npm run test:db    # database rules and permissions
+npm run test:db    # database rules, permissions, two phones at once
 npm run test:api   # API routes
-npm run test:e2e   # browser, with a recorded video as the camera
+npm run test:e2e   # browser (Playwright), with a recorded video as the camera
+npm run lint && npx tsc --noEmit && npm run build
 ```
 
-The last three use a local Supabase on its own ports (`tests/stack`), never production. They need Docker,
-the Supabase CLI, `psql`, Chrome, and `rhino-product-code-description` checked out next to this repo: it
-has the production schema. `(cd tests/stack && supabase stop)` stops it.
+The last three use the local Supabase in `tests/stack`, never production. They need Docker, the Supabase
+CLI, `psql`, Chrome, and `rhino-product-code-description` checked out next to this repo: its
+`supabase/e2e/schema.sql` is a copy of production's structure. That copy is refreshed from production
+now and then, so `tests/db/run.sh` first takes Stock out of it (`tests/db/without_stock.sql`) and then
+applies every migration from `20261212000001` on. A new migration needs no change there, as long as its
+objects have `stock` or `rack` in their names.
 
-## Getting Started
+### Database changes
 
-First, run the development server:
+- Write a new file in `supabase/migrations/`, run `npm run test:db`, and apply it in production by hand
+  in the Supabase SQL editor. **Never `supabase db push`**: the project is shared with other apps.
+- Record in the file's header when it was applied.
+- Every test load runs `security-invariants.sql` (in rhino-product-code-description): row level security
+  on every table, a pinned `search_path` on every function, no function callable without signing in, and
+  the `private` schema closed to the API. Stock's own functions are also `SECURITY DEFINER` with an empty
+  `search_path` and run only for signed-in users.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+### Releasing
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Pull request → Vercel preview check → merge to `main` → production. The app has no CI of its own: run
+the tests above before merging.
