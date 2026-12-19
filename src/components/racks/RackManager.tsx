@@ -72,7 +72,7 @@ export function RackManager({
   onChoose?: (rack: string) => void;
   moving?: {
     handCount: number;
-    onPickUp: (rack: string, pieceIds: number[]) => Promise<boolean>;
+    onPickUp: (rack: Rack, pieceIds: number[]) => Promise<boolean>;
     onPutDown: (rack: string) => Promise<boolean>;
   };
 }) {
@@ -263,7 +263,7 @@ export function RackManager({
             moving &&
             ({
               handCount: moving.handCount,
-              onPickUp: (pieceIds) => moving.onPickUp(lookingIn.name, pieceIds),
+              onPickUp: (pieceIds) => moving.onPickUp(lookingIn, pieceIds),
               onPutDown: () => moving.onPutDown(lookingIn.name),
             } satisfies RackMoving)
           }

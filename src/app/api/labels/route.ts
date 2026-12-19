@@ -1,6 +1,6 @@
 import { createClient } from '@/app/lib/supabase/server'
 import { getCurrentUser } from '@/app/lib/auth/user'
-import { badRequest, databaseError, forbidden, unauthorized } from '@/app/lib/inventory/responses'
+import { badRequest, databaseError, forbidden, sessionChanged, unauthorized } from '@/app/lib/inventory/responses'
 import { isUuid } from '@/app/lib/pieces/uuid'
 import type { StockPiece } from '@/types/pieces'
 import { NextRequest, NextResponse } from 'next/server'
@@ -15,7 +15,8 @@ export async function POST(request: NextRequest) {
     if (!userId) return unauthorized()
     if (!permissions.canPrint) return forbidden()
 
-    const { product_code_id, quantity, batch_id } = await request.json()
+    const { actor_id, product_code_id, quantity, batch_id } = await request.json()
+    if (actor_id !== userId) return sessionChanged()
 
     if (!isUuid(product_code_id)) return badRequest('Elige un producto de la lista')
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) {

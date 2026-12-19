@@ -244,3 +244,29 @@ for (const width of [390, 1280]) {
     }
   })
 }
+
+test('a lost registration reply survives reload and a second identical piece still gets a new label', async ({ page, context }) => {
+  await signInAs(context, 'editor')
+  await stubProductSearch(page)
+  await page.goto('/racks?rack=A14')
+  const submit = async () => {
+    await page.getByLabel('Producto', { exact: true }).fill('RQ0000')
+    await page.getByRole('option', { name: /RQ00003GT/ }).click()
+    await page.getByRole('button', { name: 'Registrar e imprimir etiqueta' }).click()
+  }
+  await page.route('**/api/pieces/register', async (route) => { await route.fetch(); await route.abort() }, { times: 1 })
+  await submit()
+  await expect(page.getByText(/Sin conexión/)).toBeVisible()
+  const id = sql('SELECT id FROM public.stock_pieces')
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Retomar impresión' })).toBeVisible()
+  await submit()
+  await page.waitForURL(`/etiquetas/imprimir?pieza=${id}&rack=A14`)
+  await expect(page.getByTestId('label')).toHaveCount(1)
+  expect(sql('SELECT count(*) FROM public.stock_pieces')).toBe('1')
+  await page.getByRole('link', { name: 'Volver al rack A14' }).click()
+  await expect(page.getByRole('button', { name: 'Retomar impresión' })).toHaveCount(0)
+  await submit()
+  await page.waitForURL(/\/etiquetas\/imprimir\?pieza=/)
+  expect(sql('SELECT count(*) FROM public.stock_pieces')).toBe('2')
+})

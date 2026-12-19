@@ -33,12 +33,12 @@ export async function GET(_request: NextRequest, { params }: Context) {
 
     const [pieces, typed] = await Promise.all([
       supabase.from('stock_pieces').select('id, etiquetado').eq('status', 'in_rack').eq('ubicacion', rack.name),
-      supabase.from('product_stock').select('etiquetado, ubicacion, unidades, unidades_2, contado_por, contado_por_2'),
+      supabase.rpc('stock_manual_counts'),
     ])
     if (pieces.error) return databaseError(pieces.error, failure)
     if (typed.error) return databaseError(typed.error, failure)
 
-    const counted = typed.data.map((row) => hideOtherCounts(row as InventoryItem, email, permissions.canConfirm))
+    const counted = typed.data.map((row: InventoryItem) => hideOtherCounts(row, email, permissions.canConfirm))
     return NextResponse.json({
       name: rack.name,
       area: (rack.area as unknown as { name: string }).name,

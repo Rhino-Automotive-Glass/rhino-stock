@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { before, test } from 'node:test'
-import { APP, asRole, post, printLabels, signIn, sql, type Role } from './session.ts'
+import { APP, asRole, actorId, post, printLabels, signIn, sql, type Role } from './session.ts'
 
 const send = (method: 'PATCH' | 'DELETE', body?: unknown): RequestInit => ({ method, body: JSON.stringify(body) })
 const answer = async (response: Response) => [response.status, await response.json()]
@@ -117,7 +117,7 @@ test('only super_admin and admin can change racks', async () => {
 test('scanning into a rack that is not in the list saves nothing and says so', async () => {
   const editor = await signIn('editor')
   const [piece] = printLabels(1)
-  const response = await editor('/api/pieces/in', post({ piece_id: piece, rack: 'z99', scan_id: randomUUID() }))
+  const response = await editor('/api/pieces/in', post({ actor_id: actorId(), piece_id: piece, rack: 'z99', scan_id: randomUUID() }))
   // An error status, so a page that was open before this version does not show it as saved.
   assert.deepEqual(await answer(response),
     [409, { error: 'El rack Z99 no está en la lista', result: 'unknown_rack', piece: null, last: null }])

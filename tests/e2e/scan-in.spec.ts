@@ -650,3 +650,21 @@ test.describe('a label printed for another product', () => {
   })
 })
 
+
+test('Entrada keeps a pending scan for its original user when another tab changes sessions', async ({ page, context }) => {
+  const [id] = printLabels(1)
+  await signInAs(context, 'editor')
+  await page.goto('/racks?rack=A14')
+  await page.route('**/api/pieces/in', (route) => route.abort(), { times: 1 })
+  await add(page, id)
+  await expect(scans(page)).toHaveText([/se reintentará solo/])
+  await signInAs(context, 'admin')
+  await expect(scans(page)).toHaveText([/Cambió la sesión/])
+  expect(state(id)).toBe('printed')
+  await signInAs(context, 'editor')
+  await page.reload()
+  await expect(scans(page)).toHaveText([/✓.*A14/])
+  expect(history(id)).toBe('printed,scanned_in')
+  expect(sql(`SELECT actor FROM public.stock_piece_events WHERE piece_id = ${id} AND action = 'scanned_in'`))
+    .toBe('editor@example.test')
+})

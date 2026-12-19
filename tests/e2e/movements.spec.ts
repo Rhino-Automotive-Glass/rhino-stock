@@ -55,7 +55,7 @@ test('each row says what happened, from where, to where and who did it', async (
   await signInAs(context, 'admin')
   await page.goto('/movimientos')
 
-  await expect(table(page).getByRole('rowheader')).toHaveText([/^Hoy, \w+ \d+ de \w+$/])
+  await expect(table(page).getByRole('rowheader')).toHaveText([/^Hoy, \p{L}+ \d+ de \p{L}+$/u])
   const piece = `${no(id)}\\s*${PRODUCT.code}`
   await expect(rows(page)).toHaveText([
     new RegExp(`^\\d{2}:\\d{2}\\s*Salida: vendida\\s*${piece}\\s*B35 \\(B\\)\\s*fuera\\s*admin@example.test$`),
@@ -72,7 +72,7 @@ test('each row says what happened, from where, to where and who did it', async (
 test('a pick-up from the rack window is marked as not scanned', async ({ page, context }) => {
   const [id] = printLabels(1)
   putIn([id], 'A14')
-  asRole('editor', `SELECT public.pick_up_stock_pieces(ARRAY[${id}]::bigint[], gen_random_uuid(), false)`)
+  asRole('editor', `SELECT public.pick_up_stock_pieces(ARRAY[${id}]::bigint[], gen_random_uuid(), false, (SELECT id FROM public.stock_racks WHERE name='A14'))`)
   await signInAs(context, 'admin')
   await page.goto('/movimientos')
   await expect(rows(page).first()).toContainText('Levantada')

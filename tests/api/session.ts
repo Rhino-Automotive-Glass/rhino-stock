@@ -16,6 +16,10 @@ export const OTHER_PRODUCT = { id: '10000000-0000-4000-8000-000000000003', code:
 export type Role =
   | 'super_admin' | 'admin' | 'editor' | 'quality_assurance' | 'approver' | 'viewer' | 'norole'
 
+// IDs from tests/db/seed.sql, bound to work that can outlive a login.
+export const actorId = (role: 'editor' | 'admin' | 'super_admin' = 'editor') =>
+  '00000000-0000-4000-8000-00000000000' + { super_admin: 1, admin: 2, editor: 3 }[role]
+
 let anonKey: string | undefined
 function getAnonKey() {
   anonKey ??= execFileSync('supabase', ['status', '-o', 'env'], {

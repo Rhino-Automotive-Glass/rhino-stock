@@ -9,7 +9,7 @@ import { readStored, writeStored } from "./stored";
  * another page and back finds the same list, and what was not saved keeps trying.
  * Browser only: on the server it would be shared by everyone.
  */
-function makeQueue<R>(stored: string, save: (scan: QueuedScan<R>) => Promise<Saved<R>>) {
+function makeQueue<R>(stored: string, save: (scan: QueuedScan<R>, userId: string) => Promise<Saved<R>>) {
   const none: QueuedScan<R>[] = [];
   let current: { userId: string; queue: ReturnType<typeof createScanQueue<R>> } | undefined;
   const listeners = new Set<() => void>();
@@ -17,7 +17,7 @@ function makeQueue<R>(stored: string, save: (scan: QueuedScan<R>) => Promise<Sav
   function queueOf(userId: string) {
     if (current?.userId !== userId) {
       current?.queue.stop(); // or it would save with the new person's name
-      const queue = createScanQueue<R>(save, (scans) => {
+      const queue = createScanQueue<R>((scan) => save(scan, userId), (scans) => {
         const unsaved = scans.filter(({ state }) => state !== "done");
         writeStored(stored, userId, unsaved.length > 0 ? unsaved : null);
         listeners.forEach((listener) => listener());
@@ -41,8 +41,9 @@ function makeQueue<R>(stored: string, save: (scan: QueuedScan<R>) => Promise<Sav
 }
 
 /** Entrada: pieces scanned into a rack. */
-export const useScanQueue = makeQueue<ScanInResponse>("escaneos-sin-guardar", (scan) =>
+export const useScanQueue = makeQueue<ScanInResponse>("escaneos-sin-guardar", (scan, userId) =>
   postJson<ScanInResponse>("/api/pieces/in", {
+    actor_id: userId,
     piece_id: scan.pieceId,
     rack: scan.rack,
     scan_id: scan.scanId,
@@ -51,6 +52,6 @@ export const useScanQueue = makeQueue<ScanInResponse>("escaneos-sin-guardar", (s
 );
 
 /** Mover: pieces scanned into the hand. */
-export const usePickUpQueue = makeQueue<PickUpResponse>("levantadas-sin-guardar", (scan) =>
-  postJson<PickUpResponse>("/api/pieces/pick-up", { piece_ids: [scan.pieceId], scan_id: scan.scanId })
+export const usePickUpQueue = makeQueue<PickUpResponse>("levantadas-sin-guardar", (scan, userId) =>
+  postJson<PickUpResponse>("/api/pieces/pick-up", { actor_id: userId, piece_ids: [scan.pieceId], scan_id: scan.scanId })
 );

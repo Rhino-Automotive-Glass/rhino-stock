@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { postJson } from "@/app/lib/pieces/client";
 import type { HandPiece } from "@/app/lib/pieces/hand";
 import { describeNumber, describePickUp } from "@/app/lib/pieces/text";
-import type { Area } from "@/app/lib/racks/areas";
+import type { Area, Rack } from "@/app/lib/racks/areas";
 import { countPieces, type StockByRack } from "@/app/lib/racks/stock";
 import type { PickUpResponse, PutDownResponse } from "@/types/pieces";
 import { RackManager } from "@/components/racks/RackManager";
@@ -88,13 +88,15 @@ export function MovePieces({
     getQueue().add(pieceId, "mano");
   };
 
-  const pickUp = async (rack: string, pieceIds: number[]) => {
+  const pickUp = async (rack: Rack, pieceIds: number[]) => {
     clearMessages();
     setIsSaving(true);
     const saved = await postJson<PickUpResponse>("/api/pieces/pick-up", {
+      actor_id: userId,
       piece_ids: pieceIds,
       scan_id: crypto.randomUUID(),
       scanned: false,
+      rack_id: rack.id,
     });
     setIsSaving(false);
 
@@ -106,14 +108,16 @@ export function MovePieces({
 
     const taken = saved.value.pieces.filter(({ result }) => result === "picked_up" || result === "in_your_hand");
     const left = saved.value.pieces.filter(({ result }) => result !== "picked_up" && result !== "in_your_hand");
-    if (taken.length > 0) setNotice(`Levantaste ${countPieces(taken.length)} de ${rack}`);
+    if (taken.length > 0) setNotice(`Levantaste ${countPieces(taken.length)} de ${rack.name}`);
     setProblems(
-      left.map(({ id, result, mano }) =>
-        result === "held_by_other"
-          ? `${describeNumber(id)} ya no estaba en el rack: la tiene ${mano}`
-          : result === "already_out"
-            ? `${describeNumber(id)} ya salió del stock`
-            : `${describeNumber(id)} ya no estaba en el rack`
+      left.map(({ id, result, mano, rack: currentRack }) =>
+        result === "changed_rack"
+          ? `${describeNumber(id)} ya no estaba en ${rack.name}: está en ${currentRack}`
+          : result === "held_by_other"
+            ? `${describeNumber(id)} ya no estaba en el rack: la tiene ${mano}`
+            : result === "already_out"
+              ? `${describeNumber(id)} ya salió del stock`
+              : `${describeNumber(id)} ya no estaba en el rack`
       )
     );
     playSound(left.length > 0 ? "alert" : "savedIn");
@@ -132,6 +136,7 @@ export function MovePieces({
     setIsSaving(true);
     putDownId.current ??= crypto.randomUUID();
     const saved = await postJson<PutDownResponse>("/api/pieces/put-down", {
+      actor_id: userId,
       piece_ids: ticked.map(({ id }) => id),
       rack,
       scan_id: putDownId.current,

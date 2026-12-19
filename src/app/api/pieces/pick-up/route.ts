@@ -1,6 +1,6 @@
 import { createClient } from '@/app/lib/supabase/server'
 import { getCurrentUser } from '@/app/lib/auth/user'
-import { badRequest, databaseError, forbidden, unauthorized } from '@/app/lib/inventory/responses'
+import { badRequest, databaseError, forbidden, sessionChanged, unauthorized } from '@/app/lib/inventory/responses'
 import { isUuid } from '@/app/lib/pieces/uuid'
 import type { PickUpResponse } from '@/types/pieces'
 import { NextRequest, NextResponse } from 'next/server'
@@ -20,8 +20,10 @@ export async function POST(request: NextRequest) {
     if (!userId) return unauthorized()
     if (!permissions.canScan) return forbidden()
 
-    const { piece_ids, scan_id, scanned = true } = await request.json()
+    const { actor_id, piece_ids, scan_id, rack_id, scanned = true } = await request.json()
+    if (actor_id !== userId) return sessionChanged()
 
+    if (!scanned && (!Number.isSafeInteger(rack_id) || rack_id < 1)) return badRequest('Elige un rack de la lista')
     if (!isUuid(scan_id) || typeof scanned !== 'boolean' || !Array.isArray(piece_ids)
       || !piece_ids.every((id) => Number.isSafeInteger(id) && id > 0)) {
       return badRequest()
@@ -34,6 +36,7 @@ export async function POST(request: NextRequest) {
       p_piece_ids: piece_ids,
       p_scan_id: scan_id,
       p_scanned: scanned,
+      p_rack_id: scanned ? null : rack_id,
     })
 
     if (error) return databaseError(error, 'Error al levantar las piezas')

@@ -1,5 +1,6 @@
 import { createClient } from '@/app/lib/supabase/server'
 import { getCurrentUser } from '@/app/lib/auth/user'
+import type { InventoryItem } from '@/types/inventory'
 import { hideOtherCounts } from '@/app/lib/inventory/counts'
 import { databaseError, forbidden, unauthorized } from '@/app/lib/inventory/responses'
 import { NextRequest, NextResponse } from 'next/server'
@@ -10,7 +11,7 @@ export async function GET() {
     const { email, permissions } = await getCurrentUser(supabase)
 
     const { data, error } = await supabase
-      .from('product_stock')
+      .rpc('stock_manual_counts')
       .select('*')
       .order('created_at', { ascending: false })
 
@@ -19,7 +20,7 @@ export async function GET() {
     }
 
     return NextResponse.json(
-      (data || []).map((item) => hideOtherCounts(item, email, permissions.canConfirm))
+      (data || []).map((item: InventoryItem) => hideOtherCounts(item, email, permissions.canConfirm))
     )
   } catch {
     return NextResponse.json({ error: 'Error al consultar el inventario' }, { status: 500 })
@@ -55,14 +56,16 @@ export async function POST(request: NextRequest) {
         ubicado_por: currentUser,
         contado_por: currentUser,
       })
-      .select()
+      .select('id')
       .single()
 
     if (error) {
       return databaseError(error, 'Error al guardar el registro')
     }
 
-    return NextResponse.json(data, { status: 201 })
+    const row = await supabase.rpc('stock_manual_counts').eq('id', data.id).single()
+    if (row.error) return databaseError(row.error, 'Error al leer el registro')
+    return NextResponse.json(row.data, { status: 201 })
   } catch {
     return NextResponse.json({ error: 'Error al guardar el registro' }, { status: 500 })
   }

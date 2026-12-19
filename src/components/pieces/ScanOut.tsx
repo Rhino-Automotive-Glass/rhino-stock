@@ -121,6 +121,7 @@ function ScanOutList({ userId }: { userId: string }) {
     setError(null);
     setNotice(null);
     const saved = await postJson<ScanOutResponse>("/api/pieces/out", {
+      actor_id: userId,
       piece_ids: pieces.map(({ id }) => id),
       reason,
       scan_id: scanId,

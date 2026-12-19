@@ -1,5 +1,6 @@
 import { createClient } from '@/app/lib/supabase/server'
 import { getCurrentUser } from '@/app/lib/auth/user'
+import type { InventoryItem } from '@/types/inventory'
 import { hideOtherCounts } from '@/app/lib/inventory/counts'
 import { databaseError, forbidden, notFound, unauthorized } from '@/app/lib/inventory/responses'
 import { NextRequest, NextResponse } from 'next/server'
@@ -27,10 +28,10 @@ export async function PATCH(
 
     // The current row decides which counter is the user's and what really changes
     const { data: existingItem, error: fetchError } = await supabase
-      .from('product_stock')
+      .rpc('stock_manual_counts')
       .select('*')
       .eq('id', id)
-      .single()
+      .single<InventoryItem>()
 
     if (fetchError || !existingItem) return notFound()
 
@@ -66,7 +67,6 @@ export async function PATCH(
       (unidades_2 !== existingItem.unidades_2 || existingItem.contado_por_2 !== currentUser)
     ) {
       updateData.unidades_2 = unidades_2
-      updateData.contado_por_2 = currentUser
     }
 
     if (isConfirming && Boolean(confirmado_por) !== Boolean(existingItem.confirmado_por)) {
@@ -81,7 +81,7 @@ export async function PATCH(
       .from('product_stock')
       .update(updateData)
       .eq('id', id)
-      .select()
+      .select('id')
       .maybeSingle()
 
     if (error) {
@@ -90,7 +90,9 @@ export async function PATCH(
 
     if (!data) return notFound()
 
-    return NextResponse.json(hideOtherCounts(data, currentUser, canConfirm))
+    const row = await supabase.rpc('stock_manual_counts').eq('id', id).single()
+    if (row.error) return databaseError(row.error, 'Error al leer el registro')
+    return NextResponse.json(row.data)
   } catch {
     return NextResponse.json({ error: 'Error al actualizar el registro' }, { status: 500 })
   }

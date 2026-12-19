@@ -1,26 +1,18 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useState } from "react";
+import { usePrintOrder } from "./usePrintOrder";
 import { EtiquetadoSearch } from "@/components/inventory/EtiquetadoSearch";
-import { postJson } from "@/app/lib/pieces/client";
-import type { StockPiece } from "@/types/pieces";
 import { ErrorMessage } from "./ErrorMessage";
 
 /**
  * A piece without a label: choose its product, and its label is printed for it,
  * already in the rack. The print page comes back here with the same rack.
  */
-export function NewPiece({ rack }: { rack: string }) {
-  const router = useRouter();
+export function NewPiece({ rack, userId }: { rack: string; userId: string }) {
+  const { submit, recovery, busy, error } = usePrintOrder(userId, rack);
   const [code, setCode] = useState("");
   const [product, setProduct] = useState<{ id: string; code: string } | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  // Sent twice (a double tap, an answer that got lost) it is the same piece.
-  // Another product or rack is another piece.
-  const request = useRef({ key: "", id: "" });
 
   const handleCodeChange = useCallback((value: string) => {
     setCode(value);
@@ -29,27 +21,7 @@ export function NewPiece({ rack }: { rack: string }) {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!product || isSaving) return;
-
-    const key = `${product.id} ${rack}`;
-    if (request.current.key !== key) request.current = { key, id: crypto.randomUUID() };
-
-    setIsSaving(true);
-    setError(null);
-    const saved = await postJson<{ piece: StockPiece }>("/api/pieces/register", {
-      product_code_id: product.id,
-      rack,
-      request_id: request.current.id,
-    });
-
-    if (!saved.ok) {
-      setIsSaving(false);
-      setError(saved.message);
-      return;
-    }
-
-    request.current = { key: "", id: "" };
-    router.push(`/etiquetas/imprimir?pieza=${saved.value.piece.id}&rack=${encodeURIComponent(rack)}`);
+    if (product) await submit(product, 1);
   };
 
   return (
@@ -76,9 +48,10 @@ export function NewPiece({ rack }: { rack: string }) {
         />
         <p className="text-xs text-gray-500 dark:text-gray-400">Escribe el código y elige el producto de la lista</p>
       </div>
+      {recovery}
       {error && <ErrorMessage>{error}</ErrorMessage>}
-      <button type="submit" disabled={!product || isSaving} className="btn btn-primary btn-md w-full">
-        {isSaving ? "Registrando…" : "Registrar e imprimir etiqueta"}
+      <button type="submit" disabled={!product || busy} className="btn btn-primary btn-md w-full">
+        {busy ? "Registrando…" : "Registrar e imprimir etiqueta"}
       </button>
     </form>
   );
