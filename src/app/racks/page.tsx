@@ -69,11 +69,11 @@ export default async function RacksPage({
     getAreas(supabase),
     getPieceCounts(supabase),
     permissions.canManageRacks
-      ? supabase.from("product_stock").select("etiquetado, ubicacion, unidades, unidades_2, contado_por, contado_por_2")
+      ? supabase.rpc("stock_manual_counts")
       : Promise.resolve({ data: [], error: null }),
     isMoving ? getHand(supabase, email) : Promise.resolve({ hand: [], failed: false }),
   ]);
-  const counted = (typed.data ?? []).map((row) => hideOtherCounts(row as InventoryItem, email, permissions.canConfirm));
+  const counted = (typed.data ?? []).map((row: InventoryItem) => hideOtherCounts(row, email, permissions.canConfirm));
   const racks = areas.flatMap((area) => area.racks.map(({ name }) => name));
   const { byRack, elsewhere } = summarizeStock(pieces.counts, counted, racks);
   const chosen = typeof rack === "string" ? normalizeRack(rack) : null;

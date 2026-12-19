@@ -24,7 +24,7 @@ export default async function PrintLabelsPage({
   const { lote, pieza, rack } = await searchParams;
   const fromRack = typeof rack === "string" ? normalizeRack(rack) : null;
   const supabase = await createClient();
-  const { permissions } = await getCurrentUser(supabase);
+  const { permissions, userId } = await getCurrentUser(supabase);
 
   const pieceId = typeof pieza === "string" ? parseTypedPiece(pieza) : null;
   let pieces: StockPiece[] = [];
@@ -41,7 +41,7 @@ export default async function PrintLabelsPage({
   return (
     <PageShell permissions={permissions}>
       <div className="mb-6 flex flex-wrap items-center gap-4 print:hidden">
-        {pieces.length > 0 && <PrintButton />}
+        {userId && pieces.length > 0 && <PrintButton userId={userId} batchId={pieces[0].batch_id} />}
         <Link
           href={fromRack === null ? "/etiquetas" : `/racks?rack=${encodeURIComponent(fromRack)}`}
           className="btn btn-md border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"

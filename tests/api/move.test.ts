@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { PRODUCT, asRole, post, printLabels, signIn, sql } from './session.ts'
+import { PRODUCT, asRole, actorId, post, printLabels, signIn, sql } from './session.ts'
 
 const racked = (quantity: number, rack = 'A14') => {
   const ids = printLabels(quantity)
   for (const id of ids) asRole('admin', `SELECT public.scan_stock_piece_in(${id}, '${rack}', gen_random_uuid())`)
   return ids
 }
-const pickUp = (ids: unknown, extra: object = {}) => post({ piece_ids: ids, scan_id: randomUUID(), ...extra })
+const pickUp = (ids: unknown, extra: object = {}) => post({ actor_id: actorId(), piece_ids: ids, scan_id: randomUUID(), ...extra })
 const putDown = (ids: unknown, rack: unknown, extra: object = {}) =>
-  post({ piece_ids: ids, rack, scan_id: randomUUID(), ...extra })
+  post({ actor_id: actorId(), piece_ids: ids, rack, scan_id: randomUUID(), ...extra })
 const states = (ids: number[]) =>
   sql(`SELECT string_agg(concat_ws('@', status, ubicacion, holder), ',' ORDER BY id) FROM public.stock_pieces
        WHERE id IN (${ids.join(',')})`)
@@ -40,7 +40,9 @@ test('picking up and putting down, each once', async () => {
 test('from the rack window, and back where they came from', async () => {
   const editor = await signIn('editor')
   const ids = racked(2, 'B35')
-  const { pieces } = await (await editor('/api/pieces/pick-up', pickUp(ids, { scanned: false }))).json()
+  const { pieces } = await (await editor('/api/pieces/pick-up', pickUp(ids, {
+    scanned: false, rack_id: Number(sql("SELECT id FROM public.stock_racks WHERE name='B35'")),
+  }))).json()
   assert.deepEqual(pieces.map((p: { result: string }) => p.result), ['picked_up', 'picked_up'])
   assert.equal(sql(`SELECT bool_and(sin_escaneo) FROM public.stock_piece_events WHERE action = 'picked_up'
                     AND piece_id IN (${ids.join(',')})`), 't')
@@ -61,6 +63,7 @@ test('moving refuses bad input and roles without the permission', async () => {
   const editor = await signIn('editor')
   const ids = racked(1)
   const cases: [string, RequestInit][] = [
+    ['/api/pieces/pick-up', pickUp(ids, { scanned: false })],
     ['/api/pieces/pick-up', pickUp([])],
     ['/api/pieces/pick-up', pickUp(['abc'])],
     ['/api/pieces/pick-up', pickUp(Array.from({ length: 201 }, (_, i) => i + 1))],
@@ -78,6 +81,24 @@ test('moving refuses bad input and roles without the permission', async () => {
     const as = await signIn(role)
     assert.equal((await as('/api/pieces/pick-up', pickUp(ids))).status, 403, role)
     assert.equal((await as('/api/pieces/put-down', putDown(ids, 'B35'))).status, 403, role)
+  }
+  assert.equal(states(ids), 'in_rack@A14')
+})
+
+test('pending operations fail closed after an account change or from an old tab', async () => {
+  const admin = await signIn('admin')
+  const ids = racked(1)
+  for (const actor_id of [actorId(), undefined]) {
+    for (const [action, body] of [
+      ['in', { piece_id: ids[0], rack: 'B35', confirm: 'move' }],
+      ['pick-up', { piece_ids: ids }],
+      ['put-down', { piece_ids: ids, rack: 'B35' }],
+      ['out', { piece_ids: ids, reason: 'sold' }],
+      ['register', { product_code_id: PRODUCT.id, rack: 'B35', request_id: randomUUID() }],
+    ] as const) {
+      const response = await admin('/api/pieces/' + action, post({ ...body, actor_id, scan_id: randomUUID() }))
+      assert.equal(response.status, 409, action)
+    }
   }
   assert.equal(states(ids), 'in_rack@A14')
 })

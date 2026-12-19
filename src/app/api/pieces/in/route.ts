@@ -1,6 +1,6 @@
 import { createClient } from '@/app/lib/supabase/server'
 import { getCurrentUser } from '@/app/lib/auth/user'
-import { badRequest, databaseError, forbidden, unauthorized } from '@/app/lib/inventory/responses'
+import { badRequest, databaseError, forbidden, sessionChanged, unauthorized } from '@/app/lib/inventory/responses'
 import { normalizeRack } from '@/app/lib/pieces/labels'
 import { isUuid } from '@/app/lib/pieces/uuid'
 import type { ScanInResponse, ScanInResult } from '@/types/pieces'
@@ -16,7 +16,8 @@ export async function POST(request: NextRequest) {
     if (!userId) return unauthorized()
     if (!permissions.canScan) return forbidden()
 
-    const { piece_id, rack, scan_id, confirm } = await request.json()
+    const { actor_id, piece_id, rack, scan_id, confirm } = await request.json()
+    if (actor_id !== userId) return sessionChanged()
 
     if (typeof rack !== 'string' || normalizeRack(rack) === null) {
       return badRequest('Elige un rack, con un nombre de hasta 40 caracteres')

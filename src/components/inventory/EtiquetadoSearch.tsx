@@ -38,7 +38,6 @@ export function EtiquetadoSearch({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
   const hasUserTypedRef = useRef(false);
   const isSelectingRef = useRef(false);
 
@@ -62,28 +61,14 @@ export function EtiquetadoSearch({
       return;
     }
 
-    if (value.length < MIN_CHARS) {
-      setResults([]);
-      setIsOpen(false);
-      setError(null);
-      return;
-    }
+    if (value.length < MIN_CHARS) return;
 
-    setIsLoading(true);
-    setError(null);
-
+    const controller = new AbortController();
     const timeoutId = setTimeout(async () => {
-      // Cancel previous request
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
-
-      abortControllerRef.current = new AbortController();
-
       try {
         const response = await fetch(
           `/api/inventory/search?q=${encodeURIComponent(value)}&limit=20`,
-          { signal: abortControllerRef.current.signal }
+          { signal: controller.signal }
         );
 
         if (!response.ok) {
@@ -101,21 +86,24 @@ export function EtiquetadoSearch({
         setError(err instanceof Error ? err.message : "Error desconocido");
         setResults([]);
       } finally {
-        setIsLoading(false);
+        if (!controller.signal.aborted) setIsLoading(false);
       }
     }, DEBOUNCE_MS);
 
     return () => {
       clearTimeout(timeoutId);
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
+      controller.abort();
     };
   }, [value]);
 
   const handleInputChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       hasUserTypedRef.current = true;
+      isSelectingRef.current = false;
+      setResults([]);
+      setIsOpen(false);
+      setError(null);
+      setIsLoading(e.target.value.length >= MIN_CHARS);
       onChange(e.target.value);
     },
     [onChange]

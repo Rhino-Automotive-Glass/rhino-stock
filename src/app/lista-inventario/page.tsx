@@ -21,13 +21,14 @@ interface InventoryAndUser {
 }
 
 async function getInventoryAndUser(): Promise<InventoryAndUser> {
+  // Resolve the request cookies outside the data error handler so Next can
+  // switch to dynamic rendering before loading this user's blind counts.
+  const supabase = await createClient();
   try {
-    const supabase = await createClient();
-
     const [{ email, roleName, permissions }, { data, error }, { counts, failed }, { areas }] = await Promise.all([
       getCurrentUser(supabase),
       supabase
-        .from("product_stock")
+        .rpc("stock_manual_counts")
         .select("*")
         .order("created_at", { ascending: false }),
       getPieceCounts(supabase),

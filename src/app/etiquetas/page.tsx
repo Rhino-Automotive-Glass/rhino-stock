@@ -25,9 +25,9 @@ export default async function LabelsPage({ searchParams }: { searchParams: Promi
   const typed = typeof q === "string" ? q : "";
   const search = parseLabelSearch(typed);
   const supabase = await createClient();
-  const { permissions } = await getCurrentUser(supabase);
+  const { permissions, userId } = await getCurrentUser(supabase);
 
-  if (!permissions.canPrint) {
+  if (!userId || !permissions.canPrint) {
     return (
       <PageShell permissions={permissions}>
         <PageTitle title="Etiquetas QR">Tu cuenta no puede imprimir etiquetas.</PageTitle>
@@ -60,7 +60,7 @@ export default async function LabelsPage({ searchParams }: { searchParams: Promi
       <PageTitle title="Etiquetas QR">Imprime una etiqueta para cada pieza que pasó la revisión</PageTitle>
       <div className="space-y-6">
         <div className="card p-5 md:p-6">
-          <LabelForm />
+          <LabelForm key={userId} userId={userId} />
         </div>
 
         <Form action="/etiquetas" className="flex flex-wrap items-center gap-2">

@@ -105,7 +105,7 @@ BEGIN
   PERFORM pg_temp.eq('the pieces follow the new name',
     (SELECT string_agg(ubicacion, ' ' ORDER BY id) FROM public.stock_pieces WHERE id = ANY (pieces)), 'C01 B-01');
   PERFORM pg_temp.eq('the manual count too, and only that rack',
-    (SELECT string_agg(concat_ws('/', ubicacion, unidades, ubicado_por), ' ') FROM public.product_stock), 'B-01/5/admin@example.test');
+    (SELECT string_agg(concat_ws('/', ubicacion, unidades, ubicado_por), ' ') FROM public.stock_manual_counts()), 'B-01/5/admin@example.test');
   PERFORM pg_temp.eq('the history keeps the old one',
     (SELECT ubicacion FROM public.stock_piece_events WHERE piece_id = pieces[1] AND action = 'scanned_in'), 'A14');
 

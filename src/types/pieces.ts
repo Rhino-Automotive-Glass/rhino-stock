@@ -73,6 +73,7 @@ export type PickUpResult =
   | 'in_your_hand'
   /** In somebody else's hand, and picked on a screen: not taken. */
   | 'held_by_other'
+  | 'changed_rack'
   /** Printed, never in a rack. */
   | 'not_in_stock'
   | 'already_out'

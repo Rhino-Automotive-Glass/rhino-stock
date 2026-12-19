@@ -15,7 +15,8 @@ export function writeStored(name: string, userId: string, value: object | null) 
   try {
     if (value === null) sessionStorage.removeItem(`${name}:${userId}`);
     else sessionStorage.setItem(`${name}:${userId}`, JSON.stringify(value));
+    return true;
   } catch {
-    // Without storage the page still works; only a reload would lose the list.
+    return false;
   }
 }

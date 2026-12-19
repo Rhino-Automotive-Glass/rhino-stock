@@ -1,9 +1,9 @@
 import { createClient } from '@/app/lib/supabase/server'
 import { getCurrentUser } from '@/app/lib/auth/user'
-import { badRequest, conflict, databaseError, forbidden, unauthorized } from '@/app/lib/inventory/responses'
+import { badRequest, conflict, databaseError, forbidden, sessionChanged, unauthorized } from '@/app/lib/inventory/responses'
 import { normalizeRack } from '@/app/lib/pieces/labels'
 import { isUuid } from '@/app/lib/pieces/uuid'
-import type { ScanInResponse, StockPiece } from '@/types/pieces'
+import type { StockPiece } from '@/types/pieces'
 import { NextRequest, NextResponse } from 'next/server'
 import { createHash } from 'node:crypto'
 
@@ -27,43 +27,29 @@ export async function POST(request: NextRequest) {
     if (!userId) return unauthorized()
     if (!permissions.canPrint || !permissions.canScan) return forbidden()
 
-    const { product_code_id, rack: typed, request_id } = await request.json()
+    const { actor_id, product_code_id, rack: typed, request_id } = await request.json()
+    if (actor_id !== userId) return sessionChanged()
     const rack = typeof typed === 'string' ? normalizeRack(typed) : null
 
     if (!isUuid(product_code_id)) return badRequest('Elige un producto de la lista')
     if (rack === null) return badRequest('Elige un rack de la lista')
     if (!isUuid(request_id)) return badRequest()
 
-    // Before printing: a label for a rack that is gone would be a piece nowhere.
-    const { data: listed, error: rackError } = await supabase
-      .from('stock_racks').select('id').eq('name', rack).maybeSingle()
-    if (rackError) return databaseError(rackError, FAILURE)
-    if (!listed) return conflict(`El rack ${rack} no está en la lista`)
-
-    const { data: printed, error: printError } = await supabase.rpc('print_stock_labels', {
+    const { data, error } = await supabase.rpc('register_stock_piece', {
       p_product_code_id: product_code_id,
-      p_quantity: 1,
-      p_batch_id: request_id,
-    })
-    if (printError) {
-      return databaseError(printError, FAILURE, { notFound: 'El producto no existe o está archivado' })
-    }
-    const [piece] = printed as StockPiece[]
-
-    const { data: placed, error: scanError } = await supabase.rpc('scan_stock_piece_in', {
-      p_piece_id: piece.id,
       p_rack: rack,
-      p_scan_id: placingId(request_id),
-      p_confirm: null,
+      p_request_id: request_id,
+      p_placement_id: placingId(request_id),
     })
-    const answer = placed as ScanInResponse | null
-    if (scanError || answer?.result !== 'added') {
-      if (scanError) console.error(FAILURE, scanError)
-      // Printed, but not in the rack: it waits in Etiquetas QR, to be scanned.
-      return conflict(`La etiqueta ${piece.id} se creó, pero no quedó en el rack ${rack}. Escanéala para agregarla.`)
+    if (error) {
+      return databaseError(error, FAILURE, {
+        notFound: 'El producto no existe o está archivado',
+        reference: conflict(`El rack ${rack} no está en la lista`),
+        conflict: 'La solicitud ya se usó con otros datos. Revisa las etiquetas antes de continuar.',
+      })
     }
 
-    return NextResponse.json({ piece: answer.piece }, { status: 201 })
+    return NextResponse.json({ piece: data as StockPiece }, { status: 201 })
   } catch (error) {
     console.error(FAILURE, error)
     return NextResponse.json({ error: FAILURE }, { status: 500 })

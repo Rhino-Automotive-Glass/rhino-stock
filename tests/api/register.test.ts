@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { APP, ARCHIVED_PRODUCT_ID, PRODUCT, asRole, post, printLabels, resetRacks, signIn, sql } from './session.ts'
+import { APP, ARCHIVED_PRODUCT_ID, PRODUCT, asRole, actorId, post, printLabels, resetRacks, signIn, sql } from './session.ts'
 
 const register = (extra: object = {}) =>
-  post({ product_code_id: PRODUCT.id, rack: 'a14', request_id: randomUUID(), ...extra })
+  post({ actor_id: actorId(), product_code_id: PRODUCT.id, rack: 'a14', request_id: randomUUID(), ...extra })
 const rackId = (name: string) => sql(`SELECT id FROM public.stock_racks WHERE name = '${name}'`)
 const putIn = (id: number, rack: string) =>
   asRole('editor', `SELECT public.scan_stock_piece_in(${id}, '${rack}', gen_random_uuid())`)

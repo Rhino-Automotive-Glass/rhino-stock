@@ -93,10 +93,17 @@ needs `approve` too, so editors cannot change it.
 | `stock_piece_counts` (view) | Pieces per product and place, for Inventario and the rack map. |
 
 The app can only **read** the piece tables. Every change goes through a database function
-(`print_stock_labels`, `scan_stock_piece_in`, `pick_up_stock_pieces`, `put_down_stock_pieces`,
+(`print_stock_labels`, `register_stock_piece`, `scan_stock_piece_in`, `pick_up_stock_pieces`, `put_down_stock_pieces`,
 `scan_stock_pieces_out`, `correct_stock_piece_product`, `reprint_stock_label`, `cancel_stock_label`).
 Each one checks the permission, locks the pieces, and recognises a repeated request by its `scan_id`,
 so a double tap or a lost answer never counts a piece twice, even with several phones scanning at once.
+
+Manual counts are read through `stock_manual_counts()`. PostgreSQL masks each count independently and
+assigns the second counter from the signed session. Base-table reads are limited to the row ID.
+
+The piece and batch printing routes compare `actor_id` with the signed-in user before writing. Screen
+pickups also send `rack_id`, checked while the pieces are locked. New registrations print and place in
+one transaction. Pending print IDs stay in the current tab per user until the print page opens.
 
 ### Where the code is
 
@@ -163,6 +170,10 @@ objects have `stock` or `rack` in their names.
   `search_path` and run only for signed-in users.
 
 ### Releasing
+
+For the stock integrity update, apply `20261219000001_stock_integrity.sql` manually just before the
+matching deployment. Coordinate a short pause in warehouse work. The old app reads raw manual counts
+and cannot supply the new rack ID. Have users finish pending work first and reload open tabs afterward.
 
 Pull request → Vercel preview check → merge to `main` → production. The app has no CI of its own: run
 the tests above before merging.

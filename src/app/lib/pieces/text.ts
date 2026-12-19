@@ -128,6 +128,7 @@ export function describePickUp(scan: QueuedScan<PickUpResponse>): Line {
     case 'picked_up': return { tone: 'ok', text: `✓ ${piece} levantada de ${answer.rack}` }
     case 'taken': return { tone: 'ok', text: `✓ ${piece} tomada de ${answer.mano}` }
     case 'in_your_hand': return { tone: 'ok', text: `${piece} ya estaba en tu mano` }
+    case 'changed_rack': return { tone: 'alert', text: `⚠ ${number} cambió de rack: está en ${answer.rack}` }
     case 'held_by_other': return { tone: 'alert', text: `⚠ ${number} está en la mano de ${answer.mano}` }
     case 'not_in_stock': return { tone: 'alert', text: `⚠ ${number} todavía no está en un rack: regístrala en Entrada` }
     case 'already_out': return { tone: 'alert', text: `⚠ ${number} ya salió del stock` }

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { APP, ARCHIVED_PRODUCT_ID, OTHER_PRODUCT, PRODUCT, asRole, post, printLabels, signIn, sql } from './session.ts'
+import { APP, ARCHIVED_PRODUCT_ID, OTHER_PRODUCT, PRODUCT, asRole, actorId, post, printLabels, signIn, sql } from './session.ts'
 
 const print = (extra: object = {}) =>
-  post({ product_code_id: PRODUCT.id, quantity: 2, batch_id: randomUUID(), ...extra })
+  post({ actor_id: actorId(), product_code_id: PRODUCT.id, quantity: 2, batch_id: randomUUID(), ...extra })
 const pieceCount = () => Number(sql('SELECT count(*) FROM public.stock_pieces'))
 
 test('printing returns the new pieces, once per batch', async () => {
@@ -91,7 +91,7 @@ test('only roles with the permission can print, reprint or cancel', async () => 
     assert.equal((await as(`/api/labels/${piece}/reprint`, post({ scan_id: randomUUID() }))).status, 403, `${role} reprint`)
   }
   for (const role of ['super_admin', 'admin'] as const) {
-    assert.equal((await (await signIn(role))('/api/labels', print({ quantity: 1 }))).status, 201, role)
+    assert.equal((await (await signIn(role))('/api/labels', print({ quantity: 1, actor_id: actorId(role) }))).status, 201, role)
   }
   const signedOut = await fetch(`${APP}/api/labels`, { ...print(), redirect: 'manual' })
   assert.notEqual(signedOut.status, 201)

@@ -1,23 +1,15 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useState } from "react";
+import { usePrintOrder } from "./usePrintOrder";
 import { EtiquetadoSearch } from "@/components/inventory/EtiquetadoSearch";
-import { postJson } from "@/app/lib/pieces/client";
-import type { StockPiece } from "@/types/pieces";
 import { ErrorMessage } from "./ErrorMessage";
 
-export function LabelForm() {
-  const router = useRouter();
+export function LabelForm({ userId }: { userId: string }) {
+  const { submit, recovery, busy, error } = usePrintOrder(userId, null);
   const [code, setCode] = useState("");
   const [product, setProduct] = useState<{ id: string; code: string } | null>(null);
   const [quantity, setQuantity] = useState("1");
-  const [isPrinting, setIsPrinting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  // The same order sent twice, by a double tap or after a lost answer, keeps its
-  // batch and gets the same labels. Another product or quantity is a new order.
-  const order = useRef({ key: "", batchId: "" });
 
   const handleCodeChange = useCallback((value: string) => {
     setCode(value);
@@ -29,28 +21,7 @@ export function LabelForm() {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!product || !isValid) return;
-
-    const key = `${product.id} ${pieces}`;
-    if (order.current.key !== key) order.current = { key, batchId: crypto.randomUUID() };
-    const { batchId } = order.current;
-
-    setIsPrinting(true);
-    setError(null);
-    const saved = await postJson<{ pieces: StockPiece[] }>("/api/labels", {
-      product_code_id: product.id,
-      quantity: pieces,
-      batch_id: batchId,
-    });
-
-    if (!saved.ok) {
-      setIsPrinting(false);
-      setError(saved.message);
-      return;
-    }
-
-    order.current = { key: "", batchId: "" };
-    router.push(`/etiquetas/imprimir?lote=${batchId}`);
+    if (product && isValid) await submit(product, pieces);
   };
 
   return (
@@ -58,6 +29,7 @@ export function LabelForm() {
       <h3 id="imprimir-titulo" className="font-semibold text-gray-900 dark:text-white">
         Imprimir etiquetas nuevas
       </h3>
+      {recovery}
       {error && <ErrorMessage>{error}</ErrorMessage>}
 
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_auto] sm:items-end">
@@ -93,8 +65,8 @@ export function LabelForm() {
           />
         </div>
 
-        <button type="submit" disabled={!isValid || isPrinting} className="btn btn-primary btn-md w-full sm:w-auto">
-          {isPrinting ? "Creando etiquetas..." : "Imprimir"}
+        <button type="submit" disabled={!isValid || busy} className="btn btn-primary btn-md w-full sm:w-auto">
+          {busy ? "Creando etiquetas..." : "Imprimir"}
         </button>
       </div>
       <p className="text-xs text-gray-500 dark:text-gray-400">

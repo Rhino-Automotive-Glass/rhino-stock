@@ -69,6 +69,7 @@ sql -o /dev/null -f tests/db/stock_pieces.sql
 sql -o /dev/null -f tests/db/stock_racks.sql
 sql -o /dev/null -f tests/db/label_corrections.sql
 sql -o /dev/null -f tests/db/move_pieces.sql
+sql -o /dev/null -f tests/db/integrity.sql
 
 # Two phones at once. The first session keeps its transaction open for a
 # second, so the other one really does arrive in the middle of it.
@@ -101,7 +102,7 @@ expect "two phones, one piece: counted once" \
 # Two people pick up the same piece at once: the first has it, and the
 # second, who scanned it, takes it from that hand. Never two holders, never none.
 as_admin="SET request.jwt.claims = '{\"sub\": \"00000000-0000-4000-8000-000000000002\", \"email\": \"admin@example.test\", \"role\": \"authenticated\"}'; SET ROLE authenticated;"
-pick() { echo "SELECT public.pick_up_stock_pieces(ARRAY[$piece]::bigint[], gen_random_uuid(), $1) -> 'pieces' -> 0 ->> 'result'"; }
+pick() { echo "SELECT public.pick_up_stock_pieces(ARRAY[$piece]::bigint[], gen_random_uuid(), $1, (SELECT id FROM public.stock_racks WHERE name='A14')) -> 'pieces' -> 0 ->> 'result'"; }
 sql -At -c "$as_editor BEGIN; $(pick true); SELECT pg_sleep(1); COMMIT;" >"$OUT/a" &
 sleep 0.4
 sql -At -c "$as_admin $(pick true);" >"$OUT/b"
@@ -121,5 +122,12 @@ expect "two windows, one piece: first" "$(sed -n 1p "$OUT/a")" picked_up
 expect "two windows, one piece: second is told" "$(sed -n 1p "$OUT/b")" held_by_other
 expect "two windows, one piece: one holder" \
   "$(sql -At -c "SELECT status || '@' || holder FROM public.stock_pieces WHERE id = $piece")" in_hand@editor@example.test
+
+# Registration is a single transaction, including two concurrent submissions.
+register="SELECT id FROM public.register_stock_piece('10000000-0000-4000-8000-000000000001', 'B35', '30000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002')"
+both "$register" "$register"
+expect "concurrent registration: same piece" "$(sed -n 1p "$OUT/b")" "$(sed -n 1p "$OUT/a")"
+expect "concurrent registration: one entry" \
+  "$(sql -At -c "SELECT count(*) FROM public.stock_piece_events WHERE scan_id='30000000-0000-4000-8000-000000000002' AND action='scanned_in'")" 1
 
 echo "[test-db] All database checks passed."

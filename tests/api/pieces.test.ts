@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { APP, PRODUCT, asRole, post, printLabels, signIn, sql } from './session.ts'
+import { APP, PRODUCT, asRole, actorId, post, printLabels, signIn, sql } from './session.ts'
 
 const scanIn = (pieceId: unknown, extra: object = {}) =>
-  post({ piece_id: pieceId, rack: 'a14', scan_id: randomUUID(), ...extra })
+  post({ actor_id: actorId(), piece_id: pieceId, rack: 'a14', scan_id: randomUUID(), ...extra })
 
 test('scanning in: added once, then a duplicate that says who and where', async () => {
   const editor = await signIn('editor')
@@ -20,7 +20,7 @@ test('scanning in: added once, then a duplicate that says who and where', async 
   assert.equal(retried.result, 'added', 'the same request again is a retry, not a duplicate')
 
   const admin = await signIn('admin')
-  const again = await admin('/api/pieces/in', scanIn(piece))
+  const again = await admin('/api/pieces/in', scanIn(piece, { actor_id: actorId('admin') }))
   assert.equal(again.status, 200)
   const duplicate = await again.json()
   assert.deepEqual([duplicate.result, duplicate.last.actor, duplicate.last.ubicacion],
@@ -74,7 +74,7 @@ test('only roles with the permission can scan in', async () => {
 })
 
 const scanOut = (pieceIds: unknown, extra: object = {}) =>
-  post({ piece_ids: pieceIds, reason: 'sold', scan_id: randomUUID(), ...extra })
+  post({ actor_id: actorId(), piece_ids: pieceIds, reason: 'sold', scan_id: randomUUID(), ...extra })
 const states = (ids: number[]) =>
   sql(`SELECT string_agg(concat_ws('@', status, ubicacion), ',' ORDER BY id) FROM public.stock_pieces WHERE id IN (${ids})`)
 const rack = (id: number) => asRole('admin', `SELECT public.scan_stock_piece_in(${id}, 'A14', gen_random_uuid())`)

@@ -211,7 +211,7 @@ export function ScanIn({
           {isLookingIn && rackId !== undefined && (
             <RackDialog rackId={rackId} name={rack} onClose={() => setIsLookingIn(false)} />
           )}
-          {canPrint && <NewPiece key={rack} rack={rack} />}
+          {canPrint && <NewPiece key={`${userId}:${rack}`} rack={rack} userId={userId} />}
         </div>
       )}
 

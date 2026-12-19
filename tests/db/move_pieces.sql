@@ -17,7 +17,7 @@ END $$;
 
 CREATE FUNCTION pg_temp.pick(piece bigint, scan uuid DEFAULT gen_random_uuid(), scanned boolean DEFAULT true) RETURNS text
 LANGUAGE sql AS $$
-  SELECT public.pick_up_stock_pieces(ARRAY[piece], scan, scanned) -> 'pieces' -> 0 ->> 'result';
+  SELECT public.pick_up_stock_pieces(ARRAY[piece], scan, scanned, (SELECT id FROM public.stock_racks WHERE name = 'A14')) -> 'pieces' -> 0 ->> 'result';
 $$;
 
 CREATE FUNCTION pg_temp.put(pieces bigint[], rack text, scan uuid DEFAULT gen_random_uuid()) RETURNS text
@@ -80,11 +80,12 @@ BEGIN
   PERFORM pg_temp.act_as('editor');
   PERFORM pg_temp.eq('screen does not take from a hand', pg_temp.pick(piece, gen_random_uuid(), false), 'held_by_other');
   PERFORM pg_temp.eq('answer says who has it',
-    public.pick_up_stock_pieces(ARRAY[piece], gen_random_uuid(), false) -> 'pieces' -> 0 ->> 'mano', 'admin@example.test');
+    public.pick_up_stock_pieces(ARRAY[piece], gen_random_uuid(), false, (SELECT id FROM public.stock_racks WHERE name = 'A14')) -> 'pieces' -> 0 ->> 'mano', 'admin@example.test');
   PERFORM pg_temp.eq('still with admin', pg_temp.state(piece), 'in_hand/admin@example.test');
   other := pg_temp.racked('B35');
   third := pg_temp.racked('B35');
-  answer := public.pick_up_stock_pieces(ARRAY[third, other, other], gen_random_uuid(), false);
+  answer := public.pick_up_stock_pieces(ARRAY[third, other, other], gen_random_uuid(), false,
+    (SELECT id FROM public.stock_racks WHERE name = 'B35'));
   PERFORM pg_temp.eq('each piece once, in number order',
     (SELECT string_agg((a ->> 'id') || ':' || (a ->> 'result'), ',') FROM jsonb_array_elements(answer -> 'pieces') a),
     other || ':picked_up,' || third || ':picked_up');

@@ -16,6 +16,11 @@ export const badRequest = (message = 'Datos no válidos') =>
 export const conflict = (message: string) =>
   NextResponse.json({ error: message }, { status: 409 })
 
+// A pending action belongs to the user who started it. The session can change
+// in another tab before a retry. Never use the request's ID as authentication.
+export const sessionChanged = () =>
+  conflict('Cambió la sesión. Vuelve a iniciar sesión con tu cuenta y recarga la página.')
+
 // Database errors go to the server log, never to the user. The stock functions
 // refuse with a few known codes; `explain` gives those their own message.
 export function databaseError(

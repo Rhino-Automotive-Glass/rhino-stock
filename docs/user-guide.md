@@ -38,7 +38,11 @@ In **Racks**, tab **Entrada**, tap the rack on the map, then **"Agregar piezas a
 
 **A new piece with no label yet — "Pieza nueva":** type the product code, pick it from the list, and tap
 **"Registrar e imprimir etiqueta"**. The label is printed and the piece is placed in that rack in one step.
-The print page opens; its back button returns to the same rack.
+The print page opens. Its back button returns to the same rack.
+
+If the connection drops before the print page opens, return to that rack in the same browser tab
+and tap **"Retomar impresión"**. This also works for batches in Etiquetas QR. Keep the tab open
+until printing resumes. On a shared phone, sign back in with the original account first.
 
 **A piece that already has a label — "¿Ya tiene etiqueta?":** point the camera at the QR code, or type the
 label number. The phone beeps and asks **"¿Agregar RQ00003GT No. 000123 al rack A14?"**:
