@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { formatPieceNumber } from '../../src/app/lib/pieces/labels.ts'
 import { PRODUCT, asRole, printLabels, resetRacks, sql } from '../api/session.ts'
-import { chooseRack, rackButton, rackPicker, signInAs, stubProductSearch } from './helpers.ts'
+import { chooseRack, rackButton, rackPicker, signInAs } from './helpers.ts'
 
 const bar = (page: Page) => page.getByRole('navigation', { name: 'Principal' })
 const dialog = (page: Page) => page.getByRole('dialog')
@@ -101,7 +101,6 @@ test('an editor adds from the racks map, without the tools that change racks', a
 
 test('a new piece: pick the product, its label is printed and it is already in the rack', async ({ page, context }) => {
   await signInAs(context, 'editor')
-  await stubProductSearch(page)
   await page.goto('/racks')
   await expect(page.getByLabel('Producto', { exact: true })).toHaveCount(0)
   await chooseRack(page, 'A14')
@@ -125,7 +124,6 @@ test('a new piece: pick the product, its label is printed and it is already in t
 
 test('a rack deleted while registering: nothing is printed, and it says so', async ({ page, context }) => {
   await signInAs(context, 'editor')
-  await stubProductSearch(page)
   await page.goto('/racks?rack=A14')
   await page.getByLabel('Producto').fill('RQ0000')
   await page.getByRole('option', { name: /RQ00003GT/ }).click()
@@ -247,7 +245,6 @@ for (const width of [390, 1280]) {
 
 test('a lost registration reply survives reload and a second identical piece still gets a new label', async ({ page, context }) => {
   await signInAs(context, 'editor')
-  await stubProductSearch(page)
   await page.goto('/racks?rack=A14')
   const submit = async () => {
     await page.getByLabel('Producto', { exact: true }).fill('RQ0000')

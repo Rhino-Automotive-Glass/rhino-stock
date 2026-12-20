@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { pieceUrl } from '../../src/app/lib/pieces/labels.ts'
 import { PRODUCT, asRole, printLabels, sql } from '../api/session.ts'
-import { readQrCodes, signInAs, stubProductSearch } from './helpers.ts'
+import { readQrCodes, signInAs } from './helpers.ts'
 
 const today = new Intl.DateTimeFormat('es-MX', {
   day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Mexico_City',
@@ -19,7 +19,6 @@ test.beforeEach(async ({ page }) => {
 
 test('an editor prints three labels, once, even with a double click', async ({ page, context }) => {
   await signInAs(context, 'editor')
-  await stubProductSearch(page)
   await page.goto('/etiquetas')
 
   const print = page.getByRole('button', { name: 'Imprimir' })
@@ -59,7 +58,6 @@ test('an editor prints three labels, once, even with a double click', async ({ p
 
 test('changing the order after a failed print makes new labels, not the old ones', async ({ page, context }) => {
   await signInAs(context, 'editor')
-  await stubProductSearch(page)
   // The labels are made, but the answer never reaches the browser.
   await page.route('**/api/labels', async (route) => { await route.fetch(); await route.abort() }, { times: 1 })
   await page.goto('/etiquetas')
@@ -165,7 +163,6 @@ test('reprinting keeps the number and is recorded', async ({ page, context }) =>
 
 test('only the original user can resume a lost batch after reload', async ({ page, context }) => {
   await signInAs(context, 'editor')
-  await stubProductSearch(page)
   await page.route('**/api/labels', async (route) => { await route.fetch(); await route.abort() }, { times: 1 })
   await page.goto('/etiquetas')
   await page.getByLabel('Producto').fill('RQ0000')

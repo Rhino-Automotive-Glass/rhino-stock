@@ -1,5 +1,6 @@
 import type { createClient } from '@/app/lib/supabase/server'
 import { allPages } from '@/app/lib/supabase/pages'
+import { pieceOrCodePrefix } from '@/app/lib/pieces/label-lists'
 import {
   ACTION_GROUPS,
   periodBounds,
@@ -34,7 +35,10 @@ function filtered(supabase: Client, filters: Filters, now: Date, before: number 
   }
   if (filters.q) {
     const search = searchQuery(filters.q)
-    query = 'number' in search ? query.eq('piece_id', search.number) : query.ilike('stock_pieces.etiquetado', `%${search.code}%`)
+    if ('code' in search) query = query.ilike('stock_pieces.etiquetado', `%${search.code}%`)
+    else if (!('codePrefix' in search)) query = query.eq('piece_id', search.number)
+    // The piece, or a product code that starts with the digits: one filter on the joined piece.
+    else query = query.or(pieceOrCodePrefix(search), { referencedTable: 'stock_pieces' })
   }
   return query.order('id', { ascending: false })
 }

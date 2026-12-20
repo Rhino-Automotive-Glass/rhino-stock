@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { formatPieceNumber, pieceUrl } from '../../src/app/lib/pieces/labels.ts'
 import { OTHER_PRODUCT, PRODUCT, asRole, printLabels, sql } from '../api/session.ts'
-import { chooseRack, listen, rackPicker, signInAs, stubProductSearch } from './helpers.ts'
+import { chooseRack, listen, rackPicker, signInAs } from './helpers.ts'
 import { launchWithCamera } from './qr-video.ts'
 
 const no = (id: number) => `No. ${formatPieceNumber(id)}`
@@ -593,7 +593,6 @@ async function correctTo(page: Page, code: string) {
 test.describe('a label printed for another product', () => {
   test.beforeEach(async ({ page, context }) => {
     await signInAs(context, 'editor')
-    await stubProductSearch(page)
     await page.goto('/')
     await chooseRack(page, 'A14')
   })

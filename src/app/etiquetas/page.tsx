@@ -8,7 +8,7 @@ import { LabelLists, type LabelList } from "@/components/pieces/LabelLists";
 import { SearchIcon } from "@/components/racks/icons";
 import { createClient } from "@/app/lib/supabase/server";
 import { getCurrentUser } from "@/app/lib/auth/user";
-import { parseLabelSearch } from "@/app/lib/pieces/label-lists";
+import { parseLabelSearch, pieceOrCodePrefix } from "@/app/lib/pieces/label-lists";
 import type { ListedLabel } from "@/components/pieces/LabelDialog";
 import type { StockPiece } from "@/types/pieces";
 
@@ -42,8 +42,9 @@ export default async function LabelsPage({ searchParams }: { searchParams: Promi
       .in("status", statuses)
       .order("id", { ascending: false })
       .limit(LOAD_LIMIT);
-    if (search && "number" in search) query = query.eq("id", search.number);
     if (search && "code" in search) query = query.ilike("etiquetado", `%${escapeLike(search.code)}%`);
+    else if (search && "codePrefix" in search) query = query.or(pieceOrCodePrefix(search));
+    else if (search) query = query.eq("id", search.number);
 
     const { data, count, error } = await query;
     if (error) {

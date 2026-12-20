@@ -122,7 +122,8 @@ test('values in a PostgREST filter are quoted, so they cannot add conditions', (
 })
 
 test('the search is a piece number or a product', () => {
-  assert.deepEqual(searchQuery('123'), { number: 123 })
+  assert.deepEqual(searchQuery('123'), { number: 123, codePrefix: '123' })
+  assert.deepEqual(searchQuery('000123'), { number: 123, codePrefix: '000123' })
   assert.deepEqual(searchQuery('No. 000123'), { number: 123 })
   assert.deepEqual(searchQuery('rq0003'), { code: 'RQ0003' })
   assert.deepEqual(searchQuery('50%_off'), { code: '50\\%\\_OFF' })

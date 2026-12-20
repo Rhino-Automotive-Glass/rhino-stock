@@ -72,7 +72,8 @@ export function EtiquetadoSearch({
         );
 
         if (!response.ok) {
-          throw new Error("Error al buscar productos");
+          const body = await response.json().catch(() => null);
+          throw new Error(typeof body?.error === "string" ? body.error : "Error al buscar productos");
         }
 
         const data = await response.json();

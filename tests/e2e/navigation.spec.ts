@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { PRODUCT, asRole, printLabels, sql } from '../api/session.ts'
-import { chooseRack, signInAs, stubProductSearch } from './helpers.ts'
+import { chooseRack, signInAs } from './helpers.ts'
 
 const bar = (page: Page) => page.getByRole('navigation', { name: 'Principal' })
 
@@ -52,7 +52,6 @@ test('the print sheet and the page of a piece are not dead ends', async ({ page,
 
 test('from a new label to the stock list', async ({ page, context }) => {
   await signInAs(context, 'editor')
-  await stubProductSearch(page)
   await page.goto('/etiquetas')
   await page.getByLabel('Producto').fill('RQ0000')
   await page.getByRole('option', { name: /RQ00003GT/ }).click()
