@@ -1,65 +1,37 @@
 import { createClient } from '@/app/lib/supabase/server'
+import { getCurrentUser } from '@/app/lib/auth/user'
+import { NOT_CONFIGURED, parseProductSearch, toProductResults } from '@/app/lib/inventory/product-search'
+import { badRequest, databaseError, forbidden, unauthorized } from '@/app/lib/inventory/responses'
 import { NextResponse } from 'next/server'
 
-const EXTERNAL_API_URL = 'https://code.app.rhinoautoglass.mx/api/products/search'
-
+/**
+ * Products to pick for a manual count, a label or a correction: active
+ * products whose code starts with the text (or, in a standalone installation,
+ * whose barcode is the text). Answered by this installation's database through
+ * `search_stock_products`, which checks the permission again; no other
+ * application is called and no token leaves this server.
+ */
 export async function GET(request: Request) {
-  const supabase = await createClient()
-
-  // Verify user is authenticated
-  const { data: { user } } = await supabase.auth.getUser()
-
-  if (!user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
-  // Retrieve session for the access token needed by the external API
-  const { data: { session } } = await supabase.auth.getSession()
-
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
-  // Get query parameters
-  const { searchParams } = new URL(request.url)
-  const q = searchParams.get('q')
-  const limit = searchParams.get('limit') || '50'
-
-  if (!q || q.trim().length === 0) {
-    return NextResponse.json(
-      { error: 'Query parameter "q" is required' },
-      { status: 400 }
-    )
-  }
-
   try {
-    // Call external API with Bearer token
-    const response = await fetch(
-      `${EXTERNAL_API_URL}?q=${encodeURIComponent(q)}&limit=${limit}`,
-      {
-        headers: {
-          'Authorization': `Bearer ${session.access_token}`,
-          'Content-Type': 'application/json',
-        },
-      }
-    )
+    const supabase = await createClient()
+    const { userId, permissions } = await getCurrentUser(supabase)
 
-    if (!response.ok) {
-      const errorText = await response.text()
-      console.error('External API error:', response.status, errorText)
-      return NextResponse.json(
-        { error: 'Failed to fetch products' },
-        { status: response.status }
-      )
+    if (!userId) return unauthorized()
+    if (!permissions.canCreate && !permissions.canAdjust && !permissions.canPrint) return forbidden()
+
+    const search = parseProductSearch(new URL(request.url).searchParams)
+    if ('error' in search) return badRequest(search.error)
+
+    const { data, error } = await supabase.rpc('search_stock_products', { p_query: search.query, p_limit: search.limit })
+    if (error?.code === '55000') {
+      console.error('Product search is not configured', error)
+      return NextResponse.json({ error: NOT_CONFIGURED }, { status: 503 })
     }
+    if (error) return databaseError(error, 'Error al buscar productos')
 
-    const data = await response.json()
-    return NextResponse.json(data)
-  } catch (error) {
-    console.error('Proxy error:', error)
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    )
+    const results = toProductResults(data)
+    return NextResponse.json({ results, count: results.length, query: search.query })
+  } catch {
+    return NextResponse.json({ error: 'Error al buscar productos' }, { status: 500 })
   }
 }

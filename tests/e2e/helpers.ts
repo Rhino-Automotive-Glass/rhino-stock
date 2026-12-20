@@ -1,7 +1,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader'
-import { OTHER_PRODUCT, PRODUCT, signInCookies, type Role } from '../api/session.ts'
+import { signInCookies, type Role } from '../api/session.ts'
 
 export async function signInAs(context: BrowserContext, role: Role) {
   const cookies = await signInCookies(role)
@@ -10,18 +10,6 @@ export async function signInAs(context: BrowserContext, role: Role) {
     cookies.map(({ name, value }) => ({ name, value: encodeURIComponent(value), url: 'http://localhost:3100' }))
   )
 }
-
-const PRODUCTS = [
-  { id: PRODUCT.id, code: PRODUCT.code, description: 'Quemacocos de prueba', verified: true },
-  { id: OTHER_PRODUCT.id, code: OTHER_PRODUCT.code, description: 'Parabrisas de prueba', verified: true },
-]
-
-/** The real search asks Rhino Code in production; tests answer with the local products. */
-export const stubProductSearch = (page: Page) =>
-  page.route('**/api/inventory/search?*', (route) => {
-    const typed = (new URL(route.request().url()).searchParams.get('q') ?? '').toUpperCase()
-    return route.fulfill({ json: { results: PRODUCTS.filter(({ code }) => code.includes(typed)) } })
-  })
 
 prepareZXingModule({
   overrides: { wasmBinary: readFileSync('node_modules/zxing-wasm/dist/reader/zxing_reader.wasm').buffer as ArrayBuffer },

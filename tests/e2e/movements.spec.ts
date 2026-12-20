@@ -135,6 +135,32 @@ test('filters narrow the list, live in the URL, and cannot be bent', async ({ pa
   }
 })
 
+test('digits find the piece and the numeric product codes that start with them; "No." only the piece', async ({ page, context }) => {
+  // Product 000123 (numeric code, leading zeros) exists in every test database.
+  const [numeric] = asRole('editor', `SELECT id FROM public.print_stock_labels('10000000-0000-4000-8000-000000000004', 1, gen_random_uuid())`)
+    .split('\n').map(Number)
+  const [other] = printOther(1)
+  await signInAs(context, 'admin')
+  const search = async (text: string) => {
+    await page.goto(`/movimientos?q=${encodeURIComponent(text)}`)
+    await expect(filters(page).getByLabel('No. de pieza o producto')).toHaveValue(text)
+  }
+  const only = async (id: number, code: string) => {
+    await expect(rows(page)).toHaveCount(1)
+    await expect(rows(page).first()).toContainText(no(id))
+    await expect(rows(page).first()).toContainText(code)
+  }
+
+  await search('000')
+  await only(numeric, '000123')
+  await search(String(other))
+  await only(other, OTHER_PRODUCT.code)
+  await search(no(numeric))
+  await only(numeric, '000123')
+  await search('No. 000')
+  await expect(rows(page)).toHaveCount(0)
+})
+
 test('a period of dates, and "Hoy"', async ({ page, context }) => {
   const [old, recent] = printLabels(2)
   sql(`UPDATE public.stock_piece_events SET created_at = '2026-11-02 18:00:00+00' WHERE piece_id = ${old}`)

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { formatPieceNumber } from '../../src/app/lib/pieces/labels.ts'
 import { OTHER_PRODUCT, PRODUCT, asRole, printLabels, sql } from '../api/session.ts'
-import { signInAs, stubProductSearch } from './helpers.ts'
+import { signInAs } from './helpers.ts'
 
 const no = (id: number) => `No. ${formatPieceNumber(id)}`
 const free = (page: Page) => page.getByRole('region', { name: 'Libres para usar' })
@@ -99,7 +99,6 @@ test('correcting the product of a label, then printing it again', async ({ page,
   const [id] = printLabels(1)
   putIn(id, 'A14')
   await signInAs(context, 'editor')
-  await stubProductSearch(page)
   await page.goto('/etiquetas')
   await chips(used(page)).first().click()
   const label = page.getByRole('dialog')
@@ -122,7 +121,6 @@ test('correcting the product of a label, then printing it again', async ({ page,
 test('choosing the product it already has changes nothing', async ({ page, context }) => {
   const [id] = printLabels(1)
   await signInAs(context, 'editor')
-  await stubProductSearch(page)
   await page.goto('/etiquetas')
   await chips(free(page)).first().click()
   const label = page.getByRole('dialog')
@@ -147,7 +145,6 @@ test('the page of a piece corrects its product and shows it in its history', asy
   await expect(correct).toHaveCount(0)
 
   await signInAs(context, 'editor')
-  await stubProductSearch(page)
   await page.goto(`/p/${sold}`)
   await expect(page.getByTestId('status')).toHaveText('Vendida')
   await expect(correct).toHaveCount(0)

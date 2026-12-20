@@ -33,11 +33,18 @@ BEGIN
   END LOOP;
 END $$;
 
-INSERT INTO public.product_codes (id, product_code_data, description_data, status)
+INSERT INTO public.product_codes (id, product_code_data, description_data, status, verified)
 VALUES
-  ('10000000-0000-4000-8000-000000000001', '{"generated": "RQ00003GT"}', '{"generated": "Quemacocos de prueba"}', 'active'),
-  ('10000000-0000-4000-8000-000000000002', '{"generated": "RQ00009GT"}', '{"generated": "Producto archivado"}', 'archived'),
-  ('10000000-0000-4000-8000-000000000003', '{"generated": "RS00170GT"}', '{"generated": "Parabrisas de prueba"}', 'active');
+  ('10000000-0000-4000-8000-000000000001', '{"generated": "RQ00003GT"}', '{"generated": "Quemacocos de prueba"}', 'active', true),
+  ('10000000-0000-4000-8000-000000000002', '{"generated": "RQ00009GT"}', '{"generated": "Producto archivado"}', 'archived', false),
+  ('10000000-0000-4000-8000-000000000003', '{"generated": "RS00170GT"}', '{"generated": "Parabrisas de prueba"}', 'active', true),
+  -- For the product search tests: numeric codes, leading zeros, wildcards.
+  ('10000000-0000-4000-8000-000000000004', '{"generated": "000123"}', '{"generated": "Código numérico con ceros"}', 'active', false),
+  ('10000000-0000-4000-8000-000000000005', '{"generated": "123"}', '{"generated": "Código numérico sin ceros"}', 'active', false),
+  ('10000000-0000-4000-8000-000000000006', '{"generated": "ABC-100"}', '{"generated": "Código alfanumérico"}', 'active', false),
+  ('10000000-0000-4000-8000-000000000007', '{"generated": "OLD-1"}', '{"generated": "Producto inactivo"}', 'archived', false),
+  ('10000000-0000-4000-8000-000000000008', '{"generated": "PCT%1"}', '{"generated": "Código con porcentaje"}', 'active', false),
+  ('10000000-0000-4000-8000-000000000009', '{"generated": "UND_1"}', '{"generated": "Código con guion bajo"}', 'active', false);
 
 INSERT INTO public.product_stock (etiquetado, ubicacion, unidades, etiquetado_por, ubicado_por, contado_por)
 VALUES ('RS00170GT', 'b35', 5, 'admin@example.test', 'admin@example.test', 'admin@example.test');

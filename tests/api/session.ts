@@ -1,12 +1,29 @@
 // Signed-in requests and direct SQL for the API and browser tests. Local only:
-// the addresses are fixed, and the password exists only in tests/db/seed.sql.
+// the addresses come from the local project's status and must be 127.0.0.1,
+// and the password exists only in the test fixtures.
 import { createServerClient } from '@supabase/ssr'
 import { getAuthCookieOptions } from '@rhino-automotive-glass/auth-ui/server'
 import { execFileSync } from 'node:child_process'
 
 export const APP = 'http://localhost:3100'
-const SUPABASE = 'http://127.0.0.1:59421'
-const DATABASE = 'postgresql://postgres:postgres@127.0.0.1:59422/postgres'
+// STOCK_STACK_DIR: another local test project (tests/standalone/env.sh sets it
+// to a Phase 1B customer environment). Default: the Rhino replay, tests/stack.
+const STACK = process.env.STOCK_STACK_DIR ?? 'tests/stack'
+if (!['tests/stack', 'tests/standalone/customer-a', 'tests/standalone/customer-b'].includes(STACK)) {
+  throw new Error(`Unknown test stack ${STACK}`)
+}
+let status: string | undefined
+/** A value of the local project's `supabase status`; only ever a local address. */
+function local(name: 'API_URL' | 'DB_URL' | 'ANON_KEY') {
+  status ??= execFileSync('supabase', ['status', '-o', 'env'], {
+    cwd: STACK, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+  })
+  const value = status.match(new RegExp(`^${name}="(.*)"$`, 'm'))![1]
+  if (name !== 'ANON_KEY' && !/^(http|postgresql):\/\/([^@/]*@)?127\.0\.0\.1:\d+(\/|$)/.test(value)) {
+    throw new Error(`Refusing ${name}: not a local address`)
+  }
+  return value
+}
 
 export const PRODUCT = { id: '10000000-0000-4000-8000-000000000001', code: 'RQ00003GT' }
 export const ARCHIVED_PRODUCT_ID = '10000000-0000-4000-8000-000000000002'
@@ -20,22 +37,16 @@ export type Role =
 export const actorId = (role: 'editor' | 'admin' | 'super_admin' = 'editor') =>
   '00000000-0000-4000-8000-00000000000' + { super_admin: 1, admin: 2, editor: 3 }[role]
 
-let anonKey: string | undefined
-function getAnonKey() {
-  anonKey ??= execFileSync('supabase', ['status', '-o', 'env'], {
-    cwd: 'tests/stack', encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
-  }).match(/^ANON_KEY="(.*)"$/m)![1]
-  return anonKey
-}
+const getAnonKey = () => local('ANON_KEY')
 
 /** Runs SQL on the local test database and returns the unaligned output. */
 export const sql = (query: string) =>
-  execFileSync('psql', [DATABASE, '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-c', query], { encoding: 'utf8' }).trim()
+  execFileSync('psql', [local('DB_URL'), '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-c', query], { encoding: 'utf8' }).trim()
 
 /** The session cookies the app itself would set after signing in. */
 export async function signInCookies(role: Role): Promise<{ name: string; value: string }[]> {
   const jar = new Map<string, string>()
-  const supabase = createServerClient(SUPABASE, getAnonKey(), {
+  const supabase = createServerClient(local('API_URL'), getAnonKey(), {
     cookieOptions: getAuthCookieOptions('localhost:3100'),
     cookies: {
       getAll: () => [...jar].map(([name, value]) => ({ name, value })),

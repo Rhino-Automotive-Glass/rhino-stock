@@ -28,7 +28,7 @@ QR label: printed, scanned into a rack, picked up and put down, handed over, sca
 
 | Term (UI / column) | Meaning |
 | --- | --- |
-| Producto / `etiquetado` | Product code from `product_codes` (Rhino Code), e.g. `RQ00003GT`. |
+| Producto / `etiquetado` | Product code, e.g. `RQ00003GT`. Read only through the product interface `private.stock_product(uuid)` / `private.stock_product_search(text, int)`: Rhino adapter over `product_codes` (Rhino Code), or `public.stock_products` in standalone installs. Never query `product_codes` from new code. |
 | Pieza, etiqueta / `stock_pieces.id` | One piece and its label; shown as `No. 000123`. |
 | Área / `stock_areas` | Zone holding racks. |
 | Rack / `stock_racks.name`, `ubicacion` | Trimmed, capitals, ≤ 40 chars, unique across areas. `stock_pieces.ubicacion` references it (`ON UPDATE CASCADE`). |
@@ -92,6 +92,18 @@ every change is an RPC (`print_stock_labels`, `register_stock_piece` (print and 
 `run.sh` takes Stock out of the production copy and replays every migration from `20261212000001`: do
 not add per-migration lines there.
 
+**Stock as a module (Phase 1B).** New customers get Stock from `supabase/module/` (baseline at
+`20261220000001` + product source + registration through Access's API) via `scripts/stock-db.sh`;
+later files in `supabase/migrations/` apply to them too. So a new migration must also:
+
+6. Work on both paths: touch only Stock objects, the Access contract and the product interface (a
+   product change goes into both adapters: `supabase/module/products/*.sql` and a Rhino migration).
+7. Pass `npm run test:standalone:db -- customer-a` and `-- customer-b`, and `npm run test:equivalence`;
+   if the catalog changed on purpose, regenerate `supabase/module/expected/catalog-*.txt`
+   (`stock-db.sh catalog` on fresh customers A and B) and review the diff.
+
+Never apply `supabase/module/` to the Rhino database (the installer refuses it). Docs: `docs/platform/`.
+
 ## UI conventions
 
 - Spanish with "tú", sentence case; errors say what to do. Scan texts live in
@@ -110,8 +122,13 @@ not add per-migration lines there.
 | `npm run test:api` | Routes, server on :3100 | same |
 | `npm run test:e2e` | Playwright; a recorded video is the camera | same + Chrome |
 
-Also `npm run lint`, `npx tsc --noEmit`, `npm run build`. Local users: `<role>@example.test`, password in
-`tests/db/seed.sql`. Stop the local database with `(cd tests/stack && supabase stop)`; it does not stop
+| `npm run test:standalone:{db,api,e2e} -- customer-a\|customer-b` | Same suites on a module installation (A: Rhino-compatible products, B: standalone) | Docker, `../rhino-access` |
+| `npm run test:integration` | Two customers isolated, real sign-ins, network guard | same |
+| `npm run test:equivalence`, `test:prereq`, `test:later-migrations`, `test:pathb-undo` | Baseline = replay, refusals, upgrades, Path B rollback | same |
+
+Also `npm run lint`, `npx tsc --noEmit`, `npm run build`. The product search is real in every suite
+(no stub): `search_stock_products` in the local database. Local users: `<role>@example.test`, password in
+`tests/db/seed.sql`. Stop the customer environments with `npm run db:stop -- customer-a` / `-- customer-b`. Stop the local database with `(cd tests/stack && supabase stop)`; it does not stop
 other projects' containers, but stopping Docker would.
 
 ## Common mistakes

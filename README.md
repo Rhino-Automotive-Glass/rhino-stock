@@ -78,7 +78,11 @@ needs `approve` too, so editors cannot change it.
 
 - **Next.js 16** (App Router, React 19, Tailwind 4) on **Vercel**. Merging to `main` deploys production.
 - **Supabase**, one project shared with the other Rhino apps (Access, Code, Origin, Plan, Catalog).
-  Products come from `product_codes` (Rhino Code); roles and permissions from Rhino Access.
+  Roles and permissions come from Rhino Access. Products come from `product_codes` (Rhino Code), read
+  only through Stock's product interface (`private.stock_product*`, migration `20261220000001`).
+- Stock is also an installable module for other customers, on top of a standalone Access database
+  (Phase 1B): `supabase/module/`, `scripts/stock-db.sh`, docs in `docs/platform/`, evidence in
+  `PHASE-1B-VERIFICATION.md`.
 - Sign-in comes from `@rhino-automotive-glass/auth-ui`, shared by every Rhino app (invite-only, one
   session across `*.app.rhinoautoglass.mx`). `src/proxy.ts` uses its `createAuthProxy`.
 
@@ -124,6 +128,9 @@ snapshot both rack IDs and areas. Returns resolve the most recent pickup by ID, 
 | `src/app/lib/racks/`, `src/app/lib/inventory/` | Racks and areas; manual counts. |
 | `src/components/` | UI, by section. |
 | `supabase/migrations/` | The SQL. Each file's header says when it was applied. |
+| `supabase/module/`, `scripts/stock-db.sh` | Stock as a module for a new customer database (baseline, product sources, registration, checks). |
+| `tests/standalone/` | Two disposable customer environments (A: Rhino-compatible products, B: standalone) and their tests. |
+| `docs/platform/` | Module architecture, Access contract, product interface, security, migration strategy. |
 | `docs/superpowers/specs/` | The design of each feature and the decisions behind it. |
 | `DESIGN-GUIDELINES.md` | Layout and spacing rules shared with rhino-origin. |
 
@@ -160,7 +167,27 @@ npm run test:e2e   # browser (Playwright), with a recorded video as the camera
 npm run lint && npx tsc --noEmit && npm run build
 ```
 
-The last three use the local Supabase in `tests/stack`, never production. They need Docker, the Supabase
+Product search (`/api/inventory/search`) is answered by the database (`search_stock_products`); the
+tests use it for real, nothing is stubbed.
+
+Standalone module (Phase 1B; two more local Supabase projects, ports 5961x and 5962x, plus a checkout
+of `rhino-access` next to this repo):
+
+```bash
+npm run test:standalone:db -- customer-b   # install Access + Stock, every DB suite (also customer-a)
+npm run test:standalone:api -- customer-b  # API suite against that installation
+npm run test:standalone:e2e -- customer-b  # browser suite against that installation
+npm run test:prereq                        # refusals without Access / without the registry
+npm run test:equivalence                   # Rhino replay vs module install, drift, determinism
+npm run test:integration                   # two customers, real sign-ins, network guard
+npm run test:later-migrations              # how installations take later migrations
+npm run test:pathb-undo                    # the rollback of 20261220000001 (on tests/stack)
+npm run db:stop -- customer-a && npm run db:stop -- customer-b
+```
+
+See `docs/platform/standalone-provisioning.md`.
+
+The Rhino tests above use the local Supabase in `tests/stack`, never production. They need Docker, the Supabase
 CLI, `psql`, Chrome, and `rhino-product-code-description` checked out next to this repo: its
 `supabase/e2e/schema.sql` is a copy of production's structure. That copy is refreshed from production
 now and then, so `tests/db/run.sh` first takes Stock out of it (`tests/db/without_stock.sql`) and then
@@ -178,6 +205,10 @@ objects have `stock` or `rack` in their names.
   `search_path` and run only for signed-in users.
 
 ### Releasing
+
+`20261220000001_stock_product_interface.sql` was applied in production on 2026-12-20, before the
+app version whose product search calls `search_stock_products` was deployed
+(`docs/platform/production-compatibility.md`).
 
 After `20261219000001_stock_integrity.sql`, apply `20261219000002_stock_movements_and_review.sql`
 manually before the matching deployment. Have users finish pending moves first and reload open tabs

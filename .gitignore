@@ -50,3 +50,7 @@ next-env.d.ts
 
 # QR reader, copied from node_modules by scripts/copy-wasm.mjs
 /public/zxing_reader.wasm
+
+# Phase 1B disposable environments: JWT signing keys, install state
+tests/standalone/*/supabase/signing_keys.json
+tests/standalone/.state/

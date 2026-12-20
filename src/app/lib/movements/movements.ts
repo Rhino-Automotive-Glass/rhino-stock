@@ -1,4 +1,5 @@
-import { formatPieceNumber, parseTypedPiece } from '../pieces/labels.ts'
+import { formatPieceNumber } from '../pieces/labels.ts'
+import { parseLabelSearch, type LabelSearch } from '../pieces/label-lists.ts'
 
 /** Movimientos: what happened to labelled pieces, from their history. Times are Mexico City's. */
 
@@ -169,10 +170,9 @@ export const actionLabel = (action: string) => LABELS[action] ?? { text: action,
 export const quoteFilter = (value: string) => `"${value.replace(/[\\"]/g, (character) => `\\${character}`)}"`
 
 /** A typed search: a piece number, or part of a product code (as an ilike pattern, its wildcards escaped). */
-export function searchQuery(text: string): { number: number } | { code: string } {
-  const number = parseTypedPiece(text)
-  if (number !== null) return { number }
-  return { code: text.trim().toUpperCase().replace(/[\\%_]/g, (character) => `\\${character}`) }
+export function searchQuery(text: string): LabelSearch {
+  const search = parseLabelSearch(text) ?? { code: '' }
+  return 'code' in search ? { code: search.code.replace(/[\\%_]/g, (character) => `\\${character}`) } : search
 }
 
 /** A place as the page and the CSV say it. */

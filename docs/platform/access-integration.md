@@ -1,0 +1,79 @@
+# Access ↔ Stock installation contract
+
+What Stock requires from Access, how it checks it, and what happens when it is missing.
+Access's side of the same contract: rhino-access `docs/platform/phase-1b-handoff.md` and
+`docs/platform/authorization-contract.md`.
+
+## Required Access version
+
+| Item | Value |
+|---|---|
+| Access baseline | `20261220002000` (`supabase/baseline/access.sql`) |
+| Minimum Access migration | `20261221000000_access_module_registry.sql` (registration API) |
+| Contract name recorded by Stock | `access-authorization-v1+registry-v1` |
+| Tested against | rhino-access `3f107aa` (Phase 1A merged; earlier runs: `31054b0` + the same files uncommitted). sha256 per file in `tests/standalone/.state/<env>.access` and in `PHASE-1B-VERIFICATION.md` |
+
+## What `checks/access-contract.sql` verifies
+
+Read-only, collects every problem before failing:
+
+- Supabase: `auth.users`, `auth.uid()`, `auth.jwt()`, `auth.role()`; roles `anon`, `authenticated`, `service_role`; schema `private`.
+- Access tables and the columns Stock reads: `roles(name, hierarchy_level)`, `user_roles(user_id, role_id)`, `permissions(app, action, resource)`, `role_permissions(role_id, permission_id)`, `user_permissions(user_id, permission_id, granted)`, `connected_apps(key, url, is_active)`.
+- Functions with exact signatures **and result types**:
+  `user_has_permission(text,text,text) → boolean`, `current_user_hierarchy_level() → integer`,
+  `get_my_permissions() → record`, `private.access_register_app(…) → boolean`,
+  `access_set_app_url(text,text)`, `access_set_app_active(text,boolean)`,
+  `access_register_permission(…, text[]) → boolean`, `access_grant_role_permissions(…) → integer`.
+- `EXECUTE` on the authorization functions for `authenticated`.
+- The six roles with hierarchy level ≥ 10 (Stock's read policies use level ≥ 10).
+- If Access's ledger `private.platform_migrations` exists: Access recorded at version ≥ `20261221000000`.
+
+On success it sets `stock.install.contract_ok` and records the observed contract (JSON) in
+`private.stock_module_state.access_contract`. On failure:
+
+```
+ERROR:  Stock cannot be installed: Access prerequisites are missing or incompatible
+DETAIL: <one line per problem>
+HINT:   Install Access (rhino-access, Phase 1A: baseline 20261220002000 and migration
+        20261221000000 or later) on this database first. See docs/platform/access-integration.md.
+```
+
+The baseline refuses to run unless the check passed in the same transaction, so the check cannot be
+skipped by running files by hand.
+
+## Run-time authorization
+
+Stock calls Access; it never decides who may do what by itself.
+
+| Stock needs | Access provides |
+|---|---|
+| "may this user print labels?" | `public.user_has_permission('stock', 'print', 'labels')` — role grants ∪ individual grants, minus explicit denials; no `super_admin` shortcut |
+| read access to inventory | policies `current_user_hierarchy_level() >= 10` (roleless users = 0 → nothing) |
+| the app's permission flags | `rpc('get_my_permissions')` → `stock.*` keys |
+| the actor's e-mail | `auth.jwt() ->> 'email'` (Supabase Auth) |
+
+### Users without a role
+
+Deliberate and unchanged: the app labels a roleless user "viewer" (`src/app/lib/auth/user.ts`), but
+the database gives them level 0 and no role grants, so they see no pieces, no history, no counts and
+can do nothing — unless an administrator grants them an individual permission, which Access honours
+(e.g. `stock.scan.inventory` lets them see racks and scan). Tested in
+`tests/standalone/db/registration.sql` and the API suite (`norole` gets 403 on product search).
+
+## Failure when prerequisites are missing
+
+| Case | Result | Test |
+|---|---|---|
+| Empty Supabase project | refused, nothing created | `npm run test:prereq` |
+| Access baseline without `20261221000000` | refused; DETAIL lists the missing registry functions; the hint names the migration | same |
+| No product source configured | installer refuses before connecting | same |
+| Product source `rhino` without `product_codes` | refused by the adapter guard | `products/rhino.sql` |
+| Access present but a function with another signature/result | refused, DETAIL shows expected vs found | `access-contract.sql` |
+
+## Known cross-module gap
+
+Access's own `tests/security.sql` rejects any view it has not reviewed, so on a combined Access +
+Stock database it stops at Stock's five (`security_invoker`) views. Access's hand-off anticipates
+this ("a combined installation needs Stock's own security check"). Run Access's check before
+installing modules, and `stock-db.sh security` after. A shared, per-module reviewed list is a
+Phase 1C item.

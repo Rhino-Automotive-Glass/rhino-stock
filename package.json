@@ -12,7 +12,22 @@
     "test": "node --test 'src/**/*.test.ts'",
     "test:db": "bash tests/db/run.sh",
     "test:api": "bash tests/api/run.sh",
-    "test:e2e": "bash tests/db/run.sh --load && playwright test"
+    "test:e2e": "bash tests/db/run.sh --load && playwright test",
+    "db:start": "bash tests/standalone/env.sh start",
+    "db:stop": "bash tests/standalone/env.sh stop",
+    "db:provision": "bash tests/standalone/env.sh provision",
+    "db:rebuild": "bash tests/standalone/env.sh rebuild",
+    "db:seed:test": "bash tests/standalone/env.sh seed",
+    "stock:db": "bash scripts/stock-db.sh",
+    "test:standalone:db": "bash tests/standalone/env.sh test-db",
+    "test:standalone:api": "bash tests/standalone/env.sh test-api",
+    "test:standalone:e2e": "bash tests/standalone/env.sh test-e2e",
+    "test:prereq": "bash tests/standalone/env.sh prereq",
+    "test:security": "bash tests/standalone/env.sh security",
+    "test:equivalence": "bash tests/standalone/equivalence.sh",
+    "test:integration": "bash tests/standalone/isolation/run.sh",
+    "test:pathb-undo": "bash tests/standalone/pathb-undo.sh",
+    "test:later-migrations": "bash tests/standalone/later-migrations.sh"
   },
   "dependencies": {
     "@rhino-automotive-glass/auth-ui": "^0.9.2",

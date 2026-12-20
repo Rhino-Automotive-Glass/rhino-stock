@@ -1,0 +1,17 @@
+# Allowed differences between the Stock catalog of the Rhino replay (every
+# migration applied by hand on the shared Rhino database, tests/db/run.sh) and
+# a module installation with the Rhino-compatible product source (customer A).
+# One extended regular expression per line, matched against lines of
+#   < only in the Rhino replay      > only in the module installation
+# Anything else that differs fails tests/standalone/equivalence.sh.
+
+# The module's own ledger exists only in module installations.
+^> .*private\.stock_module_state
+^> .*private\.stock_schema_migrations
+
+# Supabase's default privileges give service_role everything created in public
+# by postgres; the Rhino database kept them. The module installs least
+# privilege: service_role gets nothing on Stock (it bypasses RLS anyway when
+# an operator uses it, and the app never does).
+^< grant public\.(product_stock|stock_[a-z_]+) service_role [A-Z,]+$
+^< execute enforce_product_stock_permissions\(\) service_role$
