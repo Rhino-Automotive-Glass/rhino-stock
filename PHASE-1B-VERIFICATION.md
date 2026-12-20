@@ -4,6 +4,10 @@ State on 2026-12-20. Built on base commit `bf7fe30` and verified as recorded bel
 owner's request, `20261220000001` was applied in production (2026-12-20) and the work merged. Before
 that, production was only read: read-only catalog queries (metadata, no rows).
 
+**Remediation (2026-12-20, on `96251d0`, uncommitted):** the independent review found that a missing
+ledger record and a modified product-source file both passed verification. Fixed and re-verified in
+§11; the rest of this file describes the original Phase 1B run unless §11 says otherwise.
+
 ## 1. Acceptance checklist
 
 | # | Criterion | Status | Evidence (§) |
@@ -22,6 +26,7 @@ that, production was only read: read-only catalog queries (metadata, no rows).
 | 12 | Two-customer isolation with real authenticated API requests; B never contacts Rhino Code; no production | ✅ | `npm run test:integration` (12 tests, network guard) (§7) |
 | 13 | Documentation | ✅ | `docs/platform/*` (14 files), README, skill, this file |
 | 14 | Phase 1C module interface | ✅ | `supabase/module/module.json`, `docs/platform/phase-1c-handoff.md` |
+| 15 | Migration history and source integrity (remediation): required records, both ledgers reconciled, immutable installed files, guarded registration refresh, read-only verification, no implicit repair | ✅ | `npm run test:integrity`: 35/35 on A and B, failing before the fix (§11) |
 
 ## 2. Dependencies and versions
 
@@ -61,6 +66,12 @@ npm run test:equivalence                     # replay vs module, drift, determin
 npm run test:integration                     # two-customer isolation
 npm run test:later-migrations                # upgrades of module installations
 npm run test:pathb-undo                      # rollback of 20261220000001 (needs tests/stack loaded)
+npm run test:integrity                       # 35 ledger/source-integrity cases on B, then A
+npm run test:integrity -- all --against 96251d0   # the same cases against the pre-fix installer
+
+# the replay suites in a separate disposable project instead of tests/stack (ports 5963x)
+STOCK_STACK_DIR=tests/standalone/legacy npm run test:db    # also test:api, test:e2e,
+                                                           # test:equivalence, test:pathb-undo
 
 # a clean customer by hand
 npm run db:rebuild -- customer-b             # empty project → Access → Stock → verify --expect-empty
@@ -68,6 +79,7 @@ DB_URL=postgresql://postgres:postgres@127.0.0.1:59622/postgres bash scripts/stoc
 
 # clean up
 npm run db:stop -- customer-a && npm run db:stop -- customer-b
+(cd tests/standalone/legacy && supabase stop)
 ```
 
 ## 4. Expected objects, roles and permissions (clean installation)
@@ -242,3 +254,125 @@ Result: 12/12 tests pass.
    `src/app/lib/inventory/product-search*.ts`, `docs/platform/`; changed: search route, label/movement
    search parsing, `EtiquetadoSearch` error text, test harness parameterization, seed products,
    e2e stub removal, README, skill, `.gitignore`, `package.json` scripts.
+
+## 11. Remediation: migration history and source integrity (2026-12-20)
+
+### 11.1 Defects and root causes
+
+| Defect (review) | Root cause |
+|---|---|
+| A: deleting the `product-source` row from `private.stock_schema_migrations` still verified | `checks/verify.sql` compared the ledgers in one direction only (each private record must be mirrored) and never required the baseline, product-source and registration records, their kinds or their names. A record missing from the private ledger was simply not looked at |
+| B: a comment appended to `products/standalone.sql` still installed and verified | the installer compared only the baseline's checksum on reinstall, never the installed product source's; `verify` had no filesystem checks at all |
+| Found while fixing | reinstall ran the registration step before checking migration files and wrote the shared ledger with an `ON CONFLICT … DO UPDATE` upsert plus an unconditional private update: a missing or conflicting shared registration record was silently re-created or overwritten (silent repair), and every reinstall changed ledger timestamps |
+
+### 11.2 What changed
+
+- `checks/verify.sql` (database only, read-only): requires exactly one baseline/product-source/
+  registration record with the expected kind and name; migration records 14-digit, after the
+  baseline, named after their version; checksum form; installation-record validity; the installed
+  product interface matching the recorded source; and **both directions** of reconciliation with
+  `private.platform_migrations` (versions, checksums, names). New setting `stock.verify.scope`
+  (`all` default, unchanged behaviour for Phase 1C; `history` before pending steps).
+- `scripts/stock-db.sh`: file checks (immutable baseline, installed product source and applied
+  migrations; later files' names, duplicates, order and shape; module version, baseline and Access
+  contract against the manifest). Every check runs before any change on an installed database;
+  failures list every problem and exit 1 with "Nothing was changed". Shared rows are plain `INSERT`s;
+  the registration is refreshed only when `register.sql` changed, in one transaction with guarded
+  updates of both records and `verify.sql`. A repeat install with nothing to do runs no write
+  transaction. `verify` (and `--database-only`), `status`, `check`, `security`, `catalog`, `drift`
+  run read-only (`default_transaction_read_only=on`). Plan output byte-identical.
+- `module.json`: new `integrity` key; every key Phase 1C compares is unchanged (its
+  `checkStockContract` and `checkStockPlan` accept the new files, run read-only from its checkout).
+- Docs: `standalone-provisioning.md` (records, reconciliation, who checks what, refresh, Recovery),
+  `phase-1c-handoff.md` (items 1–10, fingerprints, required repin), `access-integration.md`,
+  `migration-strategy.md`, `module-registration.md`, the skill.
+- Tests: `tests/standalone/integrity.sh` (`npm run test:integrity`); `env.sh` hooks
+  (`STOCK_INSTALLER`, `ACCESS_LEDGER=off`); the replay suites accept `tests/standalone/legacy`.
+
+### 11.3 Integrity cases, before and after
+
+Each case works on disposable copies of the files and a freshly built customer; the database is
+fingerprinted (both ledgers, installation record, Access rows, whole catalog) before and after every
+refused operation. "Before" = `npm run test:integrity -- all --against 96251d0` (the merged installer,
+`verify.sql` and `module.json`): 28 failures on B, 27 on A. After: 35/35 on both.
+
+| # | Case | Before (B / A) | After (B / A) |
+|---|---|---|---|
+| 01 | Missing private baseline record | **fail** / **fail** | pass / pass |
+| 02 | Missing private product-source record | **fail** / **fail** | pass / pass |
+| 03 | Missing private registration record | **fail** / **fail** | pass / pass |
+| 04 | Missing shared baseline record | pass / pass | pass / pass |
+| 05 | Missing shared product-source record | pass / pass | pass / pass |
+| 06 | Missing shared registration record | **fail** / **fail** | pass / pass |
+| 07 | Required record missing from both ledgers | **fail** / **fail** | pass / pass |
+| 08 | Unexpected private ledger records | **fail** / **fail** | pass / pass |
+| 09 | Unexpected shared Stock ledger record | **fail** / **fail** | pass / pass |
+| 10 | Conflicting checksums between ledgers | **fail** / **fail** | pass / pass |
+| 11 | Incorrect file identity | **fail** / **fail** | pass / pass |
+| 12 | Incorrect record kind | **fail** / **fail** | pass / pass |
+| 13 | Incorrect installed product-source configuration | **fail** / pass | pass / pass |
+| 14 | Valid installation without the optional shared ledger | **fail** / **fail** | pass / pass |
+| 15 | Unrelated module records preserved unchanged | pass / pass | pass / pass |
+| 16 | Changed baseline file | **fail** / **fail** | pass / pass |
+| 17 | Changed standalone product-source file | **fail** / **fail** | pass / pass |
+| 18 | Changed Rhino-compatible product-source file | **fail** / **fail** | pass / pass |
+| 19 | Missing selected product-source file | **fail** / **fail** | pass / pass |
+| 20 | Modified previously applied migration | **fail** / **fail** | pass / pass |
+| 21 | Missing previously applied migration | **fail** / **fail** | pass / pass |
+| 22 | Duplicate migration versions | **fail** / **fail** | pass / pass |
+| 23 | Invalid migration history | **fail** / **fail** | pass / pass |
+| 24 | Legitimately pending migration | **fail** / **fail** | pass / pass |
+| 25 | Intentional registration refresh | **fail** / **fail** | pass / pass |
+| 26 | Repeated installation produces no unintended changes | **fail** / **fail** | pass / pass |
+| 27 | Existing permission overrides survive repeated installation | **fail** / **fail** | pass / pass |
+| 28 | Existing customer grants survive registration refresh | pass / pass | pass / pass |
+| 29 | Corrupted history prevents registration mutations | **fail** / **fail** | pass / pass |
+| 30 | Corrupted history prevents pending migrations | **fail** / **fail** | pass / pass |
+| 31 | Failed migration rolls back both ledger writes | **fail** / **fail** | pass / pass |
+| 32 | Interrupted installation can safely resume | pass / pass | pass / pass |
+| 33 | Product-source switching remains prohibited | pass / pass | pass / pass |
+| 34 | Verification performs no database mutations | **fail** / **fail** | pass / pass |
+| 35 | Repeated clean builds produce equivalent database catalogs | pass / pass | pass / pass |
+
+Cases passing before the fix guard properties the old code already had (04–05: the one-way check
+caught a missing mirror; 13 on A: the adapter check; 15, 28, 32, 33, 35).
+
+Direct reproduction of the review on customer B after the fix: deleting `product-source` from
+`private.stock_schema_migrations` in a transaction → `verify.sql` fails with "Missing Stock ledger
+record product-source (product_source) in private.stock_schema_migrations" and "Only in
+private.platform_migrations (module stock), missing from private.stock_schema_migrations:
+product-source"; a comment appended to a temporary copy of `products/standalone.sql` → `verify` and
+`install` both exit 1 ("product-source: supabase/module/products/standalone.sql differs from the file
+installed here (installed b5a8a20df3d3, checkout c6b0d3f0546f)"), ledgers byte-identical.
+
+### 11.4 Full regression after the fix (fresh disposable environments)
+
+| Command | Result |
+|---|---|
+| `npm test` · `npm run lint` · `npx tsc --noEmit` · `npm run build` | 73/73 · clean · clean · built |
+| `npm run test:prereq` | 4 PASS (no Access; Access without the registry API; invalid configuration; real install) |
+| `npm run test:standalone:db -- customer-a` / `-- customer-b` | all database checks passed (rhino / standalone) |
+| `npm run test:standalone:api -- customer-a` / `-- customer-b` | 44/44 · 44/44 |
+| `npm run test:standalone:e2e -- customer-a` / `-- customer-b` | 118/118 · 118/118 |
+| `npm run test:security -- customer-a` / `-- customer-b` | security invariants passed on both |
+| `npm run test:integration` | 12/12; nothing reached outside this computer |
+| `npm run test:later-migrations` | 5 PASS |
+| `npm run test:integrity` | 35/35 on B and on A |
+| `STOCK_STACK_DIR=tests/standalone/legacy npm run test:equivalence` | 218 replay facts, 36 allowed; no drift on A and B; two rebuilds → same 458-fact catalog `9d07dcdf90cea586…` (identical to §6.11: the database schema did not change) |
+| `STOCK_STACK_DIR=tests/standalone/legacy npm run test:pathb-undo` | undo gives back the 212-fact catalog |
+| `STOCK_STACK_DIR=tests/standalone/legacy npm run test:db` / `test:api` / `test:e2e` | all database checks passed · 44/44 · 118/118 |
+
+The Rhino replay ran in a new project (`rhino-stock-1b-legacy`, ports 5963x), not in `tests/stack`;
+customer A and B are their own projects (5961x, 5962x). No production query, remote Supabase
+operation, deployment or sibling-repository change was made; Phase 1C's lock was not touched.
+
+### 11.5 Remaining risks
+
+- Phase 1C pins the three changed files: its live suites will refuse this Stock revision until its
+  owner reviews and repins (hand-off §9–§10). Its install SQL was checked for compatibility by reading
+  (record names, shared names, guarded refresh) and with its own contract, plan and fragment checks;
+  its live suite was not run against these files.
+- Installations made by an earlier Phase 1C build without shared Stock rows now fail verification
+  (one-sided records). That is intended; recovery is manual and reviewed (provisioning doc, Recovery).
+- Pre-existing installations are not migrated: the module version and the schema are unchanged.
+

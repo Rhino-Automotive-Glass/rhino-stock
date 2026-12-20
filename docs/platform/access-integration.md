@@ -70,6 +70,22 @@ can do nothing — unless an administrator grants them an individual permission,
 | Product source `rhino` without `product_codes` | refused by the adapter guard | `products/rhino.sql` |
 | Access present but a function with another signature/result | refused, DETAIL shows expected vs found | `access-contract.sql` |
 
+## Access's provisioning ledger
+
+`private.platform_migrations` belongs to Access's provisioner. It is optional for Stock: an Access
+installation without it (e.g. `emit-install.sh`) is valid, and Stock's own ledger is then complete on
+its own (integrity case 14). When it exists:
+
+- Stock writes one row per Stock record (`module = 'stock'`, the file's base name, the same
+  SHA-256), in the transaction that applies the file, with a plain `INSERT`;
+- `checks/verify.sql` requires both ledgers to agree in both directions (versions, checksums,
+  names) and reports every difference by version;
+- Stock refuses a fresh install when the ledger already holds Stock rows (no Stock installed);
+- the only Stock row ever updated is `registration`, by a guarded refresh (§7 of the
+  [Phase 1C hand-off](phase-1c-handoff.md));
+- Access's rows and other modules' rows are never read for Stock's checks, deleted, updated or
+  reinterpreted (integrity case 15 compares them byte for byte before and after every operation).
+
 ## Known cross-module gap
 
 Access's own `tests/security.sql` rejects any view it has not reviewed, so on a combined Access +

@@ -102,7 +102,14 @@ later files in `supabase/migrations/` apply to them too. So a new migration must
    if the catalog changed on purpose, regenerate `supabase/module/expected/catalog-*.txt`
    (`stock-db.sh catalog` on fresh customers A and B) and review the diff.
 
-Never apply `supabase/module/` to the Rhino database (the installer refuses it). Docs: `docs/platform/`.
+8. Once any database applied a migration, never edit it (nor `baseline/stock.sql` or an installed
+   product source): `stock-db.sh verify`/`install` compare every applied file's SHA-256 with both
+   ledgers and stop before changing anything. Give a new file a version newer than every applied one.
+   `register.sql` is the one file that may change: install refreshes it (create-only, guarded).
+
+Never apply `supabase/module/` to the Rhino database (the installer refuses it). Never "fix" a
+history by rewriting a recorded checksum or inserting ledger rows to make `verify` pass: see Recovery
+in `docs/platform/standalone-provisioning.md`. Docs: `docs/platform/`.
 
 ## UI conventions
 
@@ -125,6 +132,10 @@ Never apply `supabase/module/` to the Rhino database (the installer refuses it).
 | `npm run test:standalone:{db,api,e2e} -- customer-a\|customer-b` | Same suites on a module installation (A: Rhino-compatible products, B: standalone) | Docker, `../rhino-access` |
 | `npm run test:integration` | Two customers isolated, real sign-ins, network guard | same |
 | `npm run test:equivalence`, `test:prereq`, `test:later-migrations`, `test:pathb-undo` | Baseline = replay, refusals, upgrades, Path B rollback | same |
+| `npm run test:integrity [-- customer-a\|customer-b]` | 35 ledger and source-integrity cases, on disposable copies of the files | same |
+
+Replay suites accept `STOCK_STACK_DIR=tests/standalone/legacy` (a separate disposable replay project,
+ports 5963x) instead of `tests/stack`.
 
 Also `npm run lint`, `npx tsc --noEmit`, `npm run build`. The product search is real in every suite
 (no stub): `search_stock_products` in the local database. Local users: `<role>@example.test`, password in
