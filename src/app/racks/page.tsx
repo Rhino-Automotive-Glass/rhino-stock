@@ -1,3 +1,4 @@
+import { loadManualCounts } from "@/app/lib/inventory/load";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageShell, PageTitle } from "@/components/PageShell";
@@ -69,7 +70,7 @@ export default async function RacksPage({
     getAreas(supabase),
     getPieceCounts(supabase),
     permissions.canManageRacks
-      ? supabase.rpc("stock_manual_counts")
+      ? loadManualCounts(supabase)
       : Promise.resolve({ data: [], error: null }),
     isMoving ? getHand(supabase, email) : Promise.resolve({ hand: [], failed: false }),
   ]);

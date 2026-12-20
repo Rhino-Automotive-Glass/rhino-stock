@@ -49,13 +49,15 @@ export interface MovementRow {
   created_at: string
   etiquetado_antes: string | null
   etiquetado: string | null
+  area: string | null
+  area_antes: string | null
   rack_antes: string | null
   mano_antes: string | null
   sin_escaneo: boolean
   product: string
 }
 
-export type Place = { kind: 'rack'; name: string } | { kind: 'hand'; email: string } | { kind: 'new' } | { kind: 'out' }
+export type Place = { kind: 'rack'; name: string; area: string | null } | { kind: 'hand'; email: string } | { kind: 'new' } | { kind: 'out' }
 
 type SearchParams = Record<string, string | string[] | undefined>
 
@@ -125,18 +127,18 @@ export function periodBounds({ periodo, desde, hasta }: Filters, now: Date): { f
 
 /** Where an action took a piece from and to; null where it says nothing about a place. */
 export function fromTo(row: MovementRow): { from: Place | null; to: Place | null } {
-  const rack = (name: string | null): Place | null => (name ? { kind: 'rack', name } : null)
+  const rack = (name: string | null, area: string | null): Place | null => (name ? { kind: 'rack', name, area } : null)
   const hand = (email: string | null): Place | null => (email ? { kind: 'hand', email } : null)
   switch (row.action) {
-    case 'scanned_in': return { from: { kind: 'new' }, to: rack(row.ubicacion) }
-    case 'returned': return { from: { kind: 'out' }, to: rack(row.ubicacion) }
-    case 'moved': return { from: rack(row.rack_antes), to: rack(row.ubicacion) }
-    case 'picked_up': return { from: rack(row.rack_antes), to: hand(row.actor) }
+    case 'scanned_in': return { from: { kind: 'new' }, to: rack(row.ubicacion, row.area) }
+    case 'returned': return { from: { kind: 'out' }, to: rack(row.ubicacion, row.area) }
+    case 'moved': return { from: rack(row.rack_antes, row.area_antes), to: rack(row.ubicacion, row.area) }
+    case 'picked_up': return { from: rack(row.rack_antes, row.area_antes), to: hand(row.actor) }
     case 'taken': return { from: hand(row.mano_antes), to: hand(row.actor) }
-    case 'put_down': return { from: hand(row.mano_antes), to: rack(row.ubicacion) }
+    case 'put_down': return { from: hand(row.mano_antes), to: rack(row.ubicacion, row.area) }
     case 'sold':
     case 'broken':
-      return { from: rack(row.ubicacion) ?? hand(row.mano_antes), to: { kind: 'out' } }
+      return { from: rack(row.ubicacion, row.area) ?? hand(row.mano_antes), to: { kind: 'out' } }
     default: return { from: null, to: null }
   }
 }
@@ -174,10 +176,10 @@ export function searchQuery(text: string): { number: number } | { code: string }
 }
 
 /** A place as the page and the CSV say it. */
-export function placeText(place: Place | null, areaOf: ReadonlyMap<string, string>): string {
+export function placeText(place: Place | null): string {
   if (!place) return ''
   switch (place.kind) {
-    case 'rack': return areaOf.has(place.name) ? `${place.name} (${areaOf.get(place.name)})` : place.name
+    case 'rack': return `${place.name} (${place.area ?? 'área desconocida'})`
     case 'hand': return `mano de ${place.email}`
     case 'new': return 'nueva'
     case 'out': return 'fuera'
@@ -214,7 +216,7 @@ const cell = (value: string) => {
 }
 
 /** The rows as a CSV that Excel opens as UTF-8. */
-export function toCsv(rows: MovementRow[], areaOf: ReadonlyMap<string, string>): string {
+export function toCsv(rows: MovementRow[]): string {
   const lines = [['Fecha', 'Hora', 'Acción', 'Pieza', 'Producto', 'De', 'A', 'Persona', 'Sin escanear']]
   for (const row of rows) {
     const { from, to } = fromTo(row)
@@ -224,8 +226,8 @@ export function toCsv(rows: MovementRow[], areaOf: ReadonlyMap<string, string>):
       actionLabel(row.action).text,
       formatPieceNumber(row.piece_id),
       productText(row),
-      placeText(from, areaOf),
-      placeText(to, areaOf),
+      placeText(from),
+      placeText(to),
       row.actor,
       row.sin_escaneo ? 'sí' : '',
     ])

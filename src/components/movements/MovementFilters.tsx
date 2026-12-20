@@ -24,7 +24,7 @@ export function MovementFilters({
   people,
 }: {
   filters: Filters;
-  areas: { name: string; racks: string[] }[];
+  areas: { name: string | null; racks: string[] }[];
   people: string[];
 }) {
   const router = useRouter();
@@ -100,7 +100,7 @@ export function MovementFilters({
         ))}
       </Choice>
       <Choice label="Área" name="area" value={filters.area} all="Área: todas" onChange={go}>
-        {areas.map(({ name }) => (
+        {areas.map(({ name }) => name && (
           <option key={name} value={name}>
             {name}
           </option>
@@ -111,7 +111,7 @@ export function MovementFilters({
         {areas
           .filter(({ racks }) => racks.length > 0)
           .map(({ name, racks }) => (
-            <optgroup key={name} label={`Área ${name}`}>
+            <optgroup key={name ?? ""} label={name ? `Área ${name}` : "Área desconocida"}>
               {racks.map((rack) => (
                 <option key={rack} value={rack}>
                   {rack}

@@ -8,8 +8,7 @@ import { MovementList } from "@/components/movements/MovementList";
 import { createClient } from "@/app/lib/supabase/server";
 import { getCurrentUser } from "@/app/lib/auth/user";
 import { filtersToSearch, parseFilters } from "@/app/lib/movements/movements";
-import { areaByRack, loadHands, loadMovements, loadPeople } from "@/app/lib/movements/query";
-import { getAreas } from "@/app/lib/racks/areas";
+import { loadChoices, loadHands, loadMovements } from "@/app/lib/movements/query";
 
 export const metadata: Metadata = { title: "Movimientos - Rhino Stock" };
 
@@ -37,13 +36,12 @@ export default async function MovementsPage({
 
   const filters = parseFilters(await searchParams);
   const now = new Date();
-  const { areas, failed: areasFailed } = await getAreas(supabase);
-  const [list, { hands, failed: handsFailed }, people] = await Promise.all([
-    loadMovements(supabase, filters, areas, now, PAGE_ROWS),
+  const [list, { hands, failed: handsFailed }, choices] = await Promise.all([
+    loadMovements(supabase, filters, now, PAGE_ROWS),
     loadHands(supabase),
-    loadPeople(supabase),
+    loadChoices(supabase),
   ]);
-  const hasFailed = areasFailed || list.failed || handsFailed;
+  const hasFailed = choices.failed || list.failed || handsFailed;
   const search = filtersToSearch(filters);
   const last = list.rows.at(-1);
 
@@ -60,8 +58,8 @@ export default async function MovementsPage({
             <MovementFilters
               key={search}
               filters={filters}
-              areas={areas.map(({ name, racks }) => ({ name, racks: racks.map((rack) => rack.name) }))}
-              people={people}
+              areas={choices.areas}
+              people={choices.people}
             />
             <a
               href={`/movimientos/csv${filtersToSearch(filters, { antes: null })}`}
@@ -75,7 +73,7 @@ export default async function MovementsPage({
           {hasFailed ? (
             <ErrorMessage>No se pudieron cargar los movimientos. Recarga la página.</ErrorMessage>
           ) : (
-            <MovementList rows={list.rows} areaOf={areaByRack(areas)} now={now} />
+            <MovementList rows={list.rows} now={now} />
           )}
 
           {filters.antes && (

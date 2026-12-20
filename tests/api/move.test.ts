@@ -102,3 +102,16 @@ test('pending operations fail closed after an account change or from an old tab'
   }
   assert.equal(states(ids), 'in_rack@A14')
 })
+
+test('put-down retries reject changes to either the destination or selection', async () => {
+  const editor = await signIn('editor')
+  const ids = racked(2)
+  const scan_id = randomUUID()
+  await editor('/api/pieces/pick-up', pickUp(ids))
+  const send = (pieces: number[], rack: string) => editor('/api/pieces/put-down', putDown(pieces, rack, { scan_id }))
+  const original = await (await send([ids[0]], 'A14')).json()
+  assert.equal((await send(ids, 'A14')).status, 409)
+  assert.equal((await send([ids[0]], 'B35')).status, 409)
+  assert.deepEqual(await (await send([ids[0]], 'A14')).json(), original)
+  assert.equal(states(ids), 'in_rack@A14,in_hand@editor@example.test')
+})

@@ -74,12 +74,12 @@ test('every action belongs to one group', () => {
 
 const event = (action: string, fields: Partial<MovementRow> = {}): MovementRow => ({
   id: 1, piece_id: 150, action, ubicacion: null, actor: 'pedro@x', created_at: NOW.toISOString(),
-  etiquetado_antes: null, etiquetado: null, rack_antes: null, mano_antes: null, sin_escaneo: false,
+  etiquetado_antes: null, etiquetado: null, rack_antes: null, area: null, area_antes: null, mano_antes: null, sin_escaneo: false,
   product: 'RQ00003GT', ...fields,
 })
 
 test('where each action took a piece from, and to', () => {
-  const rack = (name: string) => ({ kind: 'rack', name })
+  const rack = (name: string) => ({ kind: 'rack', name, area: null })
   const hand = (email: string) => ({ kind: 'hand', email })
   const cases: [MovementRow, unknown][] = [
     [event('printed'), { from: null, to: null }],
@@ -130,14 +130,14 @@ test('the search is a piece number or a product', () => {
 
 test('the CSV escapes what would break a column or run in a spreadsheet', () => {
   const csv = toCsv([
-    event('put_down', { mano_antes: 'juan@x', ubicacion: 'S03', product: 'RQ, "special"\nline' }),
+    event('put_down', { mano_antes: 'juan@x', ubicacion: 'S03', area: 'BODEGA SUR', product: 'RQ, "special"\nline' }),
     event('picked_up', { rack_antes: 'A14', sin_escaneo: true, product: '=HYPERLINK("x")' }),
-  ], new Map([['S03', 'BODEGA SUR']]))
+  ])
   assert.equal(
     csv,
     '﻿Fecha,Hora,Acción,Pieza,Producto,De,A,Persona,Sin escanear\r\n' +
       '2026-12-17,14:11,Dejada,000150,"RQ, ""special""\nline",mano de juan@x,S03 (BODEGA SUR),pedro@x,\r\n' +
-      '2026-12-17,14:11,Levantada,000150,"\'=HYPERLINK(""x"")",A14,mano de pedro@x,pedro@x,sí\r\n'
+      '2026-12-17,14:11,Levantada,000150,"\'=HYPERLINK(""x"")",A14 (área desconocida),mano de pedro@x,pedro@x,sí\r\n'
   )
 })
 

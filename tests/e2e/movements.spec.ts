@@ -217,3 +217,33 @@ test('on a phone the rows are cards, without sideways scrolling', async ({ page,
   await expect(cards.first()).toContainText('A14 (A) → mano de editor@example.test')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
+
+test('area filters and CSV retain original locations after rack and area changes', async ({ page, context }) => {
+  const [id] = printLabels(1)
+  putIn([id], 'A14')
+  asRole('admin', `UPDATE public.stock_racks SET name='B14', area_id=(SELECT id FROM public.stock_areas WHERE name='B') WHERE name='A14';
+    UPDATE public.stock_areas SET name='NORTE' WHERE name='A'`)
+  await signInAs(context, 'admin')
+  await page.goto('/movimientos')
+  await filters(page).getByLabel('Área').selectOption('A')
+  await page.waitForURL(/area=A/)
+  await expect(rows(page)).toHaveText([/Entrada.*A14 \(A\)/])
+  const csv = (area: string) => page.request.get('/movimientos/csv?area=' + area).then(response => response.text())
+  expect(await csv('A')).toContain('A14 (A)')
+  expect(await csv('B')).not.toContain('Entrada')
+})
+
+test('the hands summary counts more than 1,000 held pieces', async ({ page, context }) => {
+  asRole('editor', `DO $$ DECLARE ids bigint[]; BEGIN
+    FOR i IN 1..1001 LOOP
+      PERFORM public.register_stock_piece('${PRODUCT.id}', 'A14', gen_random_uuid(), gen_random_uuid());
+    END LOOP;
+    FOR i IN 1..6 LOOP
+      ids := ARRAY(SELECT id FROM public.stock_pieces WHERE status='in_rack' ORDER BY id LIMIT 200);
+      PERFORM public.pick_up_stock_pieces(ids, gen_random_uuid());
+    END LOOP;
+  END $$`)
+  await signInAs(context, 'admin')
+  await page.goto('/movimientos')
+  await expect(hands(page)).toContainText('1001 piezas')
+})

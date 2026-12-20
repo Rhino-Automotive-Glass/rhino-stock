@@ -1,3 +1,4 @@
+import { loadManualCounts } from '@/app/lib/inventory/load'
 import { createClient } from '@/app/lib/supabase/server'
 import { getCurrentUser } from '@/app/lib/auth/user'
 import type { InventoryItem } from '@/types/inventory'
@@ -10,10 +11,7 @@ export async function GET() {
     const supabase = await createClient()
     const { email, permissions } = await getCurrentUser(supabase)
 
-    const { data, error } = await supabase
-      .rpc('stock_manual_counts')
-      .select('*')
-      .order('created_at', { ascending: false })
+    const { data, error } = await loadManualCounts(supabase)
 
     if (error) {
       return databaseError(error, 'Error al consultar el inventario')

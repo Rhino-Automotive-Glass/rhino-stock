@@ -61,11 +61,9 @@ function Piece({ row }: { row: MovementRow }) {
  */
 export function MovementList({
   rows,
-  areaOf,
   now,
 }: {
   rows: MovementRow[];
-  areaOf: ReadonlyMap<string, string>;
   now: Date;
 }) {
   if (rows.length === 0) {
@@ -74,7 +72,7 @@ export function MovementList({
   const days = byDay(rows);
   const place = (row: MovementRow) => {
     const { from, to } = fromTo(row);
-    return { from: placeText(from, areaOf), to: placeText(to, areaOf) };
+    return { from: placeText(from), to: placeText(to) };
   };
 
   return (

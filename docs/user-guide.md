@@ -74,11 +74,16 @@ need to know where they are going when you pick them up.
 de A14"). No question is asked.
 
 **Pick up from a rack (a few pieces or the whole rack):** in **Mover**, tap the rack, tap the pieces you
-take, or **"Todas (N)"**, then **"Levantar N piezas"**.
+take, or **"Todas (N)"**, then **"Levantar N piezas"**. For more than 200 pieces, use
+**"Primeras 200"** and repeat in batches.
 
-**Put down:** your hand shows "En mano: N piezas". Tick the ones you are leaving (all are ticked at
-first), tap the rack on the map, and tap **"Dejar N piezas aquí"**. **"Regresarlas a su rack"** puts them
-back where each one came from.
+**Put down:** your hand shows "En mano: N piezas". Tick the ones you are leaving (up to 200 are
+ticked by default), tap the rack on the map, and tap **"Dejar N piezas aquí"**. **"Regresarlas a su rack"** puts them
+back where each one came from, even after a rename. If the original rack was deleted or cannot be
+identified, the piece stays in your hand. Pick a destination on the map.
+
+If you lose the response, tap **"Reintentar movimiento"** to check the same pieces and destination
+before moving anything else. The pending move survives a reload in the same browser tab.
 
 **Between warehouses or between people:** the pieces stay in your hand while they travel. Whoever receives
 them scans them: in **Mover** they pass to that person's hand ("tomada de …"), in **Entrada** they go
@@ -123,7 +128,8 @@ sold, corrected, with who and when.
 - **"Conteo manual"**: typed rows for glass that has no labels. Two people count each row independently
   ("Ingresa tu conteo independiente"); you see only your own count. super_admin, admin and QA see both,
   are warned when they differ ("Los dos conteos no coinciden"), and tick the row to confirm it. A
-  confirmed row can only be changed by them.
+  confirmed row can only be changed by them. If the row changes while you review it, check the
+  refreshed values before trying again. For edits, close the editor and reopen the updated row.
 
 ## Movimientos: the audit (super_admin, admin, QA)
 
@@ -133,7 +139,8 @@ Everything that happened to labelled pieces, newest first, grouped by day (Mexic
   that person's movements.
 - **Period**: Hoy, 7 días (the default), 30 días, or Fechas (from–to).
 - **Filters**: Acción (Entradas, Movimientos, Salidas, Etiquetas), Área, Rack, Persona, and a search by
-  label number or product.
+  label number or product. Rack and area names reflect the time of the event. Older entries without
+  an area show **"área desconocida"**.
 - **"Ver más antiguos"** pages back; **"Descargar CSV"** downloads what the filters show (up to 10,000
   rows) for a spreadsheet.
 

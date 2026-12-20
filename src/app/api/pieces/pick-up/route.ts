@@ -1,11 +1,10 @@
 import { createClient } from '@/app/lib/supabase/server'
 import { getCurrentUser } from '@/app/lib/auth/user'
 import { badRequest, databaseError, forbidden, sessionChanged, unauthorized } from '@/app/lib/inventory/responses'
+import { MAX_MOVE } from '@/app/lib/pieces/move'
 import { isUuid } from '@/app/lib/pieces/uuid'
 import type { PickUpResponse } from '@/types/pieces'
 import { NextRequest, NextResponse } from 'next/server'
-
-const MAX_PIECES = 200
 
 /**
  * Takes pieces into the hand of whoever asks, each on its own: scanned (from a
@@ -28,8 +27,8 @@ export async function POST(request: NextRequest) {
       || !piece_ids.every((id) => Number.isSafeInteger(id) && id > 0)) {
       return badRequest()
     }
-    if (piece_ids.length < 1 || piece_ids.length > MAX_PIECES) {
-      return badRequest(`Levanta de 1 a ${MAX_PIECES} piezas a la vez`)
+    if (piece_ids.length < 1 || piece_ids.length > MAX_MOVE) {
+      return badRequest(`Levanta de 1 a ${MAX_MOVE} piezas a la vez`)
     }
 
     const { data, error } = await supabase.rpc('pick_up_stock_pieces', {

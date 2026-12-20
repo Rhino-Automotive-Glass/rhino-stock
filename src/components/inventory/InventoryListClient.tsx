@@ -29,6 +29,12 @@ export function InventoryListClient({ initialItems, areas, currentUserEmail, per
 
     if (!response.ok) {
       const error = await response.json();
+      if (response.status === 409 && error.current?.id === id) {
+        setItems((prev) => prev.map((item) => (item.id === id ? error.current : item)));
+        if (data.confirmado_por === undefined) {
+          throw new Error("El registro cambió. Cierra el editor y revisa los datos actuales antes de editar de nuevo.");
+        }
+      }
       throw new Error(error.error || "Error al actualizar el registro");
     }
 
@@ -58,6 +64,7 @@ export function InventoryListClient({ initialItems, areas, currentUserEmail, per
     if (!item) return;
 
     await handleUpdate(id, {
+      updated_at: item.updated_at,
       confirmado_por: verified ? "pending" : null,
     });
   };

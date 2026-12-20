@@ -1,3 +1,5 @@
+import { allPages } from '@/app/lib/supabase/pages'
+import { loadManualCounts } from '@/app/lib/inventory/load'
 import { getCurrentUser } from '@/app/lib/auth/user'
 import { hideOtherCounts } from '@/app/lib/inventory/counts'
 import { badRequest, conflict, databaseError, forbidden, notFound, unauthorized } from '@/app/lib/inventory/responses'
@@ -32,8 +34,12 @@ export async function GET(_request: NextRequest, { params }: Context) {
     if (!rack) return notFound(NO_RACK)
 
     const [pieces, typed] = await Promise.all([
-      supabase.from('stock_pieces').select('id, etiquetado').eq('status', 'in_rack').eq('ubicacion', rack.name),
-      supabase.rpc('stock_manual_counts'),
+      allPages<{ id: number; etiquetado: string }>((last, _, size) => {
+        const query = supabase.from('stock_pieces').select('id, etiquetado')
+          .eq('status', 'in_rack').eq('ubicacion', rack.name).order('id').limit(size)
+        return last ? query.gt('id', last.id) : query
+      }),
+      loadManualCounts(supabase),
     ])
     if (pieces.error) return databaseError(pieces.error, failure)
     if (typed.error) return databaseError(typed.error, failure)

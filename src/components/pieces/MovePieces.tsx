@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { MAX_MOVE } from "@/app/lib/pieces/move";
+import { readStored, writeStored } from "./stored";
 import { postJson } from "@/app/lib/pieces/client";
 import type { HandPiece } from "@/app/lib/pieces/hand";
 import { describeNumber, describePickUp } from "@/app/lib/pieces/text";
@@ -15,6 +17,15 @@ import { TypedPiece } from "./TypedPiece";
 import { useLeaveWarning } from "./useLeaveWarning";
 import { usePickUpQueue } from "./useScanQueue";
 
+const STORED = "movimiento-pendiente";
+interface PutDown {
+  actor_id: string;
+  piece_ids: number[];
+  rack: string | null;
+  scan_id: string;
+}
+
+const never = () => () => {};
 const toneClass = {
   ok: "text-green-700 dark:text-green-300",
   alert: "text-amber-700 dark:text-amber-300",
@@ -27,14 +38,13 @@ const toneClass = {
  * rack's window), and from the hand into a rack. Scanning a piece in somebody
  * else's hand takes it into this one: that is how pieces change hands.
  */
-export function MovePieces({
-  userId,
-  hand,
-  areas,
-  stock,
-  elsewhere,
-  canManageRacks,
-}: {
+export function MovePieces(props: MoveProps) {
+  // Load this user's pending request before enabling any move.
+  const ready = useSyncExternalStore(never, () => true, () => false);
+  return ready ? <MoveList key={props.userId} {...props} /> : null;
+}
+
+interface MoveProps {
   userId: string;
   /** The pieces in this person's hand now. */
   hand: HandPiece[];
@@ -42,18 +52,19 @@ export function MovePieces({
   stock: StockByRack;
   elsewhere: { place: string; units: number }[];
   canManageRacks: boolean;
-}) {
+}
+
+function MoveList({ userId, hand, areas, stock, elsewhere, canManageRacks }: MoveProps) {
   const router = useRouter();
   const { scans, getQueue } = usePickUpQueue(userId);
-  // Ticked by default: the ones taken off are remembered, so new ones come ticked.
-  const [unticked, setUnticked] = useState<ReadonlySet<number>>(new Set());
+  const [selected, setSelected] = useState<ReadonlySet<number> | null>(null);
+  const [pending, setPending] = useState(() => readStored<PutDown>(STORED, userId));
   const [notice, setNotice] = useState<string | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  // One per put-down until it is answered, so a retry is recognised by the server.
-  const putDownId = useRef<string | null>(null);
-  const ticked = hand.filter(({ id }) => !unticked.has(id));
+  const ticked = selected ? hand.filter(({ id }) => selected.has(id)) : hand.slice(0, MAX_MOVE);
+  const checked = new Set(pending?.piece_ids ?? ticked.map(({ id }) => id));
 
   // Each answer is heard once, and brings the hand, the map and the header up to date.
   const answered = useRef<Set<string>>(null);
@@ -73,7 +84,7 @@ export function MovePieces({
   }, [scans, router]);
 
   useLeaveWarning(
-    scans.some(({ state }) => state !== "done"),
+    !!pending || isSaving || scans.some(({ state }) => state !== "done"),
     "Hay piezas sin guardar. ¿Salir de todos modos?"
   );
 
@@ -84,11 +95,13 @@ export function MovePieces({
   };
 
   const handleScan = (pieceId: number) => {
+    if (pending || isSaving) return;
     clearMessages();
     getQueue().add(pieceId, "mano");
   };
 
   const pickUp = async (rack: Rack, pieceIds: number[]) => {
+    if (pending || isSaving) return false;
     clearMessages();
     setIsSaving(true);
     const saved = await postJson<PickUpResponse>("/api/pieces/pick-up", {
@@ -128,54 +141,63 @@ export function MovePieces({
   /** Into `rack`, or each back where it came from. */
   const putDown = async (rack: string | null) => {
     clearMessages();
-    if (ticked.length === 0) {
-      setError("Marca las piezas que quieres dejar.");
-      return false;
-    }
-
-    setIsSaving(true);
-    putDownId.current ??= crypto.randomUUID();
-    const saved = await postJson<PutDownResponse>("/api/pieces/put-down", {
+    if (isSaving || (!pending && !ticked.length)) return false;
+    const request = pending ?? {
       actor_id: userId,
       piece_ids: ticked.map(({ id }) => id),
       rack,
-      scan_id: putDownId.current,
-    });
+      scan_id: crypto.randomUUID(),
+    };
+    setIsSaving(true);
+    writeStored(STORED, userId, request);
+    const saved = await postJson<PutDownResponse>("/api/pieces/put-down", request);
     setIsSaving(false);
 
-    if (!saved.ok) {
-      // Without an answer it may have been saved: the same id lets the server tell.
-      if (!saved.retry) putDownId.current = null;
+    if (!saved.ok && saved.retry) {
+      setPending(request);
       setError(saved.message);
       playSound("alert");
-      return false;
+      // Close the rack dialog. The only available action is this exact retry.
+      return true;
     }
-    putDownId.current = null;
+    writeStored(STORED, userId, null);
+    setPending(null);
+    if (!saved.ok) {
+      setError(saved.message);
+      playSound("alert");
+      router.refresh();
+      return true;
+    }
 
     if (saved.value.result === "unknown_rack") {
       setError("Ese rack ya no está en la lista. Elige otro.");
       playSound("alert");
-      return false;
+      router.refresh();
+      return true;
     }
 
     const done = saved.value.pieces.filter(({ result }) => result === "put_down");
     const left = saved.value.pieces.filter(({ result }) => result !== "put_down");
     if (done.length > 0) {
-      setNotice(
-        rack === null
-          ? `Regresaste ${countPieces(done.length)} a su rack`
-          : `Dejaste ${countPieces(done.length)} en ${done[0].ubicacion}`
-      );
+      const totals = new Map<string, number>();
+      for (const { ubicacion } of done) {
+        if (ubicacion) totals.set(ubicacion, (totals.get(ubicacion) ?? 0) + 1);
+      }
+      setNotice([...totals].map(([name, count]) =>
+        request.rack === null
+          ? `Regresaste ${countPieces(count)} a su rack (${name})`
+          : `Dejaste ${countPieces(count)} en ${name}`
+      ).join(". "));
     }
     setProblems(
       left.map(({ id, result }) =>
         result === "no_rack"
-          ? `${describeNumber(id)}: su rack ya no está en la lista; sigue en tu mano`
+          ? `${describeNumber(id)}: no se pudo identificar su rack. Elige dónde dejarla`
           : `${describeNumber(id)} ya no estaba en tu mano`
       )
     );
     playSound(left.length > 0 ? "alert" : "savedIn");
-    setUnticked(new Set());
+    setSelected(null);
     router.refresh();
     return true;
   };
@@ -208,6 +230,18 @@ export function MovePieces({
         </div>
       )}
 
+      {pending && (
+        <section className="card max-w-xl space-y-3 p-4">
+          <p>
+            Movimiento pendiente de {countPieces(pending.piece_ids.length)} a {pending.rack ?? "su rack de origen"}.
+            Reintenta para comprobar si se guardó.
+          </p>
+          <p className="break-words text-sm">{pending.piece_ids.map(describeNumber).join(", ")}</p>
+          <button type="button" className="btn btn-primary btn-md" disabled={isSaving} onClick={() => putDown(pending.rack)}>
+            Reintentar movimiento
+          </button>
+        </section>
+      )}
       {hand.length > 0 ? (
         <section
           aria-labelledby="en-mano"
@@ -216,20 +250,28 @@ export function MovePieces({
           <h3 id="en-mano" className="text-lg font-semibold text-gray-900 dark:text-white">
             En mano: {countPieces(hand.length)}
           </h3>
+          {hand.length > MAX_MOVE && (
+            <div className="space-y-2 text-sm">
+              <p>Elegiste {checked.size} de {hand.length}. Máximo {MAX_MOVE} a la vez.</p>
+              <button type="button" className="btn btn-md border" disabled={isSaving || !!pending}
+                onClick={() => setSelected(ticked.length ? new Set() : null)}>
+                {ticked.length ? "Desmarcar todas" : `Primeras ${MAX_MOVE}`}
+              </button>
+            </div>
+          )}
           <ul className="divide-y divide-amber-200 dark:divide-amber-400/20">
             {hand.map((piece) => (
               <li key={piece.id} className="flex items-center gap-3 py-2">
                 <input
                   id={`mano-${piece.id}`}
                   type="checkbox"
-                  checked={!unticked.has(piece.id)}
-                  onChange={() =>
-                    setUnticked((current) => {
-                      const next = new Set(current);
-                      if (!next.delete(piece.id)) next.add(piece.id);
-                      return next;
-                    })
-                  }
+                  checked={checked.has(piece.id)}
+                  disabled={isSaving || !!pending || (!checked.has(piece.id) && checked.size >= MAX_MOVE)}
+                  onChange={() => {
+                    const next = new Set(checked);
+                    if (!next.delete(piece.id)) next.add(piece.id);
+                    setSelected(next);
+                  }}
                   className="h-5 w-5 flex-none accent-blue-600"
                 />
                 <label htmlFor={`mano-${piece.id}`} className="min-w-0 flex-auto cursor-pointer">
@@ -243,11 +285,11 @@ export function MovePieces({
               </li>
             ))}
           </ul>
-          <p className="text-sm text-gray-700 dark:text-gray-200">Para dejarlas, toca el rack en el mapa.</p>
+          {!pending && <p className="text-sm text-gray-700 dark:text-gray-200">Para dejarlas, toca el rack en el mapa.</p>}
           <button
             type="button"
             onClick={() => putDown(null)}
-            disabled={isSaving || ticked.length === 0}
+            disabled={isSaving || !!pending || ticked.length === 0}
             className="btn btn-md border border-gray-300 bg-white text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
           >
             Regresarlas a su rack
@@ -261,14 +303,14 @@ export function MovePieces({
 
       <div className="max-w-xl space-y-4">
         <Scanner
-          paused={isSaving}
+          paused={isSaving || !!pending}
           onScan={handleScan}
           onUnknown={() => {
             setProblems(["Este código no es una etiqueta de Rhino Stock"]);
             playSound("alert");
           }}
         />
-        <TypedPiece onScan={handleScan} />
+        {!pending && <TypedPiece onScan={handleScan} />}
         {scans.length > 0 && (
           <section className="space-y-2">
             <h3 className="text-sm font-medium text-gray-700 dark:text-gray-200">Lo que escaneaste</h3>
@@ -295,13 +337,15 @@ export function MovePieces({
         )}
       </div>
 
-      <RackManager
-        areas={areas}
-        stock={stock}
-        elsewhere={elsewhere}
-        canManage={canManageRacks}
-        moving={{ handCount: ticked.length, onPickUp: pickUp, onPutDown: putDown }}
-      />
+      {!pending && (
+        <RackManager
+          areas={areas}
+          stock={stock}
+          elsewhere={elsewhere}
+          canManage={canManageRacks}
+          moving={{ handCount: ticked.length, onPickUp: pickUp, onPutDown: putDown }}
+        />
+      )}
     </div>
   );
 }
