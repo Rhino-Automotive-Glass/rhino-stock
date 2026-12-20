@@ -3,7 +3,8 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-bash tests/db/run.sh --load
+# A Phase 1B customer environment (STOCK_STACK_DIR) is loaded by tests/standalone/env.sh.
+[ -n "${STOCK_STACK_DIR:-}" ] || bash tests/db/run.sh --load
 
 log="$(mktemp)"
 bash tests/serve.sh >"$log" 2>&1 &

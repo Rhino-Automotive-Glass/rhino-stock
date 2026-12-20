@@ -1,0 +1,138 @@
+{
+  "$comment": "Stock database module manifest (Phase 1B). Read by scripts/stock-db.sh and intended for the Phase 1C platform provisioner. Paths are relative to this file's directory unless they start with supabase/. See docs/platform/phase-1c-handoff.md.",
+  "module": "stock",
+  "version": "1.0.0",
+  "schemaVersion": 1,
+  "requires": {
+    "postgres": ">=15",
+    "supabaseAuth": [
+      "auth.users",
+      "auth.uid()",
+      "auth.jwt()",
+      "auth.role()"
+    ],
+    "databaseRoles": [
+      "anon",
+      "authenticated",
+      "service_role"
+    ],
+    "extensions": [],
+    "modules": {
+      "access": {
+        "baseline": "20261220002000",
+        "minimumMigration": "20261221000000",
+        "contract": "access-authorization-v1+registry-v1",
+        "check": "checks/access-contract.sql"
+      }
+    }
+  },
+  "baseline": {
+    "file": "baseline/stock.sql",
+    "cutoff": "20261220000001",
+    "equivalentTo": "supabase/migrations/* up to and including 20261220000001, without Rhino-only objects; proven by tests/standalone/equivalence.sh"
+  },
+  "productSources": {
+    "standalone": "products/standalone.sql",
+    "rhino": "products/rhino.sql"
+  },
+  "registration": "register.sql",
+  "migrations": {
+    "directory": "supabase/migrations",
+    "applyAfterCutoff": true,
+    "fileConvention": "<version>_<name>.sql; BEGIN; and COMMIT; each on a line of its own, wrapping the whole file"
+  },
+  "install": {
+    "transaction": "single",
+    "order": [
+      "settings: set_config('stock.install.product_source', <source>, true); set_config('stock.install.app_url', <url or empty>, true)",
+      "checks/access-contract.sql",
+      "baseline/stock.sql",
+      "productSources.<source>",
+      "register.sql",
+      "ledger: private.stock_module_state and private.stock_schema_migrations rows; also private.platform_migrations (module stock) when Access's provisioner created it",
+      "checks/verify.sql"
+    ],
+    "then": "each migration in migrations.directory numbered after baseline.cutoff and not in private.stock_schema_migrations, in its own transaction, oldest first"
+  },
+  "configuration": {
+    "required": {
+      "STOCK_PRODUCT_SOURCE": "standalone | rhino. No default: a missing value refuses to install."
+    },
+    "optional": {
+      "STOCK_APP_URL": "Absolute http(s) URL of this installation's Stock app, for the Access launcher. Without it the application is registered inactive with no URL."
+    }
+  },
+  "provides": {
+    "tables": [
+      "public.product_stock",
+      "public.stock_areas",
+      "public.stock_racks",
+      "public.stock_pieces",
+      "public.stock_piece_events",
+      "private.stock_put_down_requests",
+      "private.stock_module_state",
+      "private.stock_schema_migrations"
+    ],
+    "views": [
+      "public.stock_piece_counts",
+      "public.stock_hand_pieces",
+      "public.stock_hands",
+      "public.stock_movement_places",
+      "public.stock_movement_people"
+    ],
+    "api": [
+      "public.stock_manual_counts()",
+      "public.search_stock_products(text, integer)",
+      "public.print_stock_labels(uuid, integer, uuid)",
+      "public.register_stock_piece(uuid, text, uuid, uuid)",
+      "public.scan_stock_piece_in(bigint, text, uuid, text)",
+      "public.pick_up_stock_pieces(bigint[], uuid, boolean, bigint)",
+      "public.put_down_stock_pieces(bigint[], text, uuid)",
+      "public.scan_stock_pieces_out(bigint[], text, uuid)",
+      "public.correct_stock_piece_product(bigint, uuid, uuid)",
+      "public.reprint_stock_label(bigint, uuid)",
+      "public.cancel_stock_label(bigint, uuid)"
+    ],
+    "productInterface": [
+      "private.stock_product(uuid)",
+      "private.stock_product_search(text, integer)"
+    ],
+    "standaloneProductSource": [
+      "public.stock_products",
+      "private.stock_put_product(text, text, boolean, text, jsonb, uuid)"
+    ],
+    "permissions": [
+      "stock.view.inventory",
+      "stock.create.inventory",
+      "stock.adjust_inventory.inventory",
+      "stock.approve.inventory",
+      "stock.delete.inventory",
+      "stock.print.labels",
+      "stock.scan.inventory",
+      "stock.manage.racks"
+    ]
+  },
+  "checks": {
+    "prerequisites": "checks/access-contract.sql",
+    "verify": "checks/verify.sql",
+    "security": "checks/security.sql",
+    "catalog": "checks/catalog.sql",
+    "expectedCatalog": {
+      "standalone": "expected/catalog-standalone.txt",
+      "rhino": "expected/catalog-rhino.txt"
+    }
+  },
+  "ledger": {
+    "own": [
+      "private.stock_module_state",
+      "private.stock_schema_migrations"
+    ],
+    "platform": "private.platform_migrations (Access provisioning ledger, optional): rows module=stock, version, name, checksum (sha256), written in the same transaction as the file",
+    "versions": {
+      "baseline": "<cutoff>",
+      "productSource": "product-source",
+      "registration": "registration (checksum updated on re-run)",
+      "migration": "<migration version>"
+    }
+  }
+}
