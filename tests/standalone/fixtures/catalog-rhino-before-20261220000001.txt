@@ -1,0 +1,212 @@
+column private.stock_put_down_requests #1 scan_id uuid not null default=- identity=-
+column private.stock_put_down_requests #2 actor_id uuid not null default=- identity=-
+column private.stock_put_down_requests #3 piece_ids bigint[] not null default=- identity=-
+column private.stock_put_down_requests #4 rack text default=- identity=-
+column private.stock_put_down_requests #5 answer jsonb not null default=- identity=-
+column public.product_stock #1 id uuid not null default=gen_random_uuid() identity=-
+column public.product_stock #10 updated_at timestamp with time zone default=now() identity=-
+column public.product_stock #11 unidades_2 integer default=- identity=-
+column public.product_stock #12 contado_por_2 text default=- identity=-
+column public.product_stock #2 etiquetado text not null default=- identity=-
+column public.product_stock #3 ubicacion text not null default=- identity=-
+column public.product_stock #4 unidades integer not null default=0 identity=-
+column public.product_stock #5 etiquetado_por text not null default=- identity=-
+column public.product_stock #6 ubicado_por text not null default=- identity=-
+column public.product_stock #7 contado_por text not null default=- identity=-
+column public.product_stock #8 confirmado_por text default=- identity=-
+column public.product_stock #9 created_at timestamp with time zone default=now() identity=-
+column public.stock_areas #1 id bigint not null default=- identity=a
+column public.stock_areas #2 name text not null default=- identity=-
+column public.stock_areas #3 updated_by text not null default=- identity=-
+column public.stock_areas #4 updated_at timestamp with time zone not null default=- identity=-
+column public.stock_hand_pieces #1 id bigint default=- identity=-
+column public.stock_hand_pieces #2 etiquetado text default=- identity=-
+column public.stock_hand_pieces #3 holder text default=- identity=-
+column public.stock_hand_pieces #4 rack_antes text default=- identity=-
+column public.stock_hand_pieces #5 mano_antes text default=- identity=-
+column public.stock_hand_pieces #6 since timestamp with time zone default=- identity=-
+column public.stock_hands #1 email text default=- identity=-
+column public.stock_hands #2 pieces bigint default=- identity=-
+column public.stock_hands #3 since timestamp with time zone default=- identity=-
+column public.stock_movement_people #1 email text default=- identity=-
+column public.stock_movement_places #1 area text default=- identity=-
+column public.stock_movement_places #2 rack text default=- identity=-
+column public.stock_piece_counts #1 etiquetado text default=- identity=-
+column public.stock_piece_counts #2 ubicacion text default=- identity=-
+column public.stock_piece_counts #3 piezas integer default=- identity=-
+column public.stock_piece_counts #4 holder text default=- identity=-
+column public.stock_piece_events #1 id bigint not null default=- identity=a
+column public.stock_piece_events #10 rack_antes text default=- identity=-
+column public.stock_piece_events #11 mano_antes text default=- identity=-
+column public.stock_piece_events #12 sin_escaneo boolean not null default=false identity=-
+column public.stock_piece_events #13 rack_antes_id bigint default=- identity=-
+column public.stock_piece_events #14 area_antes text default=- identity=-
+column public.stock_piece_events #15 rack_id bigint default=- identity=-
+column public.stock_piece_events #16 area text default=- identity=-
+column public.stock_piece_events #2 piece_id bigint not null default=- identity=-
+column public.stock_piece_events #3 action text not null default=- identity=-
+column public.stock_piece_events #4 ubicacion text default=- identity=-
+column public.stock_piece_events #5 actor text not null default=- identity=-
+column public.stock_piece_events #6 scan_id uuid not null default=- identity=-
+column public.stock_piece_events #7 created_at timestamp with time zone not null default=now() identity=-
+column public.stock_piece_events #8 etiquetado_antes text default=- identity=-
+column public.stock_piece_events #9 etiquetado text default=- identity=-
+column public.stock_pieces #1 id bigint not null default=- identity=a
+column public.stock_pieces #10 holder text default=- identity=-
+column public.stock_pieces #2 product_code_id uuid not null default=- identity=-
+column public.stock_pieces #3 etiquetado text not null default=- identity=-
+column public.stock_pieces #4 status text not null default='printed'::text identity=-
+column public.stock_pieces #5 ubicacion text default=- identity=-
+column public.stock_pieces #6 batch_id uuid not null default=- identity=-
+column public.stock_pieces #7 created_by text not null default=- identity=-
+column public.stock_pieces #8 created_at timestamp with time zone not null default=now() identity=-
+column public.stock_pieces #9 updated_at timestamp with time zone not null default=now() identity=-
+column public.stock_racks #1 id bigint not null default=- identity=a
+column public.stock_racks #2 name text not null default=- identity=-
+column public.stock_racks #3 area_id bigint not null default=- identity=-
+column public.stock_racks #4 updated_by text not null default=- identity=-
+column public.stock_racks #5 updated_at timestamp with time zone not null default=- identity=-
+constraint private.stock_put_down_requests stock_put_down_requests_pkey PRIMARY KEY (scan_id)
+constraint public.product_stock inventory_pkey PRIMARY KEY (id)
+constraint public.stock_areas stock_areas_name_check CHECK (((length(name) >= 1) AND (length(name) <= 40)))
+constraint public.stock_areas stock_areas_name_key UNIQUE (name)
+constraint public.stock_areas stock_areas_pkey PRIMARY KEY (id)
+constraint public.stock_piece_events stock_piece_events_action_check CHECK ((action = ANY (ARRAY['printed'::text, 'reprinted'::text, 'scanned_in'::text, 'moved'::text, 'sold'::text, 'broken'::text, 'returned'::text, 'cancelled'::text, 'corrected'::text, 'picked_up'::text, 'taken'::text, 'put_down'::text])))
+constraint public.stock_piece_events stock_piece_events_piece_id_fkey FOREIGN KEY (piece_id) REFERENCES stock_pieces(id)
+constraint public.stock_piece_events stock_piece_events_piece_id_scan_id_key UNIQUE (piece_id, scan_id)
+constraint public.stock_piece_events stock_piece_events_pkey PRIMARY KEY (id)
+constraint public.stock_pieces stock_pieces_holder_iff_in_hand CHECK (((status = 'in_hand'::text) = (holder IS NOT NULL)))
+constraint public.stock_pieces stock_pieces_pkey PRIMARY KEY (id)
+constraint public.stock_pieces stock_pieces_rack_fkey FOREIGN KEY (ubicacion) REFERENCES stock_racks(name) ON UPDATE CASCADE
+constraint public.stock_pieces stock_pieces_rack_iff_in_rack CHECK (((status = 'in_rack'::text) = (ubicacion IS NOT NULL)))
+constraint public.stock_pieces stock_pieces_status_check CHECK ((status = ANY (ARRAY['printed'::text, 'in_rack'::text, 'in_hand'::text, 'sold'::text, 'broken'::text, 'cancelled'::text])))
+constraint public.stock_racks stock_racks_area_id_fkey FOREIGN KEY (area_id) REFERENCES stock_areas(id)
+constraint public.stock_racks stock_racks_name_check CHECK (((length(name) >= 1) AND (length(name) <= 40)))
+constraint public.stock_racks stock_racks_name_key UNIQUE (name)
+constraint public.stock_racks stock_racks_pkey PRIMARY KEY (id)
+execute cancel_stock_label(bigint,uuid) authenticated
+execute correct_stock_piece_product(bigint,uuid,uuid) authenticated
+execute enforce_product_stock_permissions() service_role
+execute pick_up_stock_pieces(bigint[],uuid,boolean,bigint) authenticated
+execute print_stock_labels(uuid,integer,uuid) authenticated
+execute put_down_stock_pieces(bigint[],text,uuid) authenticated
+execute register_stock_piece(uuid,text,uuid,uuid) authenticated
+execute reprint_stock_label(bigint,uuid) authenticated
+execute scan_stock_piece_in(bigint,text,uuid,text) authenticated
+execute scan_stock_pieces_out(bigint[],text,uuid) authenticated
+execute stock_manual_counts() authenticated
+function cancel_stock_label(bigint,uuid) returns=stock_pieces lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=f49c5d1129fd775a22f483bd4891c7df
+function correct_stock_piece_product(bigint,uuid,uuid) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=f99a679ccaf40c12b3c9e11e37be2f24
+function enforce_product_stock_permissions() returns=trigger lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=67b5fdfa9740c2ff82fd22910a29835e
+function pick_up_stock_pieces(bigint[],uuid,boolean,bigint) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=9484b2ad482d3172153f3bfc670f4033
+function print_stock_labels(uuid,integer,uuid) returns=SETOF stock_pieces lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=d8c617be4ab7632605efefd32a55f02f
+function private.check_stock_counter() returns=trigger lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=95f3e31a13b3ac736c98306a1e33ec94
+function private.rename_counted_rack() returns=trigger lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=9f17479224767004b757a7b97245350d
+function private.sign_stock_place() returns=trigger lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=1081646db6aba92985ab9fe0aa6ca44a
+function private.snapshot_stock_places() returns=trigger lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=79e91d546ba4c7a03ef0f73d93b977dd
+function private.stock_actor(text,text) returns=text lang=plpgsql secdef=f volatile=s config=search_path="" body_md5=b382221a6f75d48475e2d971dd5fdf30
+function put_down_stock_pieces(bigint[],text,uuid) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=fba73544a83981dd78bf80540aee332a
+function register_stock_piece(uuid,text,uuid,uuid) returns=stock_pieces lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=b38a267d71ac983a9729703b909cc5da
+function reprint_stock_label(bigint,uuid) returns=stock_pieces lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=f3f3bf4206184eab42bd14380cc3fb64
+function scan_stock_piece_in(bigint,text,uuid,text) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=1e393d7bd9a745658f9e4c9bd8962edc
+function scan_stock_pieces_out(bigint[],text,uuid) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=899c416e2f589c97d749e56ef2d6734c
+function stock_manual_counts() returns=TABLE(id uuid, etiquetado text, ubicacion text, unidades integer, unidades_2 integer, etiquetado_por text, ubicado_por text, contado_por text, contado_por_2 text, confirmado_por text, created_at timestamp with time zone, updated_at timestamp with time zone) lang=sql secdef=t volatile=s config=search_path="" body_md5=ea3875ba47855817192b26d481f78558
+grant public.product_stock authenticated DELETE
+grant public.product_stock service_role DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant public.product_stock(confirmado_por) authenticated UPDATE
+grant public.product_stock(contado_por) authenticated INSERT
+grant public.product_stock(etiquetado) authenticated INSERT,UPDATE
+grant public.product_stock(etiquetado_por) authenticated INSERT,UPDATE
+grant public.product_stock(id) authenticated SELECT
+grant public.product_stock(ubicacion) authenticated INSERT,UPDATE
+grant public.product_stock(ubicado_por) authenticated INSERT,UPDATE
+grant public.product_stock(unidades) authenticated INSERT,UPDATE
+grant public.product_stock(unidades_2) authenticated UPDATE
+grant public.product_stock(updated_at) authenticated SELECT
+grant public.stock_areas authenticated DELETE,SELECT
+grant public.stock_areas service_role DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant public.stock_areas(name) authenticated INSERT,UPDATE
+grant public.stock_areas_id_seq service_role SELECT,UPDATE,USAGE
+grant public.stock_hand_pieces authenticated SELECT
+grant public.stock_hand_pieces service_role DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant public.stock_hands authenticated SELECT
+grant public.stock_hands service_role DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant public.stock_movement_people authenticated SELECT
+grant public.stock_movement_people service_role DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant public.stock_movement_places authenticated SELECT
+grant public.stock_movement_places service_role DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant public.stock_piece_counts authenticated SELECT
+grant public.stock_piece_counts service_role DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant public.stock_piece_events authenticated SELECT
+grant public.stock_piece_events service_role DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant public.stock_piece_events_id_seq service_role SELECT,UPDATE,USAGE
+grant public.stock_pieces authenticated SELECT
+grant public.stock_pieces service_role DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant public.stock_pieces_id_seq service_role SELECT,UPDATE,USAGE
+grant public.stock_racks authenticated DELETE,SELECT
+grant public.stock_racks service_role DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant public.stock_racks(area_id) authenticated INSERT,UPDATE
+grant public.stock_racks(name) authenticated INSERT,UPDATE
+grant public.stock_racks_id_seq service_role SELECT,UPDATE,USAGE
+index private.stock_put_down_requests CREATE UNIQUE INDEX stock_put_down_requests_pkey ON private.stock_put_down_requests USING btree (scan_id)
+index public.product_stock CREATE INDEX idx_inventory_confirmado_por ON public.product_stock USING btree (confirmado_por)
+index public.product_stock CREATE INDEX idx_inventory_contado_por ON public.product_stock USING btree (contado_por)
+index public.product_stock CREATE INDEX idx_inventory_contado_por_2 ON public.product_stock USING btree (contado_por_2)
+index public.product_stock CREATE INDEX idx_inventory_etiquetado ON public.product_stock USING btree (etiquetado)
+index public.product_stock CREATE INDEX idx_inventory_etiquetado_por ON public.product_stock USING btree (etiquetado_por)
+index public.product_stock CREATE INDEX idx_inventory_ubicacion ON public.product_stock USING btree (ubicacion)
+index public.product_stock CREATE INDEX idx_inventory_ubicado_por ON public.product_stock USING btree (ubicado_por)
+index public.product_stock CREATE UNIQUE INDEX inventory_pkey ON public.product_stock USING btree (id)
+index public.stock_areas CREATE UNIQUE INDEX stock_areas_name_key ON public.stock_areas USING btree (name)
+index public.stock_areas CREATE UNIQUE INDEX stock_areas_pkey ON public.stock_areas USING btree (id)
+index public.stock_piece_events CREATE INDEX stock_hand_event_idx ON public.stock_piece_events USING btree (piece_id, id DESC) WHERE (action = ANY (ARRAY['picked_up'::text, 'taken'::text]))
+index public.stock_piece_events CREATE INDEX stock_piece_events_created_idx ON public.stock_piece_events USING btree (created_at)
+index public.stock_piece_events CREATE INDEX stock_put_down_scan_idx ON public.stock_piece_events USING btree (scan_id) WHERE (action = 'put_down'::text)
+index public.stock_piece_events CREATE UNIQUE INDEX stock_piece_events_piece_id_scan_id_key ON public.stock_piece_events USING btree (piece_id, scan_id)
+index public.stock_piece_events CREATE UNIQUE INDEX stock_piece_events_pkey ON public.stock_piece_events USING btree (id)
+index public.stock_pieces CREATE INDEX stock_pieces_batch_idx ON public.stock_pieces USING btree (batch_id)
+index public.stock_pieces CREATE INDEX stock_pieces_holder_idx ON public.stock_pieces USING btree (holder) WHERE (holder IS NOT NULL)
+index public.stock_pieces CREATE INDEX stock_pieces_rack_idx ON public.stock_pieces USING btree (ubicacion)
+index public.stock_pieces CREATE INDEX stock_pieces_status_idx ON public.stock_pieces USING btree (status, etiquetado, ubicacion)
+index public.stock_pieces CREATE UNIQUE INDEX stock_pieces_pkey ON public.stock_pieces USING btree (id)
+index public.stock_racks CREATE INDEX stock_racks_area_idx ON public.stock_racks USING btree (area_id)
+index public.stock_racks CREATE UNIQUE INDEX stock_racks_name_key ON public.stock_racks USING btree (name)
+index public.stock_racks CREATE UNIQUE INDEX stock_racks_pkey ON public.stock_racks USING btree (id)
+policy public.product_stock Stock adjust or approve permission can update cmd=w permissive=t roles=authenticated using=(( SELECT user_has_permission('stock'::text, 'adjust_inventory'::text, 'inventory'::text) AS user_has_permission) OR ( SELECT user_has_permission('stock'::text, 'approve'::text, 'inventory'::text) AS user_has_permission)) check=(( SELECT user_has_permission('stock'::text, 'adjust_inventory'::text, 'inventory'::text) AS user_has_permission) OR ( SELECT user_has_permission('stock'::text, 'approve'::text, 'inventory'::text) AS user_has_permission))
+policy public.product_stock Stock create permission can insert cmd=a permissive=t roles=authenticated using=- check=( SELECT user_has_permission('stock'::text, 'create'::text, 'inventory'::text) AS user_has_permission)
+policy public.product_stock Stock delete permission can delete cmd=d permissive=t roles=authenticated using=( SELECT user_has_permission('stock'::text, 'delete'::text, 'inventory'::text) AS user_has_permission) check=-
+policy public.product_stock Users with a role can view stock cmd=r permissive=t roles=authenticated using=(( SELECT current_user_hierarchy_level() AS current_user_hierarchy_level) >= 10) check=-
+policy public.stock_areas Rack permission can change areas cmd=* permissive=t roles=authenticated using=( SELECT user_has_permission('stock'::text, 'manage'::text, 'racks'::text) AS user_has_permission) check=( SELECT user_has_permission('stock'::text, 'manage'::text, 'racks'::text) AS user_has_permission)
+policy public.stock_areas Users with a role or who scan can view areas cmd=r permissive=t roles=authenticated using=((( SELECT current_user_hierarchy_level() AS current_user_hierarchy_level) >= 10) OR ( SELECT user_has_permission('stock'::text, 'scan'::text, 'inventory'::text) AS user_has_permission)) check=-
+policy public.stock_piece_events Users with a role can view piece history cmd=r permissive=t roles=authenticated using=(( SELECT current_user_hierarchy_level() AS current_user_hierarchy_level) >= 10) check=-
+policy public.stock_pieces Users with a role can view pieces cmd=r permissive=t roles=authenticated using=(( SELECT current_user_hierarchy_level() AS current_user_hierarchy_level) >= 10) check=-
+policy public.stock_racks Rack permission can change racks cmd=* permissive=t roles=authenticated using=( SELECT user_has_permission('stock'::text, 'manage'::text, 'racks'::text) AS user_has_permission) check=( SELECT user_has_permission('stock'::text, 'manage'::text, 'racks'::text) AS user_has_permission)
+policy public.stock_racks Users with a role or who scan can view racks cmd=r permissive=t roles=authenticated using=((( SELECT current_user_hierarchy_level() AS current_user_hierarchy_level) >= 10) OR ( SELECT user_has_permission('stock'::text, 'scan'::text, 'inventory'::text) AS user_has_permission)) check=-
+relation private.stock_put_down_requests kind=r rls=t force=f
+relation public.product_stock kind=r rls=t force=f
+relation public.stock_areas kind=r rls=t force=f
+relation public.stock_areas_id_seq kind=S rls=f force=f
+relation public.stock_hand_pieces kind=v rls=f force=f
+relation public.stock_hands kind=v rls=f force=f
+relation public.stock_movement_people kind=v rls=f force=f
+relation public.stock_movement_places kind=v rls=f force=f
+relation public.stock_piece_counts kind=v rls=f force=f
+relation public.stock_piece_events kind=r rls=t force=f
+relation public.stock_piece_events_id_seq kind=S rls=f force=f
+relation public.stock_pieces kind=r rls=t force=f
+relation public.stock_pieces_id_seq kind=S rls=f force=f
+relation public.stock_racks kind=r rls=t force=f
+relation public.stock_racks_id_seq kind=S rls=f force=f
+trigger CREATE TRIGGER check_stock_first_counter BEFORE UPDATE OF unidades ON public.product_stock FOR EACH ROW EXECUTE FUNCTION private.check_stock_counter('first')
+trigger CREATE TRIGGER check_stock_second_counter BEFORE UPDATE OF unidades_2 ON public.product_stock FOR EACH ROW EXECUTE FUNCTION private.check_stock_counter('second')
+trigger CREATE TRIGGER enforce_product_stock_permissions BEFORE INSERT OR UPDATE ON public.product_stock FOR EACH ROW EXECUTE FUNCTION enforce_product_stock_permissions()
+trigger CREATE TRIGGER rename_counted_rack AFTER UPDATE ON public.stock_racks FOR EACH ROW WHEN ((old.name IS DISTINCT FROM new.name)) EXECUTE FUNCTION private.rename_counted_rack()
+trigger CREATE TRIGGER sign_stock_area BEFORE INSERT OR UPDATE ON public.stock_areas FOR EACH ROW EXECUTE FUNCTION private.sign_stock_place()
+trigger CREATE TRIGGER sign_stock_rack BEFORE INSERT OR UPDATE ON public.stock_racks FOR EACH ROW EXECUTE FUNCTION private.sign_stock_place()
+trigger CREATE TRIGGER snapshot_stock_places BEFORE INSERT ON public.stock_piece_events FOR EACH ROW EXECUTE FUNCTION private.snapshot_stock_places()
+trigger CREATE TRIGGER update_inventory_updated_at BEFORE UPDATE ON public.product_stock FOR EACH ROW EXECUTE FUNCTION update_updated_at_column()
+view public.stock_hand_pieces options=security_invoker=true  SELECT p.id, p.etiquetado, p.holder, e.rack_antes, e.mano_antes, COALESCE(e.created_at, p.updated_at) AS since FROM (stock_pieces p LEFT JOIN LATERAL ( SELECT stock_piece_events.rack_antes, stock_piece_events.mano_antes, stock_piece_events.created_at FROM stock_piece_events WHERE ((stock_piece_events.piece_id = p.id) AND (stock_piece_events.action = ANY (ARRAY['picked_up'::text, 'taken'::text]))) ORDER BY stock_piece_events.id DESC LIMIT 1) e ON (true)) WHERE (p.status = 'in_hand'::text);
+view public.stock_hands options=security_invoker=true  SELECT holder AS email, count(*) AS pieces, min(since) AS since FROM stock_hand_pieces GROUP BY holder;
+view public.stock_movement_people options=security_invoker=true  SELECT stock_piece_events.actor AS email FROM stock_piece_events UNION SELECT stock_piece_events.mano_antes AS email FROM stock_piece_events WHERE (stock_piece_events.mano_antes IS NOT NULL);
+view public.stock_movement_places options=security_invoker=true  SELECT a.name AS area, r.name AS rack FROM (stock_areas a LEFT JOIN stock_racks r ON ((r.area_id = a.id))) UNION SELECT stock_piece_events.area, stock_piece_events.ubicacion AS rack FROM stock_piece_events WHERE (stock_piece_events.ubicacion IS NOT NULL) UNION SELECT stock_piece_events.area_antes AS area, stock_piece_events.rack_antes AS rack FROM stock_piece_events WHERE (stock_piece_events.rack_antes IS NOT NULL);
+view public.stock_piece_counts options=security_invoker=true  SELECT etiquetado, ubicacion, (count(*))::integer AS piezas, holder FROM stock_pieces WHERE (status = ANY (ARRAY['in_rack'::text, 'in_hand'::text])) GROUP BY etiquetado, ubicacion, holder;
