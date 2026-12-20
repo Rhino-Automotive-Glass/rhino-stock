@@ -134,5 +134,45 @@
       "registration": "registration (checksum updated on re-run)",
       "migration": "<migration version>"
     }
+  },
+  "integrity": {
+    "$comment": "Migration history and source-file rules (Phase 1B remediation). Checks with no filesystem access run in checks/verify.sql; checks that compare a checkout's files with the database run in scripts/stock-db.sh verify and before every install. Details: docs/platform/phase-1c-handoff.md.",
+    "records": {
+      "baseline": {
+        "version": "<baseline.cutoff>",
+        "kind": "baseline",
+        "name": "supabase/module/<baseline.file>",
+        "sharedName": "<file name of name>",
+        "immutable": true
+      },
+      "productSource": {
+        "version": "product-source",
+        "kind": "product_source",
+        "name": "supabase/module/<productSources.<installed source>>",
+        "sharedName": "<file name of name>",
+        "immutable": true
+      },
+      "registration": {
+        "version": "registration",
+        "kind": "registration",
+        "name": "supabase/module/<registration>",
+        "sharedName": "<file name of name>",
+        "immutable": false
+      },
+      "migration": {
+        "version": "<14 digits, after baseline.cutoff>",
+        "kind": "migration",
+        "name": "<migrations.directory>/<version>_<name>.sql",
+        "sharedName": "<file name of name>",
+        "immutable": true
+      }
+    },
+    "required": "exactly one baseline, productSource and registration record; one migration record per applied later migration; no other record",
+    "checksum": "lowercase hex SHA-256 of the file's bytes, as in the checkout",
+    "sharedLedger": "when private.platform_migrations exists: rows with module = 'stock' hold exactly the versions of private.stock_schema_migrations, each with the same checksum and name = sharedName; written in the same transaction as the private record; rows of other modules are never read or changed",
+    "registrationRefresh": "when register.sql's checksum differs from the recorded one: in one transaction, run checks/access-contract.sql and register.sql (create-only), update both registration records only where they still hold the previous checksum, then checks/verify.sql; no other record is ever updated",
+    "verifyScope": "checks/verify.sql setting stock.verify.scope: 'all' (default) checks this release's objects, permissions and history; 'history' checks only the installation record, the installed product interface and both ledgers, for use before a newer release's pending steps and inside transactions that later migrations follow",
+    "databaseChecks": "checks/verify.sql: the installation record; the required records with their kinds and names; migration record versions and names; checksum form; both ledgers agreeing in both directions (versions, checksums, names); the installed product interface matching the recorded source; with scope 'all', objects and permissions",
+    "sourceChecks": "scripts/stock-db.sh verify: module version, baseline cut-off and Access contract against the manifest; the baseline, the installed product source and every applied migration file present with the recorded checksum; later migration files named <14 digits>_<name>.sql, one per version, none unapplied behind an applied one, each with one BEGIN; and one COMMIT; register.sql changed means a registration refresh is pending"
   }
 }

@@ -27,6 +27,12 @@
 #   security    run the security invariants
 #   serve       run the app against this environment on port 3100
 #
+# Test hooks (tests/standalone/integrity.sh):
+#   STOCK_INSTALLER=<path>/scripts/stock-db.sh   install with that copy of the installer
+#   ACCESS_LEDGER=off   install Access without its provisioning ledger
+#                       (emit-install.sh), the published install that has no
+#                       private.platform_migrations
+#
 # Every command checks that the database it touches is this environment's own
 # (127.0.0.1 and the port in its config.toml). Nothing here can reach a remote
 # project: there is no --remote anywhere in this file.
@@ -51,6 +57,8 @@ config="$dir/supabase/config.toml"
 ACCESS_REPO="${ACCESS_REPO:-$root/../rhino-access}"
 SERVICES_OFF="studio,imgproxy,mailpit,logflare,vector,supavisor,edge-runtime,postgres-meta,realtime,storage-api"
 state_dir="tests/standalone/.state"
+installer="${STOCK_INSTALLER:-scripts/stock-db.sh}"
+[[ "$(basename "$installer")" == stock-db.sh && -f "$installer" ]] || die "STOCK_INSTALLER must name a copy of scripts/stock-db.sh"
 
 section_port() { awk -v s="[$1]" '$0==s{f=1;next} /^\[/{f=0} f && $1=="port"{print $3; exit}' "$config"; }
 db_port="$(section_port db)"
@@ -90,8 +98,8 @@ install_access() {
   # from Access's scripts/db/access-db.sh, never written here.
   local ledger
   ledger="$(sed -n "/^ledger_sql=\$(cat <<'SQL'$/,/^SQL$/p" "$ACCESS_REPO/scripts/db/access-db.sh" 2>/dev/null | sed '1d;$d')"
-  if [ -z "$ledger" ]; then
-    say "this Access has no provisioning ledger: installing its plan as one stream (emit-install.sh)"
+  if [ -z "$ledger" ] || [ "${ACCESS_LEDGER:-on}" = off ]; then
+    say "installing Access without its provisioning ledger: its plan as one stream (emit-install.sh)"
     bash "$ACCESS_REPO/scripts/db/emit-install.sh" | q -o /dev/null
     return
   fi
@@ -115,7 +123,7 @@ provision() {
     say "adding the SYNTHETIC Rhino Code product table (customer A stands in for an installation with Rhino Code)"
     q -1 -f tests/standalone/fixtures/rhino-product-codes.sql
   fi
-  DB_URL="$DB" STOCK_PRODUCT_SOURCE="$source_" STOCK_APP_URL="http://localhost:$app_port" bash scripts/stock-db.sh install
+  DB_URL="$DB" STOCK_PRODUCT_SOURCE="$source_" STOCK_APP_URL="http://localhost:$app_port" bash "$installer" install
 }
 
 reset_db() {
@@ -157,7 +165,7 @@ case "$cmd" in
     ;;
   rebuild)
     DB="$(db_url)"; reset_db; provision
-    DB_URL="$DB" bash scripts/stock-db.sh verify --expect-empty
+    DB_URL="$DB" bash "$installer" verify --expect-empty
     ;;
   prereq)
     DB="$(db_url)"; reset_db
@@ -222,7 +230,7 @@ case "$cmd" in
     STOCK_STACK_DIR="$dir" exec bash tests/serve.sh
     ;;
   *)
-    sed -n '2,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'
     [ -z "$cmd" ] || exit 2
     ;;
 esac

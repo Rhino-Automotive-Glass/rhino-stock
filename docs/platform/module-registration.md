@@ -30,7 +30,8 @@ created**:
 
 | Guarantee | How | Test |
 |---|---|---|
-| Repeatable | every call is create-only; `install` re-runs it | `stock-db.sh install` twice: same catalog hash, 8 permissions, 26 grants |
+| Repeatable | every call is create-only; `install` re-runs it only when `register.sql` changed (a refresh) or a new `STOCK_APP_URL` is given | `stock-db.sh install` twice: same catalog, ledgers and Access rows (integrity case 26); 8 permissions, 26 grants |
+| Refresh is guarded | the registration checksum is updated in both ledgers in the refresh's own transaction, only where it still holds the previous checksum; a missing or conflicting record stops the install before any change | integrity cases 06, 10, 25, 28, 29 |
 | No duplicates | Access's unique `(app, action, resource)`; create-only API | `tests/standalone/db/registration.sql` |
 | No escalation | defaults only at creation; Stock never calls `access_grant_role_permissions` on an existing key | same: a removed default grant (editor `print.labels`) is not restored |
 | Customer changes survive reinstall | display name and activation of `connected_apps.stock` are not overwritten | same: `Inventario Cliente/false` survives |

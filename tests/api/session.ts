@@ -9,7 +9,7 @@ export const APP = 'http://localhost:3100'
 // STOCK_STACK_DIR: another local test project (tests/standalone/env.sh sets it
 // to a Phase 1B customer environment). Default: the Rhino replay, tests/stack.
 const STACK = process.env.STOCK_STACK_DIR ?? 'tests/stack'
-if (!['tests/stack', 'tests/standalone/customer-a', 'tests/standalone/customer-b'].includes(STACK)) {
+if (!['tests/stack', 'tests/standalone/legacy', 'tests/standalone/customer-a', 'tests/standalone/customer-b'].includes(STACK)) {
   throw new Error(`Unknown test stack ${STACK}`)
 }
 let status: string | undefined

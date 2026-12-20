@@ -37,18 +37,26 @@ fingerprint (`npm run test:equivalence`). Allowed differences are listed, with r
 ## When to cut a new baseline
 
 Only when replaying many migrations becomes a burden. A new baseline gets a new cut-off and a new
-file name; installed databases keep their old baseline row (the installer refuses a changed baseline
-file for an installed database: "baselines never change after release"). The previous baseline file
-stays for reference until no supported installation needs it.
+file name; installed databases keep their old baseline record, and the old file must stay in the
+checkout unchanged for as long as any supported installation was built from it (the installer and
+`verify` check the installed baseline's checksum against the file: "Installed baseline files never
+change"). Never edit `baseline/stock.sql` of cut-off `20261220000001`.
 
 ## Ledger and drift
 
+Record identifiers, kinds, names and checksum rules: [standalone provisioning → Migration history
+and verification](standalone-provisioning.md#migration-history-and-verification) and the
+[Phase 1C hand-off](phase-1c-handoff.md) (§4–§6).
+
 | Check | Command | Detects |
 |---|---|---|
-| Installed files vs repository | `stock-db.sh install` (refuses a changed baseline or applied migration) | edited baseline or migration |
-| Platform ledger vs Stock ledger | `checks/verify.sql` | missing/different Stock rows in `private.platform_migrations` |
+| Installed files vs checkout | `stock-db.sh verify` (read-only); `install` refuses before any change | edited or missing baseline, installed product source or applied migration; duplicate, misnamed, malformed or out-of-order later files |
+| Both ledgers, both directions | `checks/verify.sql` (database only) | missing, extra, duplicated, misnamed or wrongly kinded records; one-sided records; checksum or name conflicts with `private.platform_migrations` |
 | Live schema vs expected | `stock-db.sh drift` | any manual change to Stock objects |
 | Path B vs production | read-only catalog (production compatibility, step 1) | drift on Rhino |
 
-The installer also refuses when a migration already applied to that database has since been edited
-(its sha256 differs from the ledger), as Access's provisioner does.
+A migration file is immutable once any database applied it: fix mistakes with a new migration. A
+new file must carry a version newer than every applied one; an unapplied file behind an applied one
+is refused as out of order rather than run late. `npm run test:integrity` (35 cases on both
+customers) and `npm run test:later-migrations` exercise these rules on disposable copies of the
+files; never edit an applied file to see the refusal.

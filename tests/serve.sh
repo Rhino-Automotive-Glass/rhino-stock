@@ -8,7 +8,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # sets it to a Phase 1B customer environment. Default: the Rhino replay.
 stack="${STOCK_STACK_DIR:-tests/stack}"
 case "$stack" in
-  tests/stack|tests/standalone/customer-a|tests/standalone/customer-b) ;;
+  tests/stack|tests/standalone/legacy|tests/standalone/customer-a|tests/standalone/customer-b) ;;
   *) echo "[test-app] ERROR: unknown test stack '$stack'." >&2; exit 1 ;;
 esac
 env="$(cd "$stack" && supabase status -o env 2>/dev/null)" || {
