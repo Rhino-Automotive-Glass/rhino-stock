@@ -25,9 +25,13 @@ quiet() { "$@" 2>&1 | grep -E '^\[(stock-db|env:[a-z-]+)\] ' | grep -v 'resettin
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 
-say "loading the Rhino replay (tests/db/run.sh --load)"
+say "loading the Rhino replay (tests/db/run.sh --load, ${STOCK_STACK_DIR:-tests/stack})"
 bash tests/db/run.sh --load >/dev/null 2>&1 || die "tests/db/run.sh --load failed; run it alone to see why"
-replay="postgresql://postgres:postgres@127.0.0.1:59422/postgres"
+# The Rhino replay: tests/stack, or tests/standalone/legacy with STOCK_STACK_DIR.
+replay_dir="${STOCK_STACK_DIR:-tests/stack}"
+case "$replay_dir" in tests/stack|tests/standalone/legacy) ;; *) replay_dir=tests/stack ;; esac
+replay_port="$(awk '$0=="[db]"{f=1;next} /^\[/{f=0} f && $1=="port"{print $3; exit}' "$replay_dir/supabase/config.toml")"
+replay="postgresql://postgres:postgres@127.0.0.1:$replay_port/postgres"
 
 for c in customer-a customer-b; do
   bash tests/standalone/env.sh start "$c" >/dev/null 2>&1

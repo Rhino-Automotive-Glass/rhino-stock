@@ -20,8 +20,15 @@ if [ ! -f "$SCHEMA" ]; then
   exit 1
 fi
 
-status() { (cd tests/stack && supabase status -o env 2>/dev/null); }
-status >/dev/null || (cd tests/stack && supabase start -x "$SERVICES_OFF" >/dev/null)
+# STOCK_STACK_DIR=tests/standalone/legacy: the same replay in a separate
+# disposable project (for verification runs). Default: tests/stack.
+stack="${STOCK_STACK_DIR:-tests/stack}"
+case "$stack" in
+  tests/stack|tests/standalone/legacy) ;;
+  *) echo "[test-db] ERROR: $stack is not a Rhino replay stack (tests/stack or tests/standalone/legacy)." >&2; exit 1 ;;
+esac
+status() { (cd "$stack" && supabase status -o env 2>/dev/null); }
+status >/dev/null || (cd "$stack" && supabase start -x "$SERVICES_OFF" >/dev/null)
 
 DB_URL="${DB_URL:-$(status | sed -n 's/^DB_URL="\(.*\)"$/\1/p')}"
 case "$DB_URL" in

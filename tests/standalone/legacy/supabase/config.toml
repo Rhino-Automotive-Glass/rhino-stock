@@ -1,0 +1,42 @@
+# Isolated Rhino replay for verification runs: the same as tests/stack, as a
+# separate disposable project. Select it with STOCK_STACK_DIR=tests/standalone/legacy
+# (tests/db/run.sh, tests/api/run.sh, tests/serve.sh, the e2e and equivalence suites).
+# Its own project id and ports, so it never collides with another local stack.
+project_id = "rhino-stock-1b-legacy"
+
+[api]
+enabled = true
+port = 59631
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 59632
+shadow_port = 59630
+major_version = 17
+
+[db.pooler]
+enabled = false
+port = 59639
+
+[studio]
+enabled = false
+port = 59633
+
+[local_smtp]
+enabled = false
+port = 59634
+
+[analytics]
+enabled = false
+port = 59637
+
+[auth]
+enabled = true
+site_url = "http://localhost:3100"
+minimum_password_length = 6
+
+[auth.rate_limit]
+sign_in_sign_ups = 1000
+token_refresh = 1000

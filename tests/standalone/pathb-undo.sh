@@ -9,7 +9,11 @@
 set -euo pipefail
 export LC_ALL=C
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
-DB="postgresql://postgres:postgres@127.0.0.1:59422/postgres"
+# The Rhino replay: tests/stack, or tests/standalone/legacy with STOCK_STACK_DIR.
+replay_dir="${STOCK_STACK_DIR:-tests/stack}"
+case "$replay_dir" in tests/stack|tests/standalone/legacy) ;; *) replay_dir=tests/stack ;; esac
+replay_port="$(awk '$0=="[db]"{f=1;next} /^\[/{f=0} f && $1=="port"{print $3; exit}' "$replay_dir/supabase/config.toml")"
+DB="postgresql://postgres:postgres@127.0.0.1:$replay_port/postgres"
 out="$(mktemp -d)"; trap 'rm -rf "$out"' EXIT
 
 extract() { # the CREATE FUNCTION public.<name>( ... $$; block of a migration
