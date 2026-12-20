@@ -1,3 +1,4 @@
+import { loadManualCounts } from "@/app/lib/inventory/load";
 import { InventoryListClient, InventoryTabs } from "@/components/inventory";
 import { PageShell } from "@/components/PageShell";
 import { ErrorMessage } from "@/components/pieces/ErrorMessage";
@@ -12,6 +13,7 @@ import type { InventoryItem } from "@/types/inventory";
 
 interface InventoryAndUser {
   items: InventoryItem[];
+  manualFailed: boolean;
   areas: Area[];
   pieceCounts: PieceCount[];
   pieceCountsFailed: boolean;
@@ -27,10 +29,7 @@ async function getInventoryAndUser(): Promise<InventoryAndUser> {
   try {
     const [{ email, roleName, permissions }, { data, error }, { counts, failed }, { areas }] = await Promise.all([
       getCurrentUser(supabase),
-      supabase
-        .rpc("stock_manual_counts")
-        .select("*")
-        .order("created_at", { ascending: false }),
+      loadManualCounts(supabase),
       getPieceCounts(supabase),
       getAreas(supabase),
     ]);
@@ -41,11 +40,12 @@ async function getInventoryAndUser(): Promise<InventoryAndUser> {
 
     const items = (data || []).map((item: InventoryItem) => hideOtherCounts(item, email, permissions.canConfirm));
 
-    return { items, areas, pieceCounts: counts, pieceCountsFailed: failed, email, roleName, permissions };
+    return { items, manualFailed: !!error, areas, pieceCounts: counts, pieceCountsFailed: failed, email, roleName, permissions };
   } catch (error) {
     console.error("Error fetching inventory:", error);
     return {
       items: [],
+      manualFailed: true,
       areas: [],
       pieceCounts: [],
       pieceCountsFailed: true,
@@ -57,7 +57,7 @@ async function getInventoryAndUser(): Promise<InventoryAndUser> {
 }
 
 export default async function ListaInventario() {
-  const { items: inventory, areas, pieceCounts, pieceCountsFailed, email: currentUserEmail, roleName, permissions } =
+  const { items: inventory, manualFailed, areas, pieceCounts, pieceCountsFailed, email: currentUserEmail, roleName, permissions } =
     await getInventoryAndUser();
 
   return (
@@ -76,7 +76,9 @@ export default async function ListaInventario() {
               <PiecesTable counts={pieceCounts} />
             )
           }
-          manual={
+          manual={manualFailed ? (
+            <ErrorMessage>No se pudo cargar el conteo manual. Recarga la página.</ErrorMessage>
+          ) : (
             <>
               <div className="mb-6">
                 <p className="text-gray-600 dark:text-gray-400">
@@ -85,7 +87,7 @@ export default async function ListaInventario() {
               </div>
               <InventoryListClient initialItems={inventory} areas={areas} currentUserEmail={currentUserEmail} permissions={permissions} />
             </>
-          }
+          )}
         />
       </div>
     </PageShell>

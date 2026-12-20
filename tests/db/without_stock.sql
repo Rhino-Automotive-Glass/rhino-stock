@@ -7,6 +7,8 @@
 -- the Stock permissions, which go back to what the copy had before Stock
 -- (rhino-product-code-description 16d7cce~1). A migration that changes some
 -- other shared table must add its undo here, or run.sh stops on it.
+DROP TABLE IF EXISTS private.stock_put_down_requests CASCADE;
+
 DO $$
 DECLARE o record;
 BEGIN

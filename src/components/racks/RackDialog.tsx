@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { getJson } from "@/app/lib/pieces/client";
+import { MAX_MOVE } from "@/app/lib/pieces/move";
 import { formatPieceNumber } from "@/app/lib/pieces/labels";
 import { countPieces, type RackContent } from "@/app/lib/racks/stock";
 import { ErrorMessage } from "@/components/pieces/ErrorMessage";
@@ -69,7 +70,8 @@ export function RackDialog({
 
   const labelled = contents?.products.reduce((sum, { pieces }) => sum + pieces.length, 0) ?? 0;
   const all = contents?.products.flatMap(({ pieces }) => pieces) ?? [];
-  const isAllChosen = all.length > 0 && all.every((id) => chosen.has(id));
+  const batch = all.slice(0, MAX_MOVE);
+  const isAllChosen = batch.length > 0 && batch.every((id) => chosen.has(id));
 
   const toggle = (id: number) =>
     setChosen((current) => {
@@ -120,14 +122,19 @@ export function RackDialog({
           )}
           {moving && all.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-gray-600 dark:text-gray-400">Elige las que levantas.</p>
+              <p className="text-sm text-gray-600 dark:text-gray-400">
+                {all.length > MAX_MOVE
+                  ? `Elegiste ${chosen.size} de ${all.length}. Máximo ${MAX_MOVE} a la vez.`
+                  : "Elige las que levantas."}
+              </p>
               <button
                 type="button"
+                disabled={isBusy}
                 aria-pressed={isAllChosen}
-                onClick={() => setChosen(isAllChosen ? new Set() : new Set(all))}
+                onClick={() => setChosen(isAllChosen ? new Set() : new Set(batch))}
                 className="btn px-3 py-1.5 text-sm border border-gray-300 text-gray-900 dark:border-gray-600 dark:text-white"
               >
-                Todas ({all.length})
+                {all.length > MAX_MOVE ? `Primeras ${MAX_MOVE}` : `Todas (${all.length})`}
               </button>
             </div>
           )}
@@ -151,6 +158,7 @@ export function RackDialog({
                             key={id}
                             type="button"
                             aria-pressed={chosen.has(id)}
+                            disabled={isBusy || (!chosen.has(id) && chosen.size >= MAX_MOVE)}
                             onClick={() => toggle(id)}
                             className={`rounded-md border px-2 py-1 text-sm tabular-nums ${
                               chosen.has(id)

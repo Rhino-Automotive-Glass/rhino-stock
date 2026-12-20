@@ -2,7 +2,7 @@ import { createClient } from '@/app/lib/supabase/server'
 import { getCurrentUser } from '@/app/lib/auth/user'
 import type { InventoryItem } from '@/types/inventory'
 import { hideOtherCounts } from '@/app/lib/inventory/counts'
-import { databaseError, forbidden, notFound, unauthorized } from '@/app/lib/inventory/responses'
+import { badRequest, databaseError, forbidden, notFound, unauthorized } from '@/app/lib/inventory/responses'
 import { NextRequest, NextResponse } from 'next/server'
 
 export async function PATCH(
@@ -38,6 +38,15 @@ export async function PATCH(
     if (isAdjusting && existingItem.confirmado_por && !canConfirm) {
       return forbidden('El registro ya está confirmado y no puedes editarlo')
     }
+
+    // Use the exact timestamp the person saw (including database microseconds).
+    // The conditional UPDATE below also protects the gap after this read.
+    const stale = (current: InventoryItem) => NextResponse.json({
+      error: 'El registro cambió. Revisa los datos actuales antes de volver a guardar.',
+      current: hideOtherCounts(current, currentUser, canConfirm),
+    }, { status: 409 })
+    if (typeof body.updated_at !== 'string') return badRequest('Recarga la página para revisar el registro actual.')
+    if (body.updated_at !== existingItem.updated_at) return stale(existingItem)
 
     const isCreator = existingItem.contado_por === currentUser
 
@@ -81,6 +90,7 @@ export async function PATCH(
       .from('product_stock')
       .update(updateData)
       .eq('id', id)
+      .eq('updated_at', existingItem.updated_at)
       .select('id')
       .maybeSingle()
 
@@ -88,11 +98,10 @@ export async function PATCH(
       return databaseError(error, 'Error al actualizar el registro')
     }
 
-    if (!data) return notFound()
-
-    const row = await supabase.rpc('stock_manual_counts').eq('id', id).single()
+    const row = await supabase.rpc('stock_manual_counts').eq('id', id).maybeSingle<InventoryItem>()
     if (row.error) return databaseError(row.error, 'Error al leer el registro')
-    return NextResponse.json(row.data)
+    if (!row.data) return notFound()
+    return data ? NextResponse.json(row.data) : stale(row.data)
   } catch {
     return NextResponse.json({ error: 'Error al actualizar el registro' }, { status: 500 })
   }

@@ -85,7 +85,7 @@ test('a whole rack from its window, and some pieces back where they came from', 
 
   await hand(page).getByRole('checkbox', { name: new RegExp(no(ids[2])) }).uncheck()
   await hand(page).getByRole('button', { name: 'Regresarlas a su rack' }).click()
-  await expect(notice(page)).toHaveText('Regresaste 1 pieza a su rack')
+  await expect(notice(page)).toHaveText('Regresaste 1 pieza a su rack (A14)')
   await expect(hand(page).getByRole('heading')).toHaveText('En mano: 1 pieza')
   expect(states()).toBe('in_rack@A14,in_rack@A14,in_hand@editor@example.test')
 })
@@ -233,4 +233,67 @@ test('a shared browser changing accounts cannot claim an automatic pickup retry'
   await expect(hand(page)).toContainText(no(id))
   expect(states()).toBe('in_hand@editor@example.test')
   expect(history(id)).toBe('printed,scanned_in,picked_up')
+})
+
+test('a lost put-down answer survives reload with the original pieces and rack', async ({ page, context }) => {
+  const ids = printLabels(2)
+  putIn(ids)
+  holdAs('editor', ids)
+  await signInAs(context, 'editor')
+  await openMover(page)
+  await hand(page).getByRole('checkbox').last().uncheck()
+  const submissions: unknown[] = []
+  await page.route('**/api/pieces/put-down', async route => {
+    submissions.push(route.request().postDataJSON())
+    if (submissions.length === 1) {
+      await route.fetch()
+      await route.abort()
+    } else await route.continue()
+  })
+  await openRack(page, 'A14')
+  await dialog(page).getByRole('button', { name: 'Dejar 1 pieza aquí' }).click()
+  await expect(page.getByText('Sin conexión')).toBeVisible()
+  await expect(hand(page).getByRole('checkbox').last()).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Ver lo que hay en B35' })).toHaveCount(0)
+  page.once('dialog', d => d.accept())
+  await page.reload()
+  await page.getByRole('button', { name: 'Reintentar movimiento' }).click()
+  await expect(notice(page)).toHaveText('Dejaste 1 pieza en A14')
+  expect(submissions).toHaveLength(2)
+  expect(submissions[1]).toEqual(submissions[0])
+  expect(states()).toBe('in_rack@A14,in_hand@editor@example.test')
+})
+
+test('201 rack labels and 501 held pieces stay visible, with at most 200 selected', async ({ page, context }) => {
+  asRole('editor', `DO $$ DECLARE ids bigint[]; BEGIN
+    FOR i IN 1..702 LOOP
+      PERFORM public.register_stock_piece('${PRODUCT.id}', 'A14', gen_random_uuid(), gen_random_uuid());
+    END LOOP;
+    FOR i IN 1..3 LOOP
+      ids := ARRAY(SELECT id FROM public.stock_pieces WHERE status='in_rack' ORDER BY id LIMIT CASE i WHEN 3 THEN 101 ELSE 200 END);
+      PERFORM public.pick_up_stock_pieces(ids, gen_random_uuid());
+    END LOOP;
+  END $$`)
+  await signInAs(context, 'editor')
+  await openMover(page)
+  await expect(hand(page).getByRole('listitem')).toHaveCount(501)
+  await expect(hand(page).locator('input:checked')).toHaveCount(200)
+  await expect(hand(page).getByRole('checkbox').last()).toBeDisabled()
+  await openRack(page, 'A14')
+  await dialog(page).getByRole('button', { name: 'Primeras 200' }).click()
+  await expect(dialog(page).getByText('Elegiste 200 de 201.', { exact: false })).toBeVisible()
+  await expect(dialog(page).getByRole('button', { name: 'Levantar 200 piezas' })).toBeEnabled()
+  await expect(dialog(page).getByRole('button', { name: 'Dejar 200 piezas aquí' })).toBeEnabled()
+})
+
+test('returning pieces reports separate totals for their actual destinations', async ({ page, context }) => {
+  const ids = printLabels(3)
+  putIn(ids.slice(0, 2))
+  putIn(ids.slice(2), 'B35')
+  holdAs('editor', ids)
+  await signInAs(context, 'editor')
+  await openMover(page)
+  await hand(page).getByRole('button', { name: 'Regresarlas a su rack' }).click()
+  await expect(notice(page)).toHaveText('Regresaste 2 piezas a su rack (A14). Regresaste 1 pieza a su rack (B35)')
+  expect(states()).toBe('in_rack@A14,in_rack@A14,in_rack@B35')
 })

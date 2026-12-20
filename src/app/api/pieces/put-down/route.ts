@@ -1,11 +1,10 @@
 import { createClient } from '@/app/lib/supabase/server'
 import { getCurrentUser } from '@/app/lib/auth/user'
 import { badRequest, databaseError, forbidden, sessionChanged, unauthorized } from '@/app/lib/inventory/responses'
+import { MAX_MOVE } from '@/app/lib/pieces/move'
 import { isUuid } from '@/app/lib/pieces/uuid'
 import type { PutDownResponse } from '@/types/pieces'
 import { NextRequest, NextResponse } from 'next/server'
-
-const MAX_PIECES = 200
 
 /**
  * Puts pieces from the hand of whoever asks into a rack of the list, or, with
@@ -28,8 +27,8 @@ export async function POST(request: NextRequest) {
     if (!isUuid(scan_id) || !Array.isArray(piece_ids) || !piece_ids.every((id) => Number.isSafeInteger(id) && id > 0)) {
       return badRequest()
     }
-    if (piece_ids.length < 1 || piece_ids.length > MAX_PIECES) {
-      return badRequest(`Deja de 1 a ${MAX_PIECES} piezas a la vez`)
+    if (piece_ids.length < 1 || piece_ids.length > MAX_MOVE) {
+      return badRequest(`Deja de 1 a ${MAX_MOVE} piezas a la vez`)
     }
 
     const { data, error } = await supabase.rpc('put_down_stock_pieces', {
@@ -38,7 +37,9 @@ export async function POST(request: NextRequest) {
       p_scan_id: scan_id,
     })
 
-    if (error) return databaseError(error, 'Error al dejar las piezas')
+    if (error) return databaseError(error, 'Error al dejar las piezas', {
+      conflict: 'La solicitud no coincide con el movimiento anterior. Revisa las piezas en mano.',
+    })
     return NextResponse.json(data as PutDownResponse)
   } catch {
     return NextResponse.json({ error: 'Error al dejar las piezas' }, { status: 500 })

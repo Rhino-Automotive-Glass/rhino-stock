@@ -1,3 +1,4 @@
+import { allPages } from '@/app/lib/supabase/pages'
 import type { createClient } from '@/app/lib/supabase/server'
 
 export interface Rack {
@@ -17,15 +18,26 @@ const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompar
 export async function getAreas(
   supabase: Awaited<ReturnType<typeof createClient>>
 ): Promise<{ areas: Area[]; failed: boolean }> {
-  const { data, error } = await supabase.from('stock_areas').select('id, name, racks:stock_racks(id, name)')
-
-  if (error) {
-    console.error('Error fetching racks:', error)
+  const [areas, racks] = await Promise.all([
+    allPages<Omit<Area, 'racks'>>((last, _, size) => {
+      const query = supabase.from('stock_areas').select('id, name').order('id').limit(size)
+      return last ? query.gt('id', last.id) : query
+    }),
+    allPages<Rack & { area_id: number }>((last, _, size) => {
+      const query = supabase.from('stock_racks').select('id, name, area_id').order('id').limit(size)
+      return last ? query.gt('id', last.id) : query
+    }),
+  ])
+  if (areas.error || racks.error) {
+    console.error('Error fetching racks:', areas.error ?? racks.error)
     return { areas: [], failed: true }
   }
-
-  return {
-    areas: (data as Area[]).map((area) => ({ ...area, racks: area.racks.sort(byName) })).sort(byName),
-    failed: false,
+  const byId = new Map(areas.data.map(area => [area.id, { ...area, racks: [] as Rack[] }]))
+  for (const { area_id, ...rack } of racks.data) {
+    const area = byId.get(area_id)
+    if (!area) return { areas: [], failed: true }
+    area.racks.push(rack)
   }
+  for (const area of byId.values()) area.racks.sort(byName)
+  return { areas: [...byId.values()].sort(byName), failed: false }
 }

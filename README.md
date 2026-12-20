@@ -99,11 +99,19 @@ Each one checks the permission, locks the pieces, and recognises a repeated requ
 so a double tap or a lost answer never counts a piece twice, even with several phones scanning at once.
 
 Manual counts are read through `stock_manual_counts()`. PostgreSQL masks each count independently and
-assigns the second counter from the signed session. Base-table reads are limited to the row ID.
+assigns the second counter from the signed session. Base-table reads are limited to the row ID and
+`updated_at`. Manual edits and approvals must include the exact timestamp of the row reviewed. A
+conditional update protects against concurrent changes and returns HTTP 409 with the current masked row
+on conflict.
 
 The piece and batch printing routes compare `actor_id` with the signed-in user before writing. Screen
 pickups also send `rack_id`, checked while the pieces are locked. New registrations print and place in
 one transaction. Pending print IDs stay in the current tab per user until the print page opens.
+
+Put-downs keep the pending list, destination and scan ID per user in the current tab. The database
+stores the complete reply in `private.stock_put_down_requests` and rejects changed requests. Events
+snapshot both rack IDs and areas. Returns resolve the most recent pickup by ID, even after a handover.
+`stock_hand_pieces` provides the latest acquisition per held piece and `stock_hands` aggregates by holder.
 
 ### Where the code is
 
@@ -171,9 +179,10 @@ objects have `stock` or `rack` in their names.
 
 ### Releasing
 
-For the stock integrity update, apply `20261219000001_stock_integrity.sql` manually just before the
-matching deployment. Coordinate a short pause in warehouse work. The old app reads raw manual counts
-and cannot supply the new rack ID. Have users finish pending work first and reload open tabs afterward.
+After `20261219000001_stock_integrity.sql`, apply `20261219000002_stock_movements_and_review.sql`
+manually before the matching deployment. Have users finish pending moves first and reload open tabs
+afterward. Earlier events lack verified rack IDs and areas. Choose a destination explicitly for pieces
+already in hand when the migration runs.
 
 Pull request → Vercel preview check → merge to `main` → production. The app has no CI of its own: run
 the tests above before merging.

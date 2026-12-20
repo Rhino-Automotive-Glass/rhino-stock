@@ -57,7 +57,7 @@ export function InventoryTable({
 
   const handleSaveEdit = async (data: Partial<InventoryItem>) => {
     if (editingItem) {
-      await onUpdate(editingItem.id, data);
+      await onUpdate(editingItem.id, { ...data, updated_at: editingItem.updated_at });
       setEditingItem(null);
     }
   };

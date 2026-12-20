@@ -70,6 +70,7 @@ sql -o /dev/null -f tests/db/stock_racks.sql
 sql -o /dev/null -f tests/db/label_corrections.sql
 sql -o /dev/null -f tests/db/move_pieces.sql
 sql -o /dev/null -f tests/db/integrity.sql
+sql -o /dev/null -f tests/db/movement_review.sql
 
 # Two phones at once. The first session keeps its transaction open for a
 # second, so the other one really does arrive in the middle of it.
@@ -122,6 +123,23 @@ expect "two windows, one piece: first" "$(sed -n 1p "$OUT/a")" picked_up
 expect "two windows, one piece: second is told" "$(sed -n 1p "$OUT/b")" held_by_other
 expect "two windows, one piece: one holder" \
   "$(sql -At -c "SELECT status || '@' || holder FROM public.stock_pieces WHERE id = $piece")" in_hand@editor@example.test
+
+# Two concurrent replays must share one response, including the skipped ID.
+put="SELECT public.put_down_stock_pieces(ARRAY[$piece,999999999]::bigint[], 'B35', '40000000-0000-4000-8000-000000000001')"
+both "$put" "$put"
+expect "concurrent put-down: same response" "$(sed -n 1p "$OUT/b")" "$(sed -n 1p "$OUT/a")"
+expect "concurrent put-down: one event" \
+  "$(sql -At -c "SELECT count(*) FROM public.stock_piece_events WHERE scan_id='40000000-0000-4000-8000-000000000001'")" 1
+
+# Start reviewing before a count changes. The conditional UPDATE must still
+# refuse it if the other transaction commits while the approval waits for a lock.
+reviewed="$(sql -At -c 'SELECT updated_at FROM public.product_stock')"
+sql -At -c "$as_editor BEGIN; UPDATE public.product_stock SET unidades_2=7; SELECT pg_sleep(1); COMMIT;" >"$OUT/a" &
+sleep 0.4
+sql -At -c "$as_admin UPDATE public.product_stock SET confirmado_por='admin@example.test' WHERE updated_at='$reviewed' RETURNING id;" >"$OUT/b"
+wait $!
+expect "concurrent approval: stale version" "$(cat "$OUT/b")" ""
+expect "concurrent approval: remains unconfirmed" "$(sql -At -c 'SELECT confirmado_por IS NULL AND unidades_2=7 FROM public.product_stock')" t
 
 # Registration is a single transaction, including two concurrent submissions.
 register="SELECT id FROM public.register_stock_piece('10000000-0000-4000-8000-000000000001', 'B35', '30000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002')"
