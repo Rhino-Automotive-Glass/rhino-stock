@@ -1,5 +1,8 @@
 -- Preserve rack history, replay complete put-downs, and support versioned manual
--- edits and complete hand lists. Apply by hand before the matching app release.
+-- edits and complete hand lists. Apply by hand before the matching app release,
+-- after 20261219000001_stock_integrity.sql.
+-- Applied in production on 2026-12-19, at the owner's request with
+-- `supabase db query --file` (the same SQL, not db push).
 -- Never with `supabase db push`.
 BEGIN;
 
