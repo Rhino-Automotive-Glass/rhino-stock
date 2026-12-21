@@ -111,6 +111,13 @@ Never apply `supabase/module/` to the Rhino database (the installer refuses it).
 history by rewriting a recorded checksum or inserting ledger rows to make `verify` pass: see Recovery
 in `docs/platform/standalone-provisioning.md`. Docs: `docs/platform/`.
 
+The shared ledger `private.platform_migrations` is Access's: `tests/standalone/env.sh` creates it from
+the SQL file that Access's `supabase/module.json` publishes (`provisioningLedger`), checked by
+`tests/standalone/access-contract.mjs`. Never copy that SQL here, never read it out of Access's shell
+scripts, and never let a failed lookup continue without the ledger: `ACCESS_LEDGER=off` is the only,
+explicit way to a ledger-free installation (`docs/platform/access-integration.md`). A suite that
+rebuilds a customer must stop when the rebuild fails.
+
 ## UI conventions
 
 - Spanish with "tú", sentence case; errors say what to do. Scan texts live in
@@ -133,6 +140,7 @@ in `docs/platform/standalone-provisioning.md`. Docs: `docs/platform/`.
 | `npm run test:integration` | Two customers isolated, real sign-ins, network guard | same |
 | `npm run test:equivalence`, `test:prereq`, `test:later-migrations`, `test:pathb-undo` | Baseline = replay, refusals, upgrades, Path B rollback | same |
 | `npm run test:integrity [-- customer-a\|customer-b]` | 35 ledger and source-integrity cases, on disposable copies of the files | same |
+| `npm run test:access-ledger [-- customer-a\|customer-b]` | 17 cases: the shared ledger from Access's published contract, refusals, `ACCESS_LEDGER=off` | same |
 
 Replay suites accept `STOCK_STACK_DIR=tests/standalone/legacy` (a separate disposable replay project,
 ports 5963x) instead of `tests/stack`.

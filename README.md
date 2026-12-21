@@ -171,7 +171,7 @@ Product search (`/api/inventory/search`) is answered by the database (`search_st
 tests use it for real, nothing is stubbed.
 
 Standalone module (Phase 1B; two more local Supabase projects, ports 5961x and 5962x, plus a checkout
-of `rhino-access` next to this repo):
+of `rhino-access` next to this repo that publishes `provisioningLedger` in `supabase/module.json`):
 
 ```bash
 npm run test:standalone:db -- customer-b   # install Access + Stock, every DB suite (also customer-a)
@@ -181,6 +181,8 @@ npm run test:prereq                        # refusals without Access / without t
 npm run test:equivalence                   # Rhino replay vs module install, drift, determinism
 npm run test:integration                   # two customers, real sign-ins, network guard
 npm run test:later-migrations              # how installations take later migrations
+npm run test:integrity                     # migration history and source-file integrity (35 cases)
+npm run test:access-ledger                 # the migration ledger shared with Access (17 cases)
 npm run test:pathb-undo                    # the rollback of 20261220000001 (on tests/stack)
 npm run db:stop -- customer-a && npm run db:stop -- customer-b
 ```
