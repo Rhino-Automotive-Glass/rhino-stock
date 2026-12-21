@@ -28,7 +28,7 @@ Classifications:
 | `public.permissions`, `public.role_permissions`, `public.roles` | Rhino migrations 20261212000001, 20261212000003 and 20261214000001 insert rows directly | AC (data), LC (direct inserts) | Standalone: rows created only through `private.access_register_permission` (`register.sql`). Rhino migrations unchanged (history) |
 | `public.connected_apps` | launcher entry `stock` | AC | Standalone: `private.access_register_app`, `access_set_app_url`, `access_set_app_active` |
 | `private.access_register_*`, `access_set_app_*` | `supabase/module/register.sql` | AC | Required since Access `20261221000000`; missing → install refused (55000, hint names the migration) |
-| `private.platform_migrations` | installer ledger rows (`module = 'stock'`) | AC (optional) | Used when Access's provisioner created it; checked by `verify.sql` |
+| `private.platform_migrations` | installer ledger rows (`module = 'stock'`) | AC (optional) | Used when Access's provisioner created it; checked by `verify.sql`. Defined by Access's published contract (`supabase/module.json` → `provisioningLedger`), never here |
 | `auth.uid()`, `auth.jwt()`, `auth.role()`, `auth.users` | actor e-mail (`auth.jwt() ->> 'email'`), RLS | AC (Supabase Auth) | Required by the contract check |
 | roles `anon`, `authenticated`, `service_role` | grants | AC (Supabase) | Required; `service_role` gets nothing on Stock objects |
 | `public.update_updated_at_column()` | trigger `update_inventory_updated_at` on `product_stock` | LC (shared helper, created by whichever app came first) | Baseline creates it only if missing, revoked from API roles |

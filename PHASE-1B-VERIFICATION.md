@@ -4,9 +4,14 @@ State on 2026-12-20. Built on base commit `bf7fe30` and verified as recorded bel
 owner's request, `20261220000001` was applied in production (2026-12-20) and the work merged. Before
 that, production was only read: read-only catalog queries (metadata, no rows).
 
-**Remediation (2026-12-20, on `96251d0`, uncommitted):** the independent review found that a missing
-ledger record and a modified product-source file both passed verification. Fixed and re-verified in
-§11; the rest of this file describes the original Phase 1B run unless §11 says otherwise.
+**Remediation (2026-12-20, on `96251d0`; merged as `c347c1c`, PR #38):** the independent review found
+that a missing ledger record and a modified product-source file both passed verification. Fixed and
+re-verified in §11.
+
+**Access's ledger contract (2026-12-20, on `c347c1c`):** the test harness read the shared
+ledger's SQL out of Access's shell script and silently installed without it when Access moved it. It now
+uses the contract Access publishes, and refuses without it (§12). The rest of this file describes the
+original Phase 1B run unless §11 or §12 says otherwise.
 
 ## 1. Acceptance checklist
 
@@ -27,6 +32,7 @@ ledger record and a modified product-source file both passed verification. Fixed
 | 13 | Documentation | ✅ | `docs/platform/*` (14 files), README, skill, this file |
 | 14 | Phase 1C module interface | ✅ | `supabase/module/module.json`, `docs/platform/phase-1c-handoff.md` |
 | 15 | Migration history and source integrity (remediation): required records, both ledgers reconciled, immutable installed files, guarded registration refresh, read-only verification, no implicit repair | ✅ | `npm run test:integrity`: 35/35 on A and B, failing before the fix (§11) |
+| 16 | The shared ledger comes from Access's published contract; no silent installation without it; explicit `ACCESS_LEDGER=off` still works; Access's records verified before and after Stock | ✅ | `npm run test:access-ledger`: 17/17 on A and B (§12) |
 
 ## 2. Dependencies and versions
 
@@ -68,6 +74,8 @@ npm run test:later-migrations                # upgrades of module installations
 npm run test:pathb-undo                      # rollback of 20261220000001 (needs tests/stack loaded)
 npm run test:integrity                       # 35 ledger/source-integrity cases on B, then A
 npm run test:integrity -- all --against 96251d0   # the same cases against the pre-fix installer
+npm run test:access-ledger                   # 17 shared-ledger contract cases on B, then A
+npm run test:access-ledger -- customer-b --against c347c1c   # against the env.sh that fell back silently
 
 # the replay suites in a separate disposable project instead of tests/stack (ports 5963x)
 STOCK_STACK_DIR=tests/standalone/legacy npm run test:db    # also test:api, test:e2e,
@@ -245,7 +253,8 @@ Result: 12/12 tests pass.
 ## 10. Reviewer instructions
 
 1. Read `docs/platform/architecture.md`, then `access-integration.md` and `product-interface.md`.
-2. Check out rhino-access `3f107aa` next to this repo (and rhino-product-code-description for Path B).
+2. Check out rhino-access next to this repo, at a revision that publishes `provisioningLedger` in
+   `supabase/module.json` (`f1372c2` or later, §12.4), and rhino-product-code-description for Path B.
 3. Run §3 top to bottom; compare with §5. Each customer command rebuilds only its own local project.
 4. Spot checks: `bash scripts/stock-db.sh plan`; `DB_URL=… bash scripts/stock-db.sh status`; try
    `STOCK_PRODUCT_SOURCE= …install` and an install on `tests/stack` (both refused).
@@ -368,11 +377,100 @@ operation, deployment or sibling-repository change was made; Phase 1C's lock was
 
 ### 11.5 Remaining risks
 
-- Phase 1C pins the three changed files: its live suites will refuse this Stock revision until its
-  owner reviews and repins (hand-off §9–§10). Its install SQL was checked for compatibility by reading
+- Phase 1C pins the three changed files: its live suites refused this Stock revision until its owner
+  reviewed and repinned (hand-off §9–§10; done at platform `ed79546`). Its install SQL was checked for compatibility by reading
   (record names, shared names, guarded refresh) and with its own contract, plan and fragment checks;
   its live suite was not run against these files.
 - Installations made by an earlier Phase 1C build without shared Stock rows now fail verification
   (one-sided records). That is intended; recovery is manual and reviewed (provisioning doc, Recovery).
 - Pre-existing installations are not migrated: the module version and the schema are unchanged.
 
+## 12. Access's shared-ledger contract (2026-12-20)
+
+### 12.1 Defect and root cause
+
+`tests/standalone/env.sh` created `private.platform_migrations` from SQL it cut out of Access's
+`scripts/db/access-db.sh` with `sed`. Access moved that SQL to a library, then to a file published by its
+manifest. The extraction found nothing, and one condition served two cases: `[ -z "$ledger" ] ||
+[ "$ACCESS_LEDGER" = off ]`. A failed lookup became an installation without the shared ledger.
+
+Reproduced on `c347c1c` with the current Access files: `env.sh rebuild customer-b` exits 0, prints
+"installed" and "verified", and `private.platform_migrations` does not exist. Three suites also hid or
+discarded a failed rebuild (`equivalence.sh` and `isolation/run.sh` with `|| true`,
+`later-migrations.sh` with its output thrown away).
+
+Only the harness was affected. The installer (`scripts/stock-db.sh`) never creates this table.
+
+### 12.2 What changed
+
+- `tests/standalone/access-contract.mjs` (new): reads `provisioningLedger` and the install plan from
+  Access, checks them, and hands over one copy of what it checked. Rules and refusals:
+  `docs/platform/access-integration.md`.
+- `tests/standalone/env.sh`: checks the contract before the database is reset; creates the ledger and
+  checks its columns and key in one transaction; compares Access's records with its plan and runs the
+  Access contract check before Stock; after Stock, compares every other module's records with those from
+  before, both ledgers with each other, and the product source and registration with the installed files.
+  `ACCESS_LEDGER` accepts `on` (default) and `off`, nothing else.
+- The three suites above stop, with the output, when a rebuild fails.
+- `tests/standalone/access-ledger.sh` (new, `npm run test:access-ledger`): 17 cases on temporary copies
+  of Access.
+- Nothing under `supabase/`, `scripts/`, `src/`, `tests/db/`, `tests/api/` or `tests/e2e/` changed.
+
+### 12.3 Ledger cases, before and after
+
+"Before" = `npm run test:access-ledger -- customer-b --against c347c1c` (the old `env.sh`): 0 of 17.
+After: 17/17 on B and on A, twice (a frozen copy of Access, then its live checkout).
+
+| # | Case | What the old `env.sh` did |
+|---|---|---|
+| 1 | Installation through the published contract | installed without the shared ledger |
+| 2 | No ledger SQL in `access-db.sh` | installed without the shared ledger |
+| 3 | Missing `provisioningLedger` | accepted |
+| 4 | Unsupported version (`2`, `0`, `"1"`, null, absent) | accepted |
+| 5 | Ledger file missing, a directory, unreadable | accepted |
+| 6 | Ledger file empty, blank, only comments | accepted |
+| 7 | Unsafe path (`..`, absolute, `.`, backslash, URL, empty, not text, link out, link inside) | accepted |
+| 8 | Another table in the contract, or in the SQL | accepted |
+| 9 | Ledger SQL fails, leaves no table, or another key; then a retry installs | accepted |
+| 10 | `ACCESS_LEDGER=off` works without a contract; the default refuses that database | installed correctly, but did not say it was deliberate (the case stops there) |
+| 11 | `load`, `reset` + `provision`, `ACCESS_LEDGER=on` always have the ledger; `off` is refused on them | installed without the shared ledger |
+| 12 | Access's and another module's records survive Stock; an installer that touches them is caught | Access had no records |
+| 13 | Access's internal scripts moved elsewhere | stopped, without saying why |
+| 14 | Provisioning again keeps grants, overrides, labels and all records | no shared ledger to keep |
+| 15 | Invalid JSON, another module, another schema version, malformed contract, transaction control or psql commands in the SQL, wrong or failing plan | invalid JSON stopped it, without a clear message |
+| 16 | Access record missing, extra, renamed or with another checksum; Access function missing; ledger dropped; database not empty | accepted |
+| 17 | `ACCESS_LEDGER` = `OFF`, `false`, `no`, `0`, `'off '` refused; empty = `on` | accepted |
+
+Every refusal on the contract (3–8, 15) leaves the database's fingerprint unchanged: all ledgers,
+Access's application, permission and grant rows, and the whole catalog.
+
+### 12.4 Full regression after the change
+
+Run one after another on 2026-12-20, against the live rhino-access checkout: `3f107aa` plus its owner's
+then uncommitted work, whose `supabase/provisioning/platform-migrations.sql` is `f70058152bc900c5…`.
+Access merged it as `f1372c2` (PR #25) afterwards: every file Stock reads from it is byte-identical to
+what was tested, and both customers were rebuilt and verified against that clean commit.
+
+| Command | Result |
+|---|---|
+| `npm test` · `npm run lint` · `npx tsc --noEmit` · `npm run build` | 73/73 · clean · clean · built |
+| `npm run test:prereq` | 4 PASS |
+| `npm run test:integrity` | 35/35 on B and on A |
+| `npm run test:access-ledger` | 17/17 on B and on A |
+| `npm run test:standalone:db -- customer-a` / `-- customer-b` | all database checks passed (rhino / standalone) |
+| `npm run test:standalone:api -- customer-a` / `-- customer-b` | 44/44 · 44/44 |
+| `npm run test:standalone:e2e -- customer-a` / `-- customer-b` | 118/118 · 118/118 |
+| `npm run test:security -- customer-a` / `-- customer-b` | security invariants passed on both |
+| `npm run test:integration` | 12/12; nothing reached outside this computer |
+| `npm run test:later-migrations` | 5 PASS |
+| `STOCK_STACK_DIR=tests/standalone/legacy npm run test:equivalence` | 218 replay facts, 36 allowed; no drift; two rebuilds → the same 458-fact catalog `9d07dcdf90cea586…` (as in §11.4: the schema did not change) |
+| `STOCK_STACK_DIR=tests/standalone/legacy npm run test:pathb-undo` | undo gives back the 212-fact catalog |
+
+The two replay suites ran in the separate `rhino-stock-1b-legacy` project, not in `tests/stack`. No
+production access, remote Supabase operation, deployment or sibling-repository edit was made.
+
+### 12.5 Remaining risks
+
+- With a rhino-access older than `f1372c2`, every command that installs a customer here refuses
+  ("Access does not publish provisioningLedger"), as intended.
+- The platform's live suites were not run from here (hand-off §11 has what was checked).

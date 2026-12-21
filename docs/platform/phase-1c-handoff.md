@@ -20,9 +20,11 @@ hard-code it) and implemented by `scripts/stock-db.sh`. Section numbers follow t
 
 `requires.modules.access`: Access baseline `20261220002000`, minimum migration `20261221000000`
 (registration API), contract `access-authorization-v1+registry-v1`, checked by
-`checks/access-contract.sql` (8 function signatures, six roles). Tested with rhino-access `3f107aa`.
-Access's provisioning ledger `private.platform_migrations` is **optional**: when it exists Stock
-mirrors every record there; when it does not, Stock's own ledger is complete on its own.
+`checks/access-contract.sql` (8 function signatures, six roles). Tested with rhino-access `3f107aa`
+and `f1372c2`, which publishes the ledger contract (the two installed SQL files are the
+same). Access's provisioning ledger `private.platform_migrations` is **optional for Stock's
+installer**: when it exists Stock mirrors every record there; when it does not, Stock's own ledger is
+complete on its own. Its definition is Access's, published in its manifest (§11).
 
 ## 3. Installation sequence
 
@@ -148,7 +150,7 @@ in `BEGIN READ ONLY` sessions with `default_transaction_read_only=on`.
 
 Files the platform reads that changed in the remediation (SHA-256, full; Stock base commit `96251d0`):
 
-| File | Pinned today (= `96251d0`) | After the remediation |
+| File | Before (`96251d0`) | After the remediation (`c347c1c`, pinned by the platform since `ed79546`) |
 |---|---|---|
 | `scripts/stock-db.sh` | `53aa73e7790466b88de0b0e36405c7f11939f932f7d295d4157f40a97ef68acb` | `d007f2223e4f38a03935b6a039bee943184b1ba8ca512ddd31ab26c1831d926f` |
 | `supabase/module/checks/verify.sql` | `5db72e7906f537beae56e9b19800cbb830b1fdaefaaf6d5e1c8c1f6035d5ea3c` | `4b920b65112ccd7b5b2c8ccbe7cf690b2e5a6055b89e0ecbe4233969fbec6b5b` |
@@ -170,7 +172,8 @@ Every other file in the platform's Stock input list is byte-identical to `96251d
 
 ## 10. Required Phase 1C adapter and lock updates
 
-Done in the platform repository, by its owner (nothing there was edited from Stock):
+Done in the platform repository, by its owner (nothing there was edited from Stock). **Status: done at
+platform `ed79546`** (2026-12-20), which pins Stock `c347c1c`; kept here as the requirements:
 
 1. **Repin** `development.lock.json` (and the release lock when one is cut) to the new checksums of
    `scripts/stock-db.sh`, `supabase/module/checks/verify.sql` and `supabase/module/module.json` (§9),
@@ -198,6 +201,38 @@ Done in the platform repository, by its owner (nothing there was edited from Sto
    backfill automatically; follow "Recovery" in `standalone-provisioning.md` after review.
 8. Then run, from a clean platform checkout, its `npm run test:all` and `npm run test:clean:live`
    against Stock at the reviewed revision.
+
+## 11. Access's published ledger contract
+
+Access publishes the definition of `private.platform_migrations` in `supabase/module.json`:
+`provisioningLedger` = `{ "version": 1, "file": "provisioning/platform-migrations.sql",
+"table": "private.platform_migrations" }`, `file` relative to the manifest's directory. The rules are in
+rhino-access, `docs/platform/phase-1c-handoff.md`. Its shell scripts no longer contain the SQL, so
+nothing may read it from there.
+
+**Stock's side.** Only the test harness installs Access, so only the harness changed:
+`tests/standalone/access-contract.mjs` reads and checks the contract, `tests/standalone/env.sh` runs
+the published SQL, verifies Access's records against its install plan before Stock, and the shared
+ledger after ([access integration](access-integration.md#where-its-definition-comes-from)). Without a
+usable contract it refuses; `ACCESS_LEDGER=off` is the only way to an installation without the shared
+ledger, and `scripts/stock-db.sh` keeps accepting such databases. Tests: `npm run test:access-ledger`.
+
+**Files the platform pins.** None changed for this: every one of the 27 Stock files in the platform's
+input list is byte-identical to Stock `c347c1c`. The module manifest, baseline, product sources,
+registration, checks, installer and `stock-db.sh plan` output are untouched, so its Stock pins and
+fingerprint stay valid.
+
+**The platform.** No adapter change is needed for this. Since `ed79546` it reads the same contract
+(`src/registry.ts`, `src/migrations.ts`) and pins the ledger file; `6d8042a` and earlier extracted the
+SQL from `access-db.sh` and fail with `Access ledger contract changed`. Checked on 2026-12-20 in a scratch
+copy of `ed79546`, against this Stock working tree and Access's: no pinned file differs (27 Stock, 8
+Access), 81 of 81 unit tests pass and the three profiles validate. Its live suites were not run from
+here; its own report records them as passing on Stock `c347c1c`.
+
+**Access's revision.** Access merged the contract as `f1372c2` (PR #25) on 2026-12-20. The platform's
+lock at `ed79546` still names `3f107aa` plus two uncommitted files; their checksums match `f1372c2`, and
+its owner updates the revision. Stock pins no Access revision: it needs only a checkout that publishes
+the contract (`f1372c2` or later).
 
 ## Status detection
 

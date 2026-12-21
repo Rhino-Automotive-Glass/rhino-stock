@@ -15,7 +15,8 @@
 #   urls        print its API, database and keys (local values only)
 #   reset       DESTRUCTIVE: wipe the database back to an empty Supabase project
 #   provision   install Access (from $ACCESS_REPO, default ../rhino-access) unless
-#               present, then Stock (scripts/stock-db.sh install). Re-runnable.
+#               present, check it, then Stock (scripts/stock-db.sh install) and
+#               the ledger both share. Re-runnable.
 #   seed        load the optional test fixture (users, products, racks, a count)
 #   rebuild     reset + provision + verify that the result is a clean installation
 #   prereq      DESTRUCTIVE: prove Stock refuses a database without Access, and
@@ -27,11 +28,18 @@
 #   security    run the security invariants
 #   serve       run the app against this environment on port 3100
 #
-# Test hooks (tests/standalone/integrity.sh):
+# The shared ledger (private.platform_migrations) is Access's: its definition
+# is the file that Access's supabase/module.json publishes as
+# provisioningLedger, read and checked by access-contract.mjs before anything
+# is reset or installed. When it cannot be found, read, trusted or created,
+# these commands stop. They never carry on without it.
+#   ACCESS_LEDGER=on    (default) Access with the shared ledger
+#   ACCESS_LEDGER=off   on purpose, Access without it: its plan as one stream
+#                       (emit-install.sh). Stock then keeps only its own ledger.
+#                       The only way to a ledger-free installation here.
+#
+# Test hook:
 #   STOCK_INSTALLER=<path>/scripts/stock-db.sh   install with that copy of the installer
-#   ACCESS_LEDGER=off   install Access without its provisioning ledger
-#                       (emit-install.sh), the published install that has no
-#                       private.platform_migrations
 #
 # Every command checks that the database it touches is this environment's own
 # (127.0.0.1 and the port in its config.toml). Nothing here can reach a remote
@@ -59,6 +67,8 @@ SERVICES_OFF="studio,imgproxy,mailpit,logflare,vector,supavisor,edge-runtime,pos
 state_dir="tests/standalone/.state"
 installer="${STOCK_INSTALLER:-scripts/stock-db.sh}"
 [[ "$(basename "$installer")" == stock-db.sh && -f "$installer" ]] || die "STOCK_INSTALLER must name a copy of scripts/stock-db.sh"
+ledger_mode="${ACCESS_LEDGER:-on}"
+case "$ledger_mode" in on|off) ;; *) die "ACCESS_LEDGER is '$ledger_mode': use on (default) or off (deliberately without the shared ledger)" ;; esac
 
 section_port() { awk -v s="[$1]" '$0==s{f=1;next} /^\[/{f=0} f && $1=="port"{print $3; exit}' "$config"; }
 db_port="$(section_port db)"
@@ -79,38 +89,120 @@ db_url() {
 }
 q() { PGOPTIONS='-c client_min_messages=warning' psql "$DB" -X -q -v ON_ERROR_STOP=1 "$@"; }
 
-install_access() {
-  [ -f "$ACCESS_REPO/scripts/db/emit-install.sh" ] || die "Access installer not found in $ACCESS_REPO (set ACCESS_REPO)"
+# Access as it publishes itself, read and checked before the first change:
+# the shared ledger's SQL and the install plan, copied to $access so that what
+# runs is what was checked. Nothing to look up with ACCESS_LEDGER=off.
+access=""
+discover_access() {
+  [ -f "$ACCESS_REPO/scripts/db/install-plan.sh" ] && [ -f "$ACCESS_REPO/scripts/db/emit-install.sh" ] \
+    || die "Access installer not found in $ACCESS_REPO (set ACCESS_REPO)"
+  [ "$ledger_mode" = on ] || return 0
+  access="$(mktemp -d "${TMPDIR:-/tmp}/stock-access.XXXXXX")"
+  trap 'rm -rf "$access"' EXIT
+  node tests/standalone/access-contract.mjs "$ACCESS_REPO" "$access" \
+    || die "Access's published provisioning contract in $ACCESS_REPO cannot be used (above). Nothing was changed. This does not select an installation without the shared ledger; only ACCESS_LEDGER=off does."
+}
+
+# What was installed from where (git-ignored, for reports).
+record_access() {
   mkdir -p "$state_dir"
   {
     echo "access_repo=$(cd "$ACCESS_REPO" && pwd)"
-    echo "access_commit=$(git -C "$ACCESS_REPO" rev-parse HEAD)"
-    echo "access_uncommitted_files=$(git -C "$ACCESS_REPO" status --porcelain | wc -l | tr -d ' ')"
+    echo "access_commit=$(git -C "$ACCESS_REPO" rev-parse HEAD 2>/dev/null || echo none)"
+    echo "access_uncommitted_files=$(git -C "$ACCESS_REPO" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
     echo "access_install_sql_sha256=$(bash "$ACCESS_REPO/scripts/db/emit-install.sh" | shasum -a 256 | cut -d' ' -f1)"
-    bash "$ACCESS_REPO/scripts/db/install-plan.sh" | while IFS='|' read -r _m v path; do
-      echo "access_file=$v $(shasum -a 256 "$ACCESS_REPO/$path" | cut -c1-16) $path"
-    done
+    echo "access_ledger=$ledger_mode"
+    if [ "$ledger_mode" = on ]; then
+      cat "$access/contract"
+      awk -F'|' '{ print "access_file=" $1 " " substr($3, 1, 16) " " $4 }' "$access/plan"
+    fi
   } > "$state_dir/$customer.access"
+}
+
+install_access() {
+  record_access
   say "installing Access from $ACCESS_REPO ($(sed -n 's/^access_commit=//p' "$state_dir/$customer.access" | cut -c1-7), $(sed -n 's/^access_uncommitted_files=//p' "$state_dir/$customer.access") uncommitted file(s))"
-  # As Access's own provisioner does (docs/platform/standalone-provisioning.md
-  # in rhino-access, step 2): its ledger, then each file of its install plan
-  # in its own transaction with its ledger row inside. The ledger DDL is read
-  # from Access's scripts/db/access-db.sh, never written here.
-  local ledger
-  ledger="$(sed -n "/^ledger_sql=\$(cat <<'SQL'$/,/^SQL$/p" "$ACCESS_REPO/scripts/db/access-db.sh" 2>/dev/null | sed '1d;$d')"
-  if [ -z "$ledger" ] || [ "${ACCESS_LEDGER:-on}" = off ]; then
-    say "installing Access without its provisioning ledger: its plan as one stream (emit-install.sh)"
-    bash "$ACCESS_REPO/scripts/db/emit-install.sh" | q -o /dev/null
+  if [ "$ledger_mode" = off ]; then
+    say "ACCESS_LEDGER=off: installing Access without the shared ledger, on purpose (emit-install.sh)"
+    bash "$ACCESS_REPO/scripts/db/emit-install.sh" | q -o /dev/null || die "Access could not be installed. Stock was not installed."
     return
   fi
-  q -o /dev/null <<<"$ledger"
-  bash "$ACCESS_REPO/scripts/db/install-plan.sh" | while IFS='|' read -r module version path; do
-    local file="$ACCESS_REPO/$path"
-    [ "$(grep -c '^BEGIN;$' "$file")" = 1 ] && [ "$(grep -c '^COMMIT;$' "$file")" = 1 ] || die "$path: not one BEGIN;/COMMIT;"
-    awk -v row="INSERT INTO private.platform_migrations (module, version, name, checksum) VALUES ('$module', '$version', '$(basename "$path")', '$(shasum -a 256 "$file" | cut -d' ' -f1)');" \
-      '$0 == "COMMIT;" { print row } { print }' "$file" | q -o /dev/null
-  done
+  # As Access's own provisioner does (docs/platform/phase-1c-handoff.md in
+  # rhino-access): only into an empty database; the shared ledger; then each
+  # file of its plan in its own transaction with its ledger row inside.
+  local tables
+  tables="$(has_ledger || q -At -c "SELECT string_agg(schemaname || '.' || tablename, ', ') FROM pg_tables WHERE schemaname IN ('public', 'private')")"
+  [ -z "$tables" ] || die "this database has tables ($tables) but neither Access nor the shared ledger: it is not an empty project. Access and Stock were not installed."
+  say "creating the shared ledger from Access's $(sed -n 's/^ledger_file=//p' "$access/contract") (contract version $(sed -n 's/^ledger_contract_version=//p' "$access/contract"), sha256 $(sed -n 's/^ledger_sha256=//p' "$access/contract" | cut -c1-12))"
+  { cat "$access/ledger.sql"; echo; cat <<'SQL'
+-- Is it the ledger that the contract names, with what every module writes?
+DO $$
+BEGIN
+  IF to_regclass('private.platform_migrations') IS NULL THEN
+    RAISE EXCEPTION 'the published ledger SQL left no private.platform_migrations';
+  END IF;
+  PERFORM module, version, name, checksum, applied_at FROM private.platform_migrations LIMIT 0;
+  IF NOT EXISTS (
+    SELECT FROM pg_index i
+     WHERE i.indrelid = to_regclass('private.platform_migrations') AND i.indisprimary
+       AND (SELECT array_agg(a.attname::text ORDER BY a.attname) FROM pg_attribute a
+             WHERE a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)) = ARRAY['module', 'version']) THEN
+    RAISE EXCEPTION 'private.platform_migrations is not keyed by module and version';
+  END IF;
+END;
+$$;
+SQL
+  } | q -1 -o /dev/null -f - || die "Access's shared ledger could not be initialized (above); it was rolled back. Access and Stock were not installed."
+  local version name checksum _path
+  while IFS='|' read -r version name checksum _path; do
+    awk -v row="INSERT INTO private.platform_migrations (module, version, name, checksum) VALUES ('access', '$version', '$name', '$checksum');" \
+      '$0 == "COMMIT;" { print row } { print }' "$access/steps/$name" | q -o /dev/null \
+      || die "Access step $version ($name) failed and was rolled back with its ledger record. Stock was not installed."
+  done < "$access/plan"
   q -o /dev/null -c "SELECT private.access_set_app_url('access', 'http://localhost:3000')"
+}
+
+has_ledger() { [ "$(q -At -c "SELECT to_regclass('private.platform_migrations') IS NOT NULL")" = t ]; }
+
+# Before Stock: Access is complete, and its history is the install plan's,
+# step by step (version, file name, checksum), no more and no less.
+verify_access() {
+  if [ "$ledger_mode" = off ]; then
+    ! has_ledger || die "ACCESS_LEDGER=off, but this database has the shared ledger: run without it (or rebuild). Stock was not installed."
+  else
+    has_ledger || die "this Access installation has no shared ledger (private.platform_migrations). Stock was not installed. Rebuild it; if it has none on purpose, say so with ACCESS_LEDGER=off."
+    local difference
+    difference="$(diff <(cut -d'|' -f1-3 "$access/plan") \
+      <(q -At -F'|' -c "SELECT version, name, checksum FROM private.platform_migrations WHERE module = 'access' ORDER BY version") \
+      | sed -n 's/^< /  expected from the plan: /p; s/^> /  recorded here:          /p')" || true
+    [ -z "$difference" ] || { echo "$difference" >&2; die "Access's records in the shared ledger are not its install plan (above). Stock was not installed."; }
+  fi
+  DB_URL="$DB" bash "$installer" check >/dev/null || die "Access is incomplete (above). Stock was not installed."
+  if [ "$ledger_mode" = off ]; then say "Access verified (no shared ledger, on purpose)"
+  else say "Access verified: $(grep -c . "$access/plan") step(s) in the shared ledger, as in its install plan"; fi
+}
+
+other_records() { q -At -c "SELECT row_to_json(p) FROM private.platform_migrations p WHERE module <> 'stock' ORDER BY module, version"; }
+
+# After Stock: the same records of every other module, both ledgers agreeing
+# on Stock's, and the product source and registration being the installed files.
+verify_shared_ledger() { # verify_shared_ledger <other_records before Stock>
+  if [ "$ledger_mode" = off ]; then
+    ! has_ledger || die "a shared ledger appeared in an installation without one"
+    return 0
+  fi
+  [ "$(other_records)" = "$1" ] || die "installing Stock changed another module's records in the shared ledger"
+  local conflicts files recorded
+  conflicts="$(q -At -c "SELECT string_agg(coalesce(s.version, p.version), ', ')
+    FROM private.stock_schema_migrations s
+    FULL JOIN (SELECT * FROM private.platform_migrations WHERE module = 'stock') p ON p.version = s.version
+    WHERE s.version IS NULL OR p.version IS NULL OR p.checksum <> s.sha256 OR p.name <> regexp_replace(s.name, '^.*/', '')")"
+  [ -z "$conflicts" ] || die "Stock's own ledger and the shared ledger disagree on: $conflicts"
+  files="$(for f in "products/$source_.sql" register.sql; do
+    echo "supabase/module/$f|$(shasum -a 256 "$(dirname "$installer")/../supabase/module/$f" | cut -d' ' -f1)"; done)"
+  recorded="$(q -At -F'|' -c "SELECT name, sha256 FROM private.stock_schema_migrations WHERE version IN ('product-source', 'registration') ORDER BY version")"
+  [ "$recorded" = "$files" ] || die "the recorded product source and registration are not the installed files (recorded: $(tr '\n' ' ' <<<"$recorded"))"
+  say "shared ledger verified: Access's records unchanged, Stock's in both ledgers"
 }
 
 provision() {
@@ -119,11 +211,15 @@ provision() {
   else
     install_access
   fi
+  verify_access
   if [ "$source_" = rhino ] && [ "$(q -At -c "SELECT to_regclass('public.product_codes') IS NULL")" = t ]; then
     say "adding the SYNTHETIC Rhino Code product table (customer A stands in for an installation with Rhino Code)"
     q -1 -f tests/standalone/fixtures/rhino-product-codes.sql
   fi
+  local others=""
+  [ "$ledger_mode" = off ] || others="$(other_records)"
   DB_URL="$DB" STOCK_PRODUCT_SOURCE="$source_" STOCK_APP_URL="http://localhost:$app_port" bash "$installer" install
+  verify_shared_ledger "$others"
 }
 
 reset_db() {
@@ -155,7 +251,7 @@ case "$cmd" in
     DB="$(db_url)"; reset_db
     ;;
   provision)
-    DB="$(db_url)"; provision
+    DB="$(db_url)"; discover_access; provision
     ;;
   seed)
     DB="$(db_url)"
@@ -164,11 +260,11 @@ case "$cmd" in
     say "test fixture loaded"
     ;;
   rebuild)
-    DB="$(db_url)"; reset_db; provision
+    DB="$(db_url)"; discover_access; reset_db; provision
     DB_URL="$DB" bash "$installer" verify --expect-empty
     ;;
   prereq)
-    DB="$(db_url)"; reset_db
+    DB="$(db_url)"; discover_access; reset_db
     fails() { # fails <label> <expected text>
       local out
       if out="$(DB_URL="$DB" STOCK_PRODUCT_SOURCE="$source_" bash scripts/stock-db.sh install 2>&1)"; then
@@ -191,7 +287,7 @@ case "$cmd" in
   test-db)
     # Like tests/db/run.sh: always from a fresh installation and the fixture,
     # because the two-phones checks commit what they do.
-    DB="$(db_url)"; reset_db; provision
+    DB="$(db_url)"; discover_access; reset_db; provision
     DB_URL="$DB" bash scripts/stock-db.sh verify --expect-empty
     q -1 -f tests/standalone/fixtures/test-data.sql
     for suite in tests/db/stock_pieces tests/db/stock_racks tests/db/label_corrections tests/db/move_pieces \
@@ -207,7 +303,7 @@ case "$cmd" in
   load)
     # A fresh installation with the test fixture: what the API and browser
     # suites start from (like tests/db/run.sh --load).
-    DB="$(db_url)"; reset_db; provision
+    DB="$(db_url)"; discover_access; reset_db; provision
     DB_URL="$DB" bash scripts/stock-db.sh verify --expect-empty
     q -1 -f tests/standalone/fixtures/test-data.sql
     q -c "NOTIFY pgrst, 'reload schema'"

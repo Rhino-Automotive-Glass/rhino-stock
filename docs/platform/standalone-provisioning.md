@@ -7,7 +7,9 @@ prove it. Nothing here touches the Rhino project: every command refuses a databa
 ## Requirements
 
 Docker, Supabase CLI (tested with 3.0.0), `psql`, Node (for `module.json`), a checkout of
-**rhino-access** next to this repository (or `ACCESS_REPO=/path`). Rhino Code is not needed.
+**rhino-access** next to this repository (or `ACCESS_REPO=/path`), at a revision that publishes
+`provisioningLedger` in `supabase/module.json` (`f1372c2` or later; see
+[access integration](access-integration.md#where-its-definition-comes-from)). Rhino Code is not needed.
 
 ## Installer: `scripts/stock-db.sh`
 
@@ -155,7 +157,7 @@ Each has its own Supabase project, Docker volume and ES256 JWT signing key
 | npm script | env.sh command | What |
 |---|---|---|
 | `npm run db:start [-- customer-a]` | `start` | Starts the stack (generates its key once) |
-| `npm run db:provision` | `provision` | Installs Access (its install plan, one transaction per file with its ledger row, as Access's provisioner does) unless present, then Stock. Re-runnable |
+| `npm run db:provision` | `provision` | Checks Access's published contract; installs Access unless present (shared ledger, then its install plan, one transaction per file with its ledger row, as Access's provisioner does); verifies Access and its records; then installs Stock and verifies the shared ledger. Re-runnable |
 | `npm run db:rebuild` | `rebuild` | **Destructive (local only):** empty project → provision → `verify --expect-empty` |
 | `npm run db:seed:test` | `seed` | Optional test fixture: users `<role>@example.test` (+ `norole`), products, areas A/B, racks, one count |
 | `npm run db:stop` | `stop` | Stops that stack only |
@@ -167,7 +169,24 @@ Each has its own Supabase project, Docker volume and ES256 JWT signing key
 | `npm run test:equivalence` | — | Rhino replay vs module install, drift, two-rebuild determinism |
 | `npm run test:integration` | — | Two-customer isolation (`tests/standalone/isolation/run.sh`) |
 | `npm run test:integrity [-- customer-a\|customer-b]` | — | 35 migration-integrity cases (`tests/standalone/integrity.sh`); default both customers. `-- --against <rev>` tests an older installer |
+| `npm run test:access-ledger [-- customer-a\|customer-b]` | — | 17 cases for the shared ledger's contract with Access (`tests/standalone/access-ledger.sh`), on temporary copies of Access; default both customers. `-- --against <rev>` tests an older `env.sh` |
 | `npm run test:later-migrations` | — | A synthetic later migration: applied once, refused when edited, removed or malformed |
+
+### The shared ledger in these environments
+
+Every command that installs (`provision`, `rebuild`, `load`, `prereq`, `test-db`, `test-api`,
+`test-e2e`, and the suites that use them) installs Access **with** the shared ledger or fails:
+
+| Message | Meaning and what to do |
+|---|---|
+| `[access-contract] Access does not publish provisioningLedger …` | The rhino-access checkout is older than the contract (`3f107aa` or before): use a newer one |
+| `[access-contract] unsupported provisioningLedger version …`, `… table is …`, `unsafe path …`, `ledger SQL is missing / empty …`, `… must create exactly the table …` | The published contract is not one Stock knows. Nothing was changed. Fix it in rhino-access; never copy the SQL here |
+| `Access's shared ledger could not be initialized` | The SQL failed; it was rolled back and nothing was installed |
+| `Access's records in the shared ledger are not its install plan` | Access's files changed since this database was installed, or its history was altered: rebuild this disposable database |
+| `this Access installation has no shared ledger` | It was made with `ACCESS_LEDGER=off`: say so again, or rebuild |
+
+`ACCESS_LEDGER=off npm run db:rebuild` is the one, explicit way to an installation without the shared
+ledger. See [access integration](access-integration.md#without-the-ledger-on-purpose-or-not-at-all).
 
 The Rhino replay suites (`test:db`, `test:api`, `test:e2e`, `test:equivalence`, `test:pathb-undo`)
 use `tests/stack`, or with `STOCK_STACK_DIR=tests/standalone/legacy` the same replay in a separate
@@ -181,8 +200,9 @@ A clean installation contains no users, products, inventory, areas, racks, label
 - Two rebuilds give the same whole-database catalog (Access + Stock + ledgers, 458 facts, same sha256).
 - `install` on an installed database changes nothing: same catalog, same ledger rows and
   timestamps, same Access rows (case 26 of `npm run test:integrity`; 8 permissions, 26 grants).
-- Access is read from the rhino-access working tree; its commit, the number of uncommitted files and
-  the sha256 of each install-plan file are written to `tests/standalone/.state/<env>.access`.
+- Access is read from the rhino-access working tree; its commit, the number of uncommitted files, the
+  ledger contract (version, file, sha256) and the sha256 of each install-plan file are written to
+  `tests/standalone/.state/<env>.access`.
 
 ## Production (Phase 1C)
 

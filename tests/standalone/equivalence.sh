@@ -21,7 +21,12 @@ say() { echo "[equivalence] $*"; }
 die() { echo "[equivalence] FAIL: $*" >&2; exit 1; }
 catalog() { PGOPTIONS='-c client_min_messages=warning' psql "$1" -X -q -At -v ON_ERROR_STOP=1 -v scope="$2" -f supabase/module/checks/catalog.sql; }
 env_db() { bash tests/standalone/env.sh urls "$1" | sed -n 's/^DB_URL="\(.*\)"$/\1/p'; }
-quiet() { "$@" 2>&1 | grep -E '^\[(stock-db|env:[a-z-]+)\] ' | grep -v 'resetting\|installing Access' || true; }
+# Only the interesting lines of a command that must succeed; all of it when it fails.
+quiet() {
+  local log
+  log="$("$@" 2>&1)" || { echo "$log" >&2; die "$* failed"; }
+  grep -E '^\[(stock-db|env:[a-z-]+)\] ' <<<"$log" | grep -v 'resetting\|installing Access' || true
+}
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 

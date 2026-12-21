@@ -72,9 +72,10 @@ can do nothing — unless an administrator grants them an individual permission,
 
 ## Access's provisioning ledger
 
-`private.platform_migrations` belongs to Access's provisioner. It is optional for Stock: an Access
-installation without it (e.g. `emit-install.sh`) is valid, and Stock's own ledger is then complete on
-its own (integrity case 14). When it exists:
+`private.platform_migrations` belongs to Access's provisioner. It is optional for Stock's installer
+(`scripts/stock-db.sh` only asks whether the table exists): an Access installation deliberately made
+without it (`emit-install.sh`) is valid, and Stock's own ledger is then complete on its own
+(integrity case 14). When it exists:
 
 - Stock writes one row per Stock record (`module = 'stock'`, the file's base name, the same
   SHA-256), in the transaction that applies the file, with a plain `INSERT`;
@@ -85,6 +86,56 @@ its own (integrity case 14). When it exists:
   [Phase 1C hand-off](phase-1c-handoff.md));
 - Access's rows and other modules' rows are never read for Stock's checks, deleted, updated or
   reinterpreted (integrity case 15 compares them byte for byte before and after every operation).
+
+### Where its definition comes from
+
+Whoever installs Access creates the ledger first. In this repository that is only the test harness,
+`tests/standalone/env.sh`. Access owns the definition and publishes it in its manifest,
+`supabase/module.json` (rules: `docs/platform/phase-1c-handoff.md` in rhino-access):
+
+```json
+"provisioningLedger": {
+  "version": 1,
+  "file": "provisioning/platform-migrations.sql",
+  "table": "private.platform_migrations"
+}
+```
+
+`tests/standalone/access-contract.mjs` reads it, before anything is reset or installed, and checks:
+
+| What | Accepted |
+|---|---|
+| Manifest | valid JSON, `module` = `access`, `schemaVersion` = `1` |
+| Contract | an object, `version` = the number `1`, `table` = `private.platform_migrations` |
+| `file` | a relative `.sql` path from the manifest's directory: no absolute path, `.` or `..` segment, backslash or URL; a regular, readable file inside that directory, not reached through a link |
+| The SQL | has statements; no transaction control and no psql command (the caller owns the transaction); creates exactly the contract's table |
+| Install plan (`scripts/db/install-plan.sh`) | starts with the manifest's baseline, in ascending order, reaches Stock's `requires.modules.access.minimumMigration`; each step a safe file with one `BEGIN;` and one `COMMIT;`; no step creates the ledger |
+
+It hands `env.sh` one copy of what it checked, in a temporary directory, so what runs is what was
+checked. The definition is never written in this repository and never read out of Access's shell
+scripts: those may change or move. A comment-only change of the file needs nothing here; a new
+contract `version` is refused until Stock supports it.
+
+`env.sh` then creates the ledger in one transaction that also checks the table's columns and key,
+applies each plan step with its record, and before Stock is installed compares Access's records with
+the plan (version, name, checksum; no more, no less) and runs Access's contract check. After Stock it
+checks that every other module's records are unchanged, that both ledgers agree on Stock's, and that
+the recorded product source and registration are the installed files.
+
+### Without the ledger: on purpose, or not at all
+
+| | Asked for | Result |
+|---|---|---|
+| **Deliberately ledger-free** | `ACCESS_LEDGER=off` | Access from `emit-install.sh`, no `private.platform_migrations`; Stock keeps its own ledger. The contract is not consulted. The output says "on purpose" |
+| **Contract missing, unsupported, malformed or unsafe; SQL file missing, unreadable or empty** | default | Refused before the database is touched |
+| **The ledger SQL fails, or leaves another table** | default | Rolled back; neither Access nor Stock is installed |
+| **Access already installed without the ledger** | default | Refused; run again with `ACCESS_LEDGER=off` if that is what it is |
+| **Access already installed with the ledger** | `ACCESS_LEDGER=off` | Refused |
+| Any other value of `ACCESS_LEDGER` | | Refused (empty = the default, `on`) |
+
+A failure never selects a ledger-free installation. Until 2026-12-20 it did: `env.sh` read the SQL out
+of Access's `access-db.sh` with `sed`, and when Access moved it, installed without the ledger and
+reported success. Tests: `npm run test:access-ledger` (17 cases, on temporary copies of Access).
 
 ## Known cross-module gap
 
