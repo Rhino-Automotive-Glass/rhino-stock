@@ -20,7 +20,11 @@ COMMIT;
 SQL
 
 bash tests/standalone/env.sh start customer-b >/dev/null 2>&1
-bash tests/standalone/env.sh rebuild customer-b >/dev/null 2>&1
+rebuild() {
+  bash tests/standalone/env.sh rebuild customer-b > "$work/rebuild.log" 2>&1 \
+    || { cat "$work/rebuild.log" >&2; fail "customer B could not be rebuilt"; }
+}
+rebuild
 export DB_URL="postgresql://postgres:postgres@127.0.0.1:59622/postgres" STOCK_PRODUCT_SOURCE=standalone
 q() { psql "$DB_URL" -X -q -At -v ON_ERROR_STOP=1 -c "$1"; }
 installer() { bash "$work/scripts/stock-db.sh" install 2>&1 || true; }
@@ -49,5 +53,5 @@ installer | grep -q 'must contain BEGIN; and COMMIT; once each' || fail "a file 
 [ "$(q "SELECT to_regclass('public.stock_bad_shape') IS NULL")" = t ] || fail "the refused file changed the database"
 say "PASS a file without its own BEGIN;/COMMIT; is refused before it runs"
 
-bash tests/standalone/env.sh rebuild customer-b >/dev/null 2>&1
+rebuild
 say "customer B rebuilt clean"

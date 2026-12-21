@@ -30,7 +30,9 @@ fi
 
 for c in a b; do
   bash tests/standalone/env.sh start "customer-$c" >/dev/null 2>&1
-  bash tests/standalone/env.sh load "customer-$c" 2>&1 | grep '^\[env' | grep -v 'resetting\|installing Access' || true
+  bash tests/standalone/env.sh load "customer-$c" > "$out/load-$c.log" 2>&1 \
+    || { cat "$out/load-$c.log" >&2; echo "[isolation] ERROR: customer $c could not be built" >&2; exit 1; }
+  grep '^\[env' "$out/load-$c.log" | grep -v 'resetting\|installing Access' || true
 done
 db() { bash tests/standalone/env.sh urls "customer-$1" | sed -n 's/^DB_URL="\(.*\)"$/\1/p'; }
 psql "$(db a)" -X -q -v ON_ERROR_STOP=1 -c "
