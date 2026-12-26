@@ -1,0 +1,91 @@
+# Stock as a platform module
+
+Read this before touching `supabase/module/`, `scripts/stock-db.sh`, `tests/standalone/`, the
+shared ledger, or anything a new customer installs. Humans' version: `docs/platform/` (start with
+`architecture.md`), evidence in `PHASE-1B-VERIFICATION.md`.
+
+## The two lives of the same code
+
+| | Path B: Rhino production | Path A: a new customer |
+| --- | --- | --- |
+| Database | One Supabase project shared by every Rhino app (`uzgomevojvzdzfunjhdr`) | One Supabase project per customer: Access + Stock, no `tenant_id`; isolation is the project |
+| How Stock gets there | `supabase/migrations/*`, applied by hand by the owner | `scripts/stock-db.sh install`: baseline + product source + registration, then every migration after the cut-off |
+| Products | `rhino` adapter over Rhino Code's `public.product_codes` | `standalone` adapter: Stock's own `public.stock_products` (loaded as owner with `private.stock_put_product`; no importer yet) |
+| Ledger | none (the installer refuses this database: "Stock tables but no module ledger") | `private.stock_module_state`, `private.stock_schema_migrations`, plus Access's `private.platform_migrations` |
+
+Access is the core: roles, permissions, `connected_apps`, `user_has_permission()`, the registration
+API (`private.access_register_*`, Access migration `20261221000000`). Stock never creates
+authorization of its own; `register.sql` registers its 8 `stock.*` permissions through that API.
+
+## The module
+
+`supabase/module/module.json` is the contract. Read it; never hard-code what it says.
+
+| File | Role |
+| --- | --- |
+| `baseline/stock.sql` | All of `supabase/migrations/*` up to cut-off `20261220000001`, minus Rhino-only objects. `npm run test:equivalence` proves it equals the replay |
+| `products/rhino.sql`, `products/standalone.sql` | The two adapters behind `private.stock_product(uuid)` / `private.stock_product_search(text, int)` |
+| `register.sql` | Permissions + launcher entry through Access's API. Create-only; the only file allowed to change after install (install refreshes it) |
+| `checks/access-contract.sql` | Prerequisites; refuses with SQLSTATE 55000 and names the missing Access migration |
+| `checks/verify.sql`, `security.sql`, `catalog.sql` | Read-only checks |
+| `expected/catalog-{rhino,standalone}.txt` | Catalog fingerprints `stock-db.sh drift` compares against |
+
+Installer (`DB_URL=… STOCK_PRODUCT_SOURCE=standalone|rhino [STOCK_APP_URL=…] bash scripts/stock-db.sh <cmd>`):
+`plan`, `check`, `install`, `status`, `verify [--database-only] [--expect-empty]`, `security`,
+`catalog`, `drift`. Only local targets (127.0.0.1/localhost). All but `install` are read-only.
+No default product source: missing value refuses.
+
+## Integrity rules (never bend them)
+
+- Every applied file's SHA-256 is recorded in both ledgers. `verify` and `install` compare the
+  checkout with them and stop before changing anything when they differ.
+- So once any database applied a migration, the baseline or a product source, that file is frozen.
+  A fix is a new migration with a newer version than every applied one.
+- Never repair a history by rewriting a checksum or inserting ledger rows. Recovery is manual and
+  described in `docs/platform/standalone-provisioning.md` → Recovery.
+- In `private.platform_migrations`, touch only rows with `module = 'stock'`. Never read, change or
+  reinterpret Access's or another module's rows.
+- A catalog change on purpose: regenerate `expected/catalog-*.txt` from fresh customers A and B
+  (`stock-db.sh catalog`) and review the diff in the PR.
+
+## The shared ledger comes from Access
+
+`private.platform_migrations` belongs to Access. Its definition is the file Access's
+`supabase/module.json` publishes as `provisioningLedger` (contract v1, needs rhino-access `f1372c2`
+or later; older checkouts are refused on purpose). `tests/standalone/access-contract.mjs` checks the
+manifest, the file and Access's install plan before anything is reset.
+
+- Never copy that SQL into this repo or read it out of Access's shell scripts.
+- A failed lookup stops. `ACCESS_LEDGER=off` is the one explicit way to a ledger-free install.
+- `scripts/stock-db.sh` still accepts a database without the shared ledger (it writes only its own);
+  the test environments are what insist on it.
+
+## Disposable customer environments
+
+`bash tests/standalone/env.sh <command> [customer-a|customer-b]` (default customer-b; npm aliases
+`db:start`, `db:stop`, `db:provision`, `db:rebuild`, `db:seed:test`, `test:standalone:*`).
+
+| Env | Product source | API / DB ports | Registered app URL |
+| --- | --- | --- | --- |
+| `customer-a` | `rhino`, over a synthetic `product_codes` fixture | 59611 / 59612 | :3201 |
+| `customer-b` | `standalone` | 59621 / 59622 | :3202 |
+| `tests/stack` (Rhino replay, `npm run test:db`) | Rhino Code schema copy | 59421 / 59422 | app on :3100 |
+| `tests/standalone/legacy` (`STOCK_STACK_DIR=…`) | replay, separate project | 59631 / 59632 | |
+
+Commands: `start stop urls reset provision seed rebuild prereq test-db load test-api test-e2e security
+serve`. `reset`, `rebuild`, `prereq`, `test-db`, `load` wipe that environment's database. `serve` runs
+the app on :3100 against it. Every command checks it is talking to its own local port. Each
+environment has its own JWT signing key, so a session from one is invalid in the other. A rebuild takes
+about 15 s. Sibling repo locations: `ACCESS_REPO` (default `../rhino-access`), `RHINO_SCHEMA`.
+
+## Platform (Phase 1C) and later phases
+
+- `../brilliant-platform-database` is the provisioner that will install Access + Stock for customers.
+  It pins Stock and Access revisions and file checksums in its lock. Stock's side of that contract:
+  `docs/platform/phase-1c-handoff.md` (install order, ledger writes, checksums, refresh, status).
+- Changing anything under `supabase/module/` or a migration changes Stock's fingerprints: list the
+  files and new checksums in the hand-off (§9) so Platform's owner can update the lock. Never edit
+  Platform's lock from here.
+- Still open for Phase 1C (hand-off, end): hosted-target validator, one security check across modules,
+  product loading, per-customer app config. Phase 2 (`phase-2-dependencies.md`): per-customer QR base
+  URL and cookie domain; Rhino's QR address never changes. Phase 3: `phase-3-dependencies.md`.

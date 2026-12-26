@@ -1,6 +1,6 @@
 ---
 name: rhino-stock
-description: Use when working in the rhino-stock repository (Rhino Automotive Glass's warehouse stock app), or answering questions about it - pages, API routes, Supabase migrations, tests, QR labels, pieces, racks and areas, pieces "en mano", Movimientos, manual counts, or Stock permissions - and before running anything against its database or deploying.
+description: Use when working in the rhino-stock repository (Rhino Automotive Glass's warehouse stock app), or answering questions about it - pages, API routes, Supabase migrations, tests, QR labels, pieces, racks and areas, pieces "en mano", Movimientos, manual counts, Stock permissions, Stock as an installable module for other customers (supabase/module, scripts/stock-db.sh, customer-a/customer-b environments, migration ledgers, Access's platform_migrations, Phase 1B/1C, brilliant-platform-database) - and before running anything against its database or deploying.
 ---
 
 # Rhino Stock
@@ -8,9 +8,34 @@ description: Use when working in the rhino-stock repository (Rhino Automotive Gl
 ## Overview
 
 A Next.js 16 + Supabase app, in Spanish, that tracks every piece of glass in the warehouses by its own
-QR label: printed, scanned into a rack, picked up and put down, handed over, scanned out. Humans' docs:
-`README.md` (architecture, data, permissions), `docs/user-guide.md` (every screen), and
-`docs/superpowers/specs/` (why each feature is the way it is). Read the spec before changing a feature.
+QR label: printed, scanned into a rack, picked up and put down, handed over, scanned out. Live at
+`https://stock.app.rhinoautoglass.mx` (Vercel; merging to `main` deploys it). The same database code
+also installs as a module for other customers on top of Rhino Access: see `platform.md` in this folder.
+
+Humans' docs: `README.md` (architecture, data, permissions), `docs/user-guide.md` (every screen),
+`docs/superpowers/specs/` (why each feature is the way it is; read the spec before changing a feature),
+`docs/platform/` (Stock as a module).
+
+## Project map
+
+| Path | What |
+| --- | --- |
+| `src/app/<section>/page.tsx` | Pages: `racks` (Entrada, Mover, Salida, areas), `etiquetas` (+ `imprimir`), `lista-inventario`, `movimientos` (+ `csv`), `p/[id]` (what a QR opens), `(auth)/*`, `account/password` |
+| `src/app/api/{areas,inventory,labels,pieces,racks}/` | Routes the pages call; `pieces/*` and `labels/*` wrap the piece RPCs |
+| `src/app/lib/{auth,pieces,movements,racks,inventory,supabase}/` | User + permissions; labels, scan queue, Spanish texts; Movimientos filters/periods/CSV; racks; manual counts; Supabase clients and `allPages` |
+| `src/components/` | UI by section. `src/proxy.ts`: auth (`createAuthProxy` from `@rhino-automotive-glass/auth-ui`) |
+| `supabase/migrations/` | Rhino production SQL, applied by hand; header says when |
+| `supabase/module/`, `scripts/stock-db.sh` | The installable module and its installer (`platform.md`) |
+| `tests/db`, `tests/api`, `tests/e2e`, `tests/stack` | Suites and the local Supabase they run on |
+| `tests/standalone/` | Disposable customers A and B, equivalence, integrity, Access-ledger suites |
+
+Sibling checkouts (read-only from here; never edit them): `../rhino-access` (roles, permissions,
+registration API, the shared ledger contract), `../rhino-product-code-description` (Rhino Code's
+`supabase/e2e/schema.sql` copy and `supabase/diagnostics/security-invariants.sql`, both used by `npm run test:db`),
+`../brilliant-platform-database` (Phase 1C provisioner that pins Stock's files).
+
+Next.js 16 differs from older versions (`src/proxy.ts`, not `middleware.ts`): before writing Next.js
+code, read the matching guide in `node_modules/next/dist/docs/` (see `AGENTS.md`).
 
 ## Rules that protect production
 
@@ -92,31 +117,18 @@ every change is an RPC (`print_stock_labels`, `register_stock_piece` (print and 
 `run.sh` takes Stock out of the production copy and replays every migration from `20261212000001`: do
 not add per-migration lines there.
 
-**Stock as a module (Phase 1B).** New customers get Stock from `supabase/module/` (baseline at
-`20261220000001` + product source + registration through Access's API) via `scripts/stock-db.sh`;
-later files in `supabase/migrations/` apply to them too. So a new migration must also:
+**Stock as a module.** New customers get Stock from `supabase/module/` through `scripts/stock-db.sh`;
+every migration after the cut-off `20261220000001` applies to them too. So a new migration must also:
 
 6. Work on both paths: touch only Stock objects, the Access contract and the product interface (a
    product change goes into both adapters: `supabase/module/products/*.sql` and a Rhino migration).
-7. Pass `npm run test:standalone:db -- customer-a` and `-- customer-b`, and `npm run test:equivalence`;
-   if the catalog changed on purpose, regenerate `supabase/module/expected/catalog-*.txt`
-   (`stock-db.sh catalog` on fresh customers A and B) and review the diff.
+7. Pass `npm run test:standalone:db -- customer-a` and `-- customer-b`, and `npm run test:equivalence`.
+8. Never edit a migration (nor `baseline/stock.sql` or a product source) once any database applied it:
+   the installer checks every applied file's SHA-256 and stops. Give the fix a newer version.
 
-8. Once any database applied a migration, never edit it (nor `baseline/stock.sql` or an installed
-   product source): `stock-db.sh verify`/`install` compare every applied file's SHA-256 with both
-   ledgers and stop before changing anything. Give a new file a version newer than every applied one.
-   `register.sql` is the one file that may change: install refreshes it (create-only, guarded).
-
-Never apply `supabase/module/` to the Rhino database (the installer refuses it). Never "fix" a
-history by rewriting a recorded checksum or inserting ledger rows to make `verify` pass: see Recovery
-in `docs/platform/standalone-provisioning.md`. Docs: `docs/platform/`.
-
-The shared ledger `private.platform_migrations` is Access's: `tests/standalone/env.sh` creates it from
-the SQL file that Access's `supabase/module.json` publishes (`provisioningLedger`), checked by
-`tests/standalone/access-contract.mjs`. Never copy that SQL here, never read it out of Access's shell
-scripts, and never let a failed lookup continue without the ledger: `ACCESS_LEDGER=off` is the only,
-explicit way to a ledger-free installation (`docs/platform/access-integration.md`). A suite that
-rebuilds a customer must stop when the rebuild fails.
+Never apply `supabase/module/` to the Rhino database, never rewrite a recorded checksum or ledger row
+to make `verify` pass, and never define Access's shared ledger here. Details, commands and environments:
+`platform.md`.
 
 ## UI conventions
 
@@ -135,7 +147,6 @@ rebuilds a customer must stop when the rebuild fails.
 | `npm run test:db` | SQL rules, permissions, two phones at once | Docker, Supabase CLI, `psql`, `../rhino-product-code-description` |
 | `npm run test:api` | Routes, server on :3100 | same |
 | `npm run test:e2e` | Playwright; a recorded video is the camera | same + Chrome |
-
 | `npm run test:standalone:{db,api,e2e} -- customer-a\|customer-b` | Same suites on a module installation (A: Rhino-compatible products, B: standalone) | Docker, `../rhino-access` |
 | `npm run test:integration` | Two customers isolated, real sign-ins, network guard | same |
 | `npm run test:equivalence`, `test:prereq`, `test:later-migrations`, `test:pathb-undo` | Baseline = replay, refusals, upgrades, Path B rollback | same |
@@ -164,3 +175,6 @@ other projects' containers, but stopping Docker would.
 | A PostgREST `or()` filter with user text | `quoteFilter` in `movements.ts`. |
 | Assuming `/escanear` or `/` is a page | Both redirect to `/racks`. |
 | Trusting a spec's "Status" line | Specs record the decision; the code and migration headers say what is live. |
+| Querying `product_codes` from new SQL or app code | `private.stock_product*` (SQL) or `search_stock_products` (app): standalone customers have no `product_codes`. |
+| Fixing a released migration in place | A new migration; edited applied files fail `stock-db.sh verify` on every installed customer. |
+| A suite that rebuilds a customer and carries on after the rebuild failed | Stop with its output (`set -e`; never swallow its exit status). |
