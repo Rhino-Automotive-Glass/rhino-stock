@@ -4,19 +4,22 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { getAuthCookieOptions } from '@rhino-automotive-glass/auth-ui/deployment'
+import { hostedAnonKey, localAnonKey } from '../../../../tests/app/keys.ts'
 import { resolveBranding } from './branding.ts'
 import { LEGACY_RHINO_STOCK_ORIGIN, resolveStockInstallation } from './installation.ts'
 
+const REF = 'abcdefghijklmnopqrst'
 function example(name: string): Record<string, string> {
   const env: Record<string, string> = {}
   for (const line of readFileSync(new URL(`../../../../docs/deployment/${name}.env.example`, import.meta.url), 'utf8').split('\n')) {
     const match = /^(NEXT_PUBLIC_[A-Z_]+)=(.*)$/.exec(line)
     if (!match) continue
     env[match[1]] = match[2]
-      .replace('https://<rhino-project-ref>.supabase.co', 'https://synthetic-rhino.supabase.co')
-      .replace("https://<this customer's project ref>.supabase.co", 'https://synthetic-customer.supabase.co')
-      .replace(/^<.*>$/, 'synthetic-anon-key')
+      .replace('https://<rhino-project-ref>.supabase.co', `https://${REF}.supabase.co`)
+      .replace("https://<this customer's project ref>.supabase.co", `https://${REF}.supabase.co`)
   }
+  assert.match(env.NEXT_PUBLIC_SUPABASE_ANON_KEY, /^<.*>$/, `${name}: the key is a placeholder`)
+  env.NEXT_PUBLIC_SUPABASE_ANON_KEY = env.NEXT_PUBLIC_SUPABASE_URL.startsWith('https:') ? hostedAnonKey(REF) : localAnonKey()
   return env
 }
 

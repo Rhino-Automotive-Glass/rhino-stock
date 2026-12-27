@@ -7,14 +7,19 @@
 //
 // Authentication settings are the shared Phase 2 contract of
 // @rhino-automotive-glass/auth-ui (authDeploymentFromEnv): this module adds
-// only what is Stock's own, the label origin and the origins whose labels a
-// scan accepts. Branding is separate (branding.ts) and never decides any of it.
+// only what is Stock's own: the label origin, the origins whose labels a scan
+// accepts, and the project's public key (project.ts). Branding is separate
+// (branding.ts) and never decides any of it.
 
 import {
   authDeploymentFromEnv,
   type AuthDeployment,
 } from '@rhino-automotive-glass/auth-ui/deployment'
 import type { StockEnv } from './env.ts'
+import { StockDeploymentError } from './errors.ts'
+import { holdsPrivilegedKey, resolveProject, type StockProject } from './project.ts'
+
+export { StockDeploymentError }
 
 /**
  * Where Rhino's labels point. Printed on real labels since 2026-12-12, so it
@@ -32,6 +37,8 @@ export interface StockInstallation {
    * (`rhino-legacy`), which keeps auth-ui's 0.9.x behavior.
    */
   readonly auth: AuthDeployment | undefined
+  /** The Supabase project and public key every client uses, already checked. */
+  readonly supabase: StockProject
   /** This Stock app's canonical origin. Every label printed from now on points here. */
   readonly stockOrigin: string
   /** This installation's Access, for the menu link; undefined when not configured. */
@@ -40,17 +47,6 @@ export interface StockInstallation {
   readonly scanOrigins: readonly string[]
   /** True for the rhino installation alone: its printed labels keep working. */
   readonly acceptsLegacyRhinoLabels: boolean
-}
-
-/** A missing or invalid Stock setting. The message names the variable, never its value. */
-export class StockDeploymentError extends Error {
-  readonly field: string
-
-  constructor(field: string, message: string) {
-    super(`${field}: ${message}`)
-    this.name = 'StockDeploymentError'
-    this.field = field
-  }
 }
 
 const read = (env: StockEnv, name: keyof StockEnv) => {
@@ -70,8 +66,15 @@ const isLoopback = (origin: string) => {
  * request headers, the product source or branding.
  */
 export function resolveStockInstallation(env: StockEnv): StockInstallation {
+  // First of all: a privileged key pasted into any other public setting.
+  for (const [name, value] of Object.entries(env)) {
+    if (name !== 'NEXT_PUBLIC_SUPABASE_ANON_KEY' && typeof value === 'string' && holdsPrivilegedKey(value)) {
+      throw new StockDeploymentError(name, 'holds a secret or service role key, which must never be public')
+    }
+  }
+
   // Validates the customer ID, every origin, the cookie mode and domain and
-  // the Supabase URL, in both modes (rhino-legacy validates the URLs given).
+  // the shape of the Supabase URL.
   const auth = authDeploymentFromEnv({
     NEXT_PUBLIC_CUSTOMER_ID: env.NEXT_PUBLIC_CUSTOMER_ID,
     NEXT_PUBLIC_SITE_URL: env.NEXT_PUBLIC_SITE_URL,
@@ -85,13 +88,6 @@ export function resolveStockInstallation(env: StockEnv): StockInstallation {
   // authDeploymentFromEnv requires it in deployment mode and requires
   // `rhino` in rhino-legacy mode.
   const customerId = read(env, 'NEXT_PUBLIC_CUSTOMER_ID')!
-
-  if (!read(env, 'NEXT_PUBLIC_SUPABASE_URL')) {
-    throw new StockDeploymentError('NEXT_PUBLIC_SUPABASE_URL', 'is required')
-  }
-  if (!read(env, 'NEXT_PUBLIC_SUPABASE_ANON_KEY')) {
-    throw new StockDeploymentError('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'is required')
-  }
 
   const stockValue = read(env, 'NEXT_PUBLIC_STOCK_URL')
   if (!stockValue) {
@@ -109,7 +105,9 @@ export function resolveStockInstallation(env: StockEnv): StockInstallation {
       throw new StockDeploymentError('NEXT_PUBLIC_SITE_URL', 'must equal NEXT_PUBLIC_STOCK_URL in the Stock app')
     }
   } else {
-    if (siteValue !== undefined && new URL(siteValue).origin !== stockOrigin) {
+    // A loopback site is Rhino on this computer: it still prints the labels of
+    // NEXT_PUBLIC_STOCK_URL, and only a loopback project may back it.
+    if (siteValue !== undefined && new URL(siteValue).origin !== stockOrigin && !isLoopback(siteValue)) {
       throw new StockDeploymentError('NEXT_PUBLIC_SITE_URL', 'must equal NEXT_PUBLIC_STOCK_URL in the Stock app')
     }
     if (accessOrigin === stockOrigin) {
@@ -120,6 +118,11 @@ export function resolveStockInstallation(env: StockEnv): StockInstallation {
     }
   }
 
+  const supabase = resolveProject(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+    appLoopback: isLoopback(siteValue ?? stockOrigin),
+    rhino: customerId === RHINO_CUSTOMER_ID,
+  })
+
   // Rhino ownership comes from the installation ID alone: never from the
   // product source (a customer may use a Rhino-compatible catalog), the
   // branding or the request.
@@ -128,5 +131,5 @@ export function resolveStockInstallation(env: StockEnv): StockInstallation {
     [...new Set([stockOrigin, ...(acceptsLegacyRhinoLabels ? [LEGACY_RHINO_STOCK_ORIGIN] : [])])]
   )
 
-  return Object.freeze({ customerId, auth, stockOrigin, accessOrigin, scanOrigins, acceptsLegacyRhinoLabels })
+  return Object.freeze({ customerId, auth, supabase, stockOrigin, accessOrigin, scanOrigins, acceptsLegacyRhinoLabels })
 }

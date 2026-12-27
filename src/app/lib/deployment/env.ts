@@ -15,7 +15,7 @@ export interface StockEnv {
   NEXT_PUBLIC_AUTH_COOKIE_MODE?: string
   NEXT_PUBLIC_AUTH_COOKIE_DOMAIN?: string
   NEXT_PUBLIC_SUPABASE_URL?: string
-  /** Checked for presence only; never printed. */
+  /** Publishable or anon key only (project.ts); never printed. */
   NEXT_PUBLIC_SUPABASE_ANON_KEY?: string
   NEXT_PUBLIC_BRAND_PROFILE?: string
   NEXT_PUBLIC_BRAND_NAME?: string

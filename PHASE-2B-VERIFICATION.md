@@ -5,6 +5,9 @@ written). Everything below ran on this computer against disposable local Supabas
 synthetic data. No live project, production email, Vercel change, package publication, commit,
 push, merge or deployment.
 
+**Update, 2026-12-27: public credentials and build isolation fix (§13).** Verified as uncommitted changes on top of
+`main` `73634f5`, then committed on branch `fix/public-credentials`; not independently reviewed. `73634f5` itself does **not** contain the fix.
+
 **Update, before the merge (2026-12-26).** auth-ui 2C was published as `0.10.0`; this checkout now
 depends on `^0.10.0`, resolved from GitHub Packages by a clean `npm ci`. The suites were run again here
 with it (§12). Sections 2, 5 and 6 describe the earlier run in a disposable copy with the 2C tarball.
@@ -271,3 +274,111 @@ one. The Rhino browser rerun was split in two shards on two separate replay data
 
 Not repeated here: the 19 live target refusals (§5.5; the unit tests cover the refusals) and the seven
 bad-configuration builds (§5.2).
+
+## 13. Fix: public credentials and build isolation (2026-12-27)
+
+**Revision.** Base `73634f51fcdd452504d99670a3db3094dafe4adb` (`main`) plus the changes listed below,
+verified before they were committed on branch `fix/public-credentials`. Cite the commit that contains them,
+never `73634f5`.
+Local verification by the author of the change; **independent review pending**.
+
+### Findings, reproduced on `73634f5`
+
+| Finding | Before | Now |
+|---|---|---|
+| Synthetic `sb_secret_…` value in `NEXT_PUBLIC_SUPABASE_ANON_KEY`, production build | exit 0, marker in 12 files of `.next/static` | exit 1 at `next.config.ts`, no browser files, no marker in any written file or in the output |
+| Malformed keys, project URL with path, query and fragment, loopback app with a hosted project | accepted (one build had all three) | refused |
+| Unknown `NEXT_PUBLIC_BRAND_PROFILE` | the error repeated up to 40 characters of the value | names the variable only |
+| Isolation asset check | read a running dev server's directory, cache included; a file vanished once | reads the emitted files after both servers stopped |
+
+### Changes
+
+- `src/app/lib/deployment/project.ts` (new), `errors.ts` (new, moved out of `installation.ts`): the rules in
+  `docs/deployment/README.md`, "The project and its public key". `installation.ts` applies them;
+  `client.ts`, `server.ts` and `proxy.ts` take the URL and key from the validated installation.
+- Rhino mode: `NEXT_PUBLIC_SITE_URL=http://localhost:<port>` now marks a local run and requires a local
+  project; without it, a local project is refused. auth-ui leaves that last pair unchecked; Stock knows its
+  own origin, so it checks. `tests/app/instance.ts` sets it. Rhino's documented production settings are valid.
+- `tests/app/artifacts.ts`: scans `static` and `server` only, throws on every filesystem error, on a missing or
+  empty directory and on anything that is not a file; requires the app's own URL, key and origin in browser
+  files. `isolation.test.ts` also plants each foreign setting in a copy of the real output, in both
+  directions, and requires the check to fail.
+- `tests/build/credentials.ts` (`npm run test:builds`), `tests/app/keys.ts`, `project.test.ts`,
+  `artifacts.test.ts` (new); fixtures of `installation.test.ts` and `examples.test.ts`.
+- Documentation: deployment guide, `rhino.env.example`, Platform handoff, security model, README, skill.
+
+Not changed: SQL, RLS, grants, migrations, labels, `qr.ts`, dependencies and lockfile, and the owner decision
+on inventory reads (§8.1).
+
+### Where it ran
+
+Disposable clones under this session's scratchpad, without env files. Databases: own projects
+`rhino-stock-1b-fix-customer-a/-b` (API/DB 59811/59812, 59821/59822) and `rhino-stock-test-fix`
+(59841/59842); apps on 3120, 3221, 3222. Ports and IDs were substituted in the copy only, including its copy
+of the pinned `registration.sql`; the contract ports 3201/3202 were not used. Access: clean clone of
+`186e716`. Schema replay: clean clone of `rhino-product-code-description`. The machine was shared with other
+agents (load average up to 98).
+
+### Results with the current package, auth-ui 0.10.1
+
+| Command | Result |
+|---|---|
+| `npm ci` in a fresh clone | clean; 0.10.1 from `npm.pkg.github.com` |
+| `npm test` | 129/129 (113 before) |
+| `npm run lint`, `npx tsc --noEmit` | clean |
+| `npm run build`, Rhino example settings, synthetic project | pass |
+| `npm run test:builds` | 9/9: refused secret key, service-role JWT, secret key in a branding setting, another project's key, local app with a hosted project; built A, B, Rhino, hosted customer with a publishable key |
+| `npm run test:integration` | pass twice in a row after the fixes (10 API, 4 browser, 6 final; the baseline's 19 plus the contamination check); network guard clean |
+| Database suites, with security invariants: Rhino replay, A, B | pass |
+| API: Rhino replay / A / B | 49 pass, 1 skipped by design / 50 / 50 |
+| Browser: Rhino replay / A / B | 129 / 129 / 129 |
+| `test:integrity` A, B | 35/35 each |
+| `test:access-ledger` A, B | 17/17 each |
+| `test:target` on B, provisioned beforehand | API 6/6, browser 4/4; piece and app-URL fingerprint unchanged |
+| Bad targets (customer, origin, product source, remote origin, owner file) | 5/5 refused with exit 2; fingerprint unchanged |
+| Rules removed one at a time (13) | 11 make a unit test fail. The secret-prefix and whitespace rules are backed by the format rule, which refuses the same keys; tests of their messages were added afterwards |
+
+The skipped test is the host check, which Rhino's compatibility mode does not have. It is not counted as a pass.
+
+### Results with the candidate, auth-ui 0.10.2-phase2c.1 (disposable copies only)
+
+Tarball SHA-256 `03487bb4f997576f184b31402bcd229080a908bead11ae97a02429ed982df383`, equal to auth-ui's handoff.
+Unpublished and, by that handoff, not independently reviewed. Install clean; unit tests (128, before the last
+one was added), types and lint pass; `test:builds` 9/9; `test:integration` pass; Rhino API 49 pass, 1 skipped.
+Not run with it: browser suites, database, integrity, ledger and target suites.
+
+**Stock has not adopted it.** `package.json` and the lockfile keep `^0.10.1` / 0.10.1. Until then Stock's own
+check covers paths, queries, fragments and local/hosted pairs; auth-ui's covers more odd hosts (public IP
+addresses, single-label names). After 0.10.2 is reviewed and published:
+`npm install @rhino-automotive-glass/auth-ui@^0.10.2`, clean `npm ci`, and the commands above.
+
+### Failed attempts
+
+| Attempt | Cause | Fix |
+|---|---|---|
+| `test:integration`, first run: 2 of 6 final checks failed, "its own anon key is in no browser file" | `supabase status` signs an ES256 key again on every call, so the test looked for another token than the one built in | look for the key's header, which names the project's signing key |
+| The binding check first documented (`/auth/v1/settings`) | a local stack answers 200 to any key | replaced; see the deployment guide |
+| That request during `test:integrity` | 503: the suite was rebuilding the database | repeated afterwards |
+
+### Phase 1C inputs
+
+27/27 pinned Stock files byte-identical to `release.lock.json` (SHA-256 `0f890de2…faa1b`, unchanged). The Phase
+1C approval stays pending.
+
+### Not tested
+
+Rhino's real Vercel values against the new check; a hosted project or custom domain; hosted refusal of foreign
+publishable keys; a Platform-provisioned target; the contract ports; real mail; `tests/standalone/legacy`,
+`test:equivalence`, `test:prereq`, `test:later-migrations`, `test:pathb-undo` (no SQL changed).
+
+### Handoff to Platform
+
+- No Stock revision to select yet: wait for a reviewed commit. `sources.json` must not name `73634f5` for this fix.
+- Verify the project binding yourself, and correct the foreign-key check in `isolationChecks`
+  (`docs/platform/phase-2b-handoff.md`, "Needed from the Platform agent").
+- Synthetic keys must now have a real key's shape.
+
+### Rollback
+
+Before a commit: restore the changed files and delete the new ones. After a deployment: redeploy the previous
+one. No database change. The previous code accepts any key, so check the two Supabase settings by hand first.
