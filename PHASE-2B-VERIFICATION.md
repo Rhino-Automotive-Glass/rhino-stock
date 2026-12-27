@@ -346,10 +346,10 @@ Unpublished. Install clean; unit tests (128, before the last
 one was added), types and lint pass; `test:builds` 9/9; `test:integration` pass; Rhino API 49 pass, 1 skipped.
 Not run with it: browser suites, database, integrity, ledger and target suites.
 
-**Stock has not adopted it.** `package.json` and the lockfile keep `^0.10.1` / 0.10.1. Until then Stock's own
-check covers paths, queries, fragments and local/hosted pairs; auth-ui's covers more odd hosts (public IP
-addresses, single-label names). After 0.10.2 is published:
-`npm install @rhino-automotive-glass/auth-ui@^0.10.2`, clean `npm ci`, and the commands above.
+**Adopted as the published 0.10.2 (2026-12-27).** Clean `npm ci` from `npm.pkg.github.com`; unit tests 129/129,
+types and lint pass; `test:builds` 9/9. Not run with it: `test:integration`, browser, database, integrity, ledger
+and target suites. Stock's own check of the project URL stays; auth-ui's now covers more odd hosts (public IP
+addresses, single-label names).
 
 ### Failed attempts
 
