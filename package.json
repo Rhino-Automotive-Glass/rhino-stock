@@ -33,7 +33,7 @@
     "test:access-ledger": "bash tests/standalone/access-ledger.sh"
   },
   "dependencies": {
-    "@rhino-automotive-glass/auth-ui": "^0.10.0",
+    "@rhino-automotive-glass/auth-ui": "^0.10.1",
     "@supabase/ssr": "^0.8.0",
     "@supabase/supabase-js": "^2.93.3",
     "barcode-detector": "3.2.6",
