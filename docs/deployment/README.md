@@ -52,7 +52,7 @@ Examples, without secrets:
 
 ## Rollout for Rhino (before merging Phase 2B)
 
-1. Install the published `@rhino-automotive-glass/auth-ui` release (`^0.10.0`, done in Phase 2B)
+1. Install the published `@rhino-automotive-glass/auth-ui` release (`^0.10.1`; Phase 2B shipped with `^0.10.0`)
    with a clean `npm install`; the lockfile must resolve it from GitHub Packages, not a file path.
 2. In Vercel, add the lines of `rhino.env.example` to Production and Preview (Preview with the
    Preview project's Supabase values). Without them the build fails with
