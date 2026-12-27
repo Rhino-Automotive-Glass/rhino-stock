@@ -1,6 +1,6 @@
 # Phase 2B handoff: Stock deployment, labels and app isolation
 
-For the Platform, Access and auth-ui agents and the reviewer. Evidence, totals and open decisions:
+For the Platform, Access and auth-ui agents. Evidence, totals and open decisions:
 `PHASE-2B-VERIFICATION.md`. Settings and rollout: `docs/deployment/README.md`.
 
 ## What Stock now expects of an installation
