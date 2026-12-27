@@ -20,7 +20,7 @@ Code's `security-invariants.sql` (`npm run test:db`).
 | `private` hidden | no `USAGE` on schema `private` for API roles; no private function executable by them | security.sql |
 | Views do not bypass RLS | all five views `security_invoker = true` | security.sql |
 | No hard-coded identities | no UUID literal and no `rhinoautoglass` in any Stock function body | security.sql |
-| No service role in the frontend | the app uses only the anon/publishable key and the user's session (`src/app/lib/supabase/*`) | code review; `.env.local` holds only `NEXT_PUBLIC_SUPABASE_URL`/`ANON_KEY` (+ an npm token for the private package) |
+| No service role in the frontend | the app uses only the anon/publishable key and the user's session (`src/app/lib/supabase/*`); a build with any other key stops (`src/app/lib/deployment/project.ts`) | `project.test.ts`, `npm run test:builds`; `.env.local` holds only `NEXT_PUBLIC_SUPABASE_URL`/`ANON_KEY` (+ an npm token for the private package) |
 | Actor attribution by the database | actor e-mail from `auth.jwt()`, never from the request; API also rejects `actor_id ≠ session user` (409) | `tests/db/integrity.sql`, API suite |
 | Product search authorized | `search_stock_products` requires sign-in + create/adjust/print; product tables have no API privileges | products suites, API suite |
 

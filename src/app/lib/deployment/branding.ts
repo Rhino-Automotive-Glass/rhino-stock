@@ -87,7 +87,7 @@ export function resolveBranding(env: StockEnv): Branding {
   let base = NEUTRAL
   if (profileName) {
     const profile = Object.prototype.hasOwnProperty.call(PROFILES, profileName) ? PROFILES[profileName] : undefined
-    if (!profile) throw new Error(`Unknown NEXT_PUBLIC_BRAND_PROFILE "${profileName.slice(0, 40)}"`)
+    if (!profile) throw new Error('NEXT_PUBLIC_BRAND_PROFILE: is not a known profile')
     base = profile
   }
   const name = text(env.NEXT_PUBLIC_BRAND_NAME, 'NEXT_PUBLIC_BRAND_NAME') ?? base.name

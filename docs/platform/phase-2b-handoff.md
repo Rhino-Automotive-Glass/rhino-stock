@@ -23,6 +23,7 @@ All local, all synthetic. Never against a live project, never with `.env.local`.
 | --- | --- | --- |
 | `npm test` | Unit tests: deployment settings, branding, labels/QR, roles, target checks, examples | nothing |
 | `npm run lint && npx tsc --noEmit` | | nothing |
+| `npm run test:builds` | Real `next build`s in a temporary copy: 5 bad settings refused without a trace of the key (secret key, service role, a secret in another setting, another project, local app with a hosted project); A, B, Rhino and a hosted customer built with only their own settings | nothing |
 | `<rhino settings> npm run build` | Build with an installation's settings (`docs/deployment/rhino.env.example`, synthetic Supabase values) | nothing |
 | `npm run test:standalone:db -- customer-a` (and `customer-b`) | `bash tests/standalone/env.sh test-db <customer>`: every DB suite, concurrency, security | that customer's own disposable stack |
 | `bash tests/standalone/env.sh test-api <customer>` | Loads, serves on 3201/3202, every `tests/api/*.test.ts` | its own stack |
@@ -80,6 +81,15 @@ Then `tests/serve.sh` builds the app with the target's settings (host-only cooki
 its brand) and the suites run. Refusals are unit-tested without Docker (`tests/app/target.test.ts`).
 
 ### Needed from the Platform agent
+
+- Check each installation's project and key against the live project before activation
+  (`docs/deployment/README.md`, "The project and its public key"): Stock refuses privileged keys and
+  visible mismatches, but a publishable key or a custom domain does not say whose project it is.
+- `isolationChecks` in `src/deploy/cli.ts` accepts HTTP 401 from `/rest/v1/roles` as proof that a foreign
+  key was refused. On a local stack the project's own key gets 401 there too (`42501` instead of
+  `PGRST301`), so that check cannot fail. Compare the code, with the own key as control.
+- Give Stock a complete key. A synthetic value such as `synthetic-anon` no longer builds:
+  `tests/app/keys.ts` makes keys of the right shape.
 
 - Seed the Stock test fixture into a Stock-enabled target, or say which fixture it seeds; the
   read-only suites expect `tests/standalone/fixtures/test-data.sql`.

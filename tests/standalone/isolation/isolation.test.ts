@@ -7,15 +7,19 @@
 //
 // Run by tests/standalone/isolation/run.sh, which builds both databases, starts
 // both apps and runs ISOLATION_PHASE=both, then the browser check
-// (scan.spec.ts), then ISOLATION_PHASE=final on both databases. Real sign-ins,
-// real requests; every address is on this computer.
+// (scan.spec.ts), stops both apps, then ISOLATION_PHASE=final on both databases
+// and both build outputs. Real sign-ins, real requests; every address is on
+// this computer.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { createServerClient } from '@supabase/ssr'
+import { assertOnlyOwn, EMITTED } from '../../app/artifacts.ts'
 import { cookieOptions, stackInstance, type TestInstance } from '../../app/instance.ts'
 import { labelUrl, readScannedCode } from '../../../src/app/lib/pieces/qr.ts'
 
@@ -82,15 +86,6 @@ const withHost = (c: Customer, path: string, host: string) =>
       resolve(response.statusCode ?? 0)
     }).on('error', reject).end()
   })
-/** Files under a build directory that contain the text. */
-const filesWith = (dir: string, text: string) => {
-  try {
-    return execFileSync('grep', ['-rlF', '--', text, dir], { encoding: 'utf8' }).trim().split('\n').filter(Boolean)
-  } catch (error) {
-    if ((error as { status?: number }).status === 1) return []
-    throw error
-  }
-}
 
 if (PHASE === 'both') {
   test('A and B run side by side, each with its own settings and build directory', async () => {
@@ -217,21 +212,43 @@ if (PHASE === 'both') {
       assert.ok(!/norole@example\.test<\/span> -\s*(<!-- -->)?\s*<span[^>]*>Viewer/.test(html), c)
     }
   })
-
-  test('the build output of each app holds only its own settings', () => {
-    for (const c of ['a', 'b'] as const) {
-      const mine = customer(c)
-      const theirs = customer(other(c))
-      const dir = `.stock-test/${mine.name}/next`
-      assert.ok(filesWith(dir, mine.supabase.apiUrl).length > 0, `${mine.name} uses its own Supabase`)
-      assert.deepEqual(filesWith(dir, theirs.supabase.apiUrl), [], `${mine.name} has nothing of ${theirs.name}'s Supabase`)
-      assert.deepEqual(filesWith(dir, theirs.appOrigin), [], `${mine.name} has nothing of ${theirs.name}'s origin`)
-      assert.deepEqual(filesWith(dir, cookieOptions(theirs).name!), [], `${mine.name} has nothing of ${theirs.name}'s cookie`)
-    }
-  })
 }
 
 if (PHASE === 'final') {
+  // Here, with both servers stopped, because a running dev server keeps
+  // replacing files. Only what it emitted counts (artifacts.ts), not its cache.
+  const marks = (c: Customer) => {
+    const { appOrigin, supabase } = customer(c)
+    // The key's header, which names the project's own signing key: `supabase
+    // status` signs the key again on every call, so the rest differs each time.
+    return { 'Supabase URL': supabase.apiUrl, 'anon key': supabase.anonKey.split('.')[0], origin: appOrigin }
+  }
+  const foreign = (c: Customer) => ({ ...marks(c), 'cookie name': cookieOptions(customer(c)).name! })
+  const emitted = (c: Customer) => `.stock-test/${customer(c).name}/next/dev`
+
+  test('the build output of each app holds its own settings and nothing of the other', () => {
+    assert.notEqual(marks('a')['anon key'], marks('b')['anon key'], 'separate signing keys')
+    for (const c of ['a', 'b'] as const) assertOnlyOwn(emitted(c), marks(c), foreign(other(c)))
+  })
+
+  test('that check fails when one setting of the other app is in the output', () => {
+    for (const c of ['a', 'b'] as const) {
+      const copy = mkdtempSync(join(tmpdir(), 'stock-artifacts-'))
+      try {
+        for (const part of EMITTED) cpSync(join(emitted(c), part), join(copy, part), { recursive: true })
+        assertOnlyOwn(copy, marks(c), foreign(other(c)))
+        for (const [name, value] of Object.entries(foreign(other(c)))) {
+          const planted = join(copy, 'static', 'planted.js')
+          writeFileSync(planted, `x="${value}"`)
+          assert.throws(() => assertOnlyOwn(copy, marks(c), foreign(other(c))), new RegExp(`foreign ${name} in static/planted\\.js`))
+          rmSync(planted)
+        }
+      } finally {
+        rmSync(copy, { recursive: true, force: true })
+      }
+    }
+  })
+
   test('each database holds only its own customer\'s work', () => {
     assert.equal(sql('a', `SELECT string_agg(id || ':' || etiquetado || ':' || status || ':' || coalesce(ubicacion, '-'), ' ' ORDER BY id) FROM public.stock_pieces`),
       '1:RQ00003GT:in_rack:A14 2:RQ00003GT:printed:-')

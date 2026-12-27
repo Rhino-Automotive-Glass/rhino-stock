@@ -73,6 +73,12 @@ STOCK_STACK_DIR=tests/standalone/customer-a NODE_OPTIONS="$guard" \
   node_modules/.bin/playwright test -c tests/standalone/isolation/playwright.config.ts \
   || { tail -n 40 "$out/app-a.log" "$out/app-b.log" >&2; exit 1; }
 stop_servers
+# The final phase reads the build output: nothing may still be writing it.
+for port in 3201 3202; do
+  for _ in $(seq 20); do lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1 || continue 2; sleep 0.5; done
+  echo "[isolation] ERROR: the app on :$port did not stop" >&2
+  exit 1
+done
 ISOLATION_PHASE=final NODE_OPTIONS="$guard" node --test tests/standalone/isolation/isolation.test.ts
 
 processes="$(grep -c 'guard active' "$STOCK_NET_GUARD_LOG" || true)"

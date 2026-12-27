@@ -92,7 +92,8 @@ inventory today (the read policies check the role level): an open policy decisio
   session across `*.app.rhinoautoglass.mx`). `src/proxy.ts` uses its `createAuthProxy`.
 - **One codebase, one app instance per installation** (Phase 2B). Each build is configured with
   `NEXT_PUBLIC_*` settings (customer ID, its Stock and Access origins, cookie mode, branding,
-  Supabase URL and anon key), validated in `next.config.ts`: a build without them fails. Rhino keeps
+  Supabase URL and publishable or anon key), validated in `next.config.ts`: a build without them, or
+  with a secret key or another project's key, fails. Rhino keeps
   its current sign-in, labels and name through an explicit compatibility configuration
   (`docs/deployment/rhino.env.example`). Settings: `src/app/lib/deployment/`, examples and rollout:
   `docs/deployment/`.
@@ -161,7 +162,8 @@ npm install
 
 `.env.local` holds `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NPM_TOKEN`. It points
 at **production**, so `npm run dev` works on live data. From Phase 2B it also needs Rhino's
-installation settings (`docs/deployment/rhino.env.example`); without them the app refuses to start.
+installation settings (`docs/deployment/rhino.env.example`, without `NEXT_PUBLIC_SITE_URL`); without them
+the app refuses to start.
 To work on local data instead:
 
 ```bash

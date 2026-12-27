@@ -11,8 +11,8 @@ import { createAuthProxy } from '@rhino-automotive-glass/auth-ui/server'
 import { installation } from '@/app/lib/deployment'
 
 export const proxy = createAuthProxy({
-  supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  supabaseKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+  supabaseUrl: installation.supabase.url,
+  supabaseKey: installation.supabase.key,
   deployment: installation.auth,
 })
 

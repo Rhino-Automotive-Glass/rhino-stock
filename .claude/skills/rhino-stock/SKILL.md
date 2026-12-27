@@ -148,6 +148,7 @@ to make `verify` pass, and never define Access's shared ledger here. Details, co
 | Command | Covers | Needs |
 | --- | --- | --- |
 | `npm test` | Pure helpers (`node --test`) | nothing |
+| `npm run test:builds` | Real builds: privileged or mismatched keys refused, valid settings built with only their own values | nothing |
 | `npm run test:db` | SQL rules, permissions, two phones at once | Docker, Supabase CLI, `psql`, `../rhino-product-code-description` |
 | `npm run test:api` | Routes, server on :3100 | same |
 | `npm run test:e2e` | Playwright; a recorded video is the camera | same + Chrome |
@@ -184,6 +185,7 @@ other projects' containers, but stopping Docker would.
 | A PostgREST `or()` filter with user text | `quoteFilter` in `movements.ts`. |
 | Hard-coding "Rhino Stock", a host or a cookie option; reading `process.env` elsewhere | `branding`, `pageTitle` and `installation` from `@/app/lib/deployment`; pass `installation.auth` to every client, the proxy, the callback and the auth screens. |
 | `parseScannedPiece` for a scanned code, `pieceUrl` for a new label | `readScannedCode` and `labelUrl` (`src/app/lib/pieces/qr.ts`). The Platform pins `labels.ts`, `label-lists.ts` and `movements.ts` by hash: a change there needs a new reviewed Platform candidate. |
+| A made-up anon key (`synthetic-anon`) in a test or build | `tests/app/keys.ts`: `project.ts` accepts only complete publishable or anon keys that fit the project URL. |
 | Raw SQL or `resetRacks` in a `*.readonly` test | Those run on targets that must never change: destructive helpers live in `tests/api/fixtures.ts`, which refuses there. |
 | Assuming `/escanear` or `/` is a page | Both redirect to `/racks`. |
 | Trusting a spec's "Status" line | Specs record the decision; the code and migration headers say what is live. |

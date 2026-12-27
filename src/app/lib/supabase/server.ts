@@ -8,8 +8,8 @@ export async function createClient() {
   const host = (await headers()).get('host')
 
   return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    installation.supabase.url,
+    installation.supabase.key,
     {
       // The installation's cookie name and scope. With a deployment this
       // throws for a host that is not this app's (the proxy has already

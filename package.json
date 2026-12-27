@@ -10,6 +10,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "node --test 'src/**/*.test.ts' 'tests/app/*.test.ts'",
+    "test:builds": "node tests/build/credentials.ts",
     "test:target": "bash tests/target/run.sh",
     "test:db": "bash tests/db/run.sh",
     "test:api": "bash tests/api/run.sh",

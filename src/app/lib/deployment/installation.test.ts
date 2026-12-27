@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { getAuthCookieOptions } from '@rhino-automotive-glass/auth-ui/deployment'
+import { hostedAnonKey, localAnonKey } from '../../../../tests/app/keys.ts'
 import type { StockEnv } from './env.ts'
 import { LEGACY_RHINO_STOCK_ORIGIN, resolveStockInstallation } from './installation.ts'
 
 // Synthetic installations, as in the Phase 2 contract: A (Rhino-compatible
 // products), B (standalone), and Rhino itself in its compatibility mode.
-const supabase = { NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:59711', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'synthetic-anon' }
+const REF = 'abcdefghijklmnopqrst'
+const supabase = { NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:59711', NEXT_PUBLIC_SUPABASE_ANON_KEY: localAnonKey() }
 const A: StockEnv = {
   NEXT_PUBLIC_CUSTOMER_ID: 'customer-a',
   NEXT_PUBLIC_SITE_URL: 'http://localhost:3201',
@@ -27,15 +29,15 @@ const HOSTED: StockEnv = {
   NEXT_PUBLIC_SITE_URL: 'https://stock.apps.customer-a.example',
   NEXT_PUBLIC_ACCESS_URL: 'https://access.apps.customer-a.example',
   NEXT_PUBLIC_STOCK_URL: 'https://stock.apps.customer-a.example',
-  NEXT_PUBLIC_SUPABASE_URL: 'https://abcdefghijklmnop.supabase.co',
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: 'synthetic-anon',
+  NEXT_PUBLIC_SUPABASE_URL: `https://${REF}.supabase.co`,
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: hostedAnonKey(REF),
 }
 const RHINO: StockEnv = {
   NEXT_PUBLIC_CUSTOMER_ID: 'rhino',
   NEXT_PUBLIC_AUTH_COOKIE_MODE: 'rhino-legacy',
   NEXT_PUBLIC_STOCK_URL: 'https://stock.app.rhinoautoglass.mx',
-  NEXT_PUBLIC_SUPABASE_URL: 'https://abcdefghijklmnop.supabase.co',
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: 'synthetic-anon',
+  NEXT_PUBLIC_SUPABASE_URL: `https://${REF}.supabase.co`,
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: hostedAnonKey(REF),
 }
 
 const refused = (env: StockEnv, variable: string) =>
@@ -94,8 +96,18 @@ test('Rhino: legacy auth, the printed origin, and its old labels', () => {
 })
 
 test('Rhino on another Stock origin still accepts its printed labels', () => {
-  const moved = resolveStockInstallation({ ...RHINO, NEXT_PUBLIC_STOCK_URL: 'http://localhost:3100' })
+  const moved = resolveStockInstallation({ ...RHINO, ...supabase, NEXT_PUBLIC_STOCK_URL: 'http://localhost:3100' })
   assert.deepEqual(moved.scanOrigins, ['http://localhost:3100', LEGACY_RHINO_STOCK_ORIGIN])
+})
+
+test('Rhino on this computer: a loopback site, a loopback project, production labels', () => {
+  const local = { ...RHINO, ...supabase, NEXT_PUBLIC_SITE_URL: 'http://localhost:3100' }
+  const rhino = resolveStockInstallation(local)
+  assert.equal(rhino.auth, undefined)
+  assert.equal(rhino.stockOrigin, LEGACY_RHINO_STOCK_ORIGIN)
+  // Without the loopback site this is a production build on a local project.
+  refused({ ...local, NEXT_PUBLIC_SITE_URL: undefined }, 'NEXT_PUBLIC_SUPABASE_URL')
+  refused({ ...RHINO, NEXT_PUBLIC_SITE_URL: 'http://localhost:3100' }, 'NEXT_PUBLIC_SUPABASE_URL')
 })
 
 test('hosted HTTPS installation', () => {

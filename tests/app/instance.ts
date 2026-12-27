@@ -136,10 +136,12 @@ function settings(profile: Profile, appOrigin: string, supabase: { apiUrl: strin
   if (profile.customerId === 'rhino') {
     // Rhino's compatibility mode on a local replay: legacy cookies, and the
     // labels production prints. The app runs on localhost; the QR codes keep
-    // naming production, which no test opens.
+    // naming production, which no test opens. The loopback site is what lets a
+    // Rhino build use a local project.
     return {
       NEXT_PUBLIC_CUSTOMER_ID: 'rhino',
       NEXT_PUBLIC_AUTH_COOKIE_MODE: 'rhino-legacy',
+      NEXT_PUBLIC_SITE_URL: appOrigin,
       NEXT_PUBLIC_STOCK_URL: LEGACY_RHINO_STOCK_ORIGIN,
       ...common,
     }

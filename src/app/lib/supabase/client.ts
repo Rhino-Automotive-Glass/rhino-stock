@@ -4,8 +4,8 @@ import { installation } from '@/app/lib/deployment'
 
 export function createClient() {
   return createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    installation.supabase.url,
+    installation.supabase.key,
     {
       // One cookie name and scope per installation (auth-ui deployment): the
       // host with its port, because apps on localhost differ only by port.
