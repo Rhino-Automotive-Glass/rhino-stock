@@ -4,12 +4,17 @@ import {
   NO_STOCK_PERMISSIONS,
   type StockPermissions,
 } from '@/app/lib/auth/permissions'
+import { roleFromLookup, SIGNED_OUT, type RoleState } from '@/app/lib/auth/role'
 
 interface CurrentUser {
   email: string
   userId: string | null
-  /** For display only. What the user may do is in `permissions`. */
-  roleName: string
+  /**
+   * For display only. What the user may do is in `permissions`, and the
+   * database enforces it again. A user without a role is `none`, never a
+   * viewer; a failed lookup is `unavailable`.
+   */
+  role: RoleState
   permissions: StockPermissions
 }
 
@@ -19,25 +24,25 @@ export async function getCurrentUser(
   const { data: { user } } = await supabase.auth.getUser()
 
   if (!user) {
-    return { email: 'Unknown', userId: null, roleName: 'viewer', permissions: NO_STOCK_PERMISSIONS }
+    return { email: 'Unknown', userId: null, role: SIGNED_OUT, permissions: NO_STOCK_PERMISSIONS }
   }
 
-  const [{ data: roleData }, permissions] = await Promise.all([
-    // user_roles.role_id -> roles table (managed by rhino-access)
+  const [roleLookup, permissions] = await Promise.all([
+    // user_roles.role_id -> roles table (managed by rhino-access). At most one
+    // row per user: none means no role, not an error.
     supabase
       .from('user_roles')
       .select('roles(name)')
       .eq('user_id', user.id)
-      .single(),
+      .maybeSingle(),
     getStockPermissions(supabase),
   ])
-
-  const role = roleData?.roles as unknown as { name: string } | null
+  if (roleLookup.error) console.error('Error reading the role:', roleLookup.error.code)
 
   return {
     email: user.email || 'Unknown',
     userId: user.id,
-    roleName: role?.name ?? 'viewer',
+    role: roleFromLookup(roleLookup),
     permissions,
   }
 }

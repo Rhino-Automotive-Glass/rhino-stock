@@ -9,8 +9,9 @@ import { createClient } from "@/app/lib/supabase/server";
 import { getCurrentUser } from "@/app/lib/auth/user";
 import { filtersToSearch, parseFilters } from "@/app/lib/movements/movements";
 import { loadChoices, loadHands, loadMovements } from "@/app/lib/movements/query";
+import { branding, pageTitle } from "@/app/lib/deployment";
 
-export const metadata: Metadata = { title: "Movimientos - Rhino Stock" };
+export const metadata: Metadata = { title: pageTitle(branding, "Movimientos") };
 
 const PAGE_ROWS = 100;
 

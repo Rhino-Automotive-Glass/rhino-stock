@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getJson } from "@/app/lib/pieces/client";
 import { describeAlert, describeNumber, describeScan } from "@/app/lib/pieces/text";
+import { branding } from "@/app/lib/deployment";
+import { refusedCodeMessage } from "@/app/lib/pieces/scan-messages";
 import type { Area } from "@/app/lib/racks/areas";
 import type { StockByRack } from "@/app/lib/racks/stock";
 import type { StockPiece } from "@/types/pieces";
@@ -70,7 +72,8 @@ export function ScanIn({
   // Pieces corrected here, whose sticker still shows the old product.
   const [corrected, setCorrected] = useState<Set<number>>(() => new Set());
   const rackId = areas.flatMap(({ racks }) => racks).find(({ name }) => name === rack)?.id;
-  const [sawUnknownCode, setSawUnknownCode] = useState(false);
+  // A refused code (not a label, or another installation's) waiting to be acknowledged.
+  const [sawUnknownCode, setSawUnknownCode] = useState<"unknown" | "foreign" | null>(null);
   const { scans, getQueue } = useScanQueue(userId);
   // Oldest first: two labels can be in the white frame together.
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -224,10 +227,10 @@ export function ScanIn({
             <p className="text-sm text-gray-500 dark:text-gray-400">Con la cámara, o escribe su número.</p>
           </div>
           <Scanner
-            paused={dialog !== null || questions.length > 0 || sawUnknownCode || isChoosingRack}
+            paused={dialog !== null || questions.length > 0 || sawUnknownCode !== null || isChoosingRack}
             onScan={handleScan}
-            onUnknown={() => {
-              setSawUnknownCode(true);
+            onUnknown={(kind) => {
+              setSawUnknownCode(kind);
               playSound("alert");
             }}
           />
@@ -331,8 +334,8 @@ export function ScanIn({
       ) : (
         sawUnknownCode && (
           <ScanAlert
-            title="Este código no es una etiqueta de Rhino Stock"
-            onClose={() => setSawUnknownCode(false)}
+            title={refusedCodeMessage(sawUnknownCode, branding.productName)}
+            onClose={() => setSawUnknownCode(null)}
           />
         )
       )}

@@ -8,8 +8,9 @@ import { getCurrentUser } from "@/app/lib/auth/user";
 import { formatPieceNumber, parseTypedPiece } from "@/app/lib/pieces/labels";
 import { describeEvent, describeStatus, formatDateTime } from "@/app/lib/pieces/text";
 import type { PieceEvent, StockPiece } from "@/types/pieces";
+import { branding, pageTitle } from "@/app/lib/deployment";
 
-export const metadata: Metadata = { title: "Pieza - Rhino Stock" };
+export const metadata: Metadata = { title: pageTitle(branding, "Pieza") };
 
 /** The page a QR code opens. */
 export default async function PiecePage({ params }: { params: Promise<{ id: string }> }) {

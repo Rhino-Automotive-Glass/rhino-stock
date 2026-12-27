@@ -7,6 +7,8 @@ import { readStored, writeStored } from "./stored";
 import { postJson } from "@/app/lib/pieces/client";
 import type { HandPiece } from "@/app/lib/pieces/hand";
 import { describeNumber, describePickUp } from "@/app/lib/pieces/text";
+import { branding } from "@/app/lib/deployment";
+import { refusedCodeMessage } from "@/app/lib/pieces/scan-messages";
 import type { Area, Rack } from "@/app/lib/racks/areas";
 import { countPieces, type StockByRack } from "@/app/lib/racks/stock";
 import type { PickUpResponse, PutDownResponse } from "@/types/pieces";
@@ -305,8 +307,8 @@ function MoveList({ userId, hand, areas, stock, elsewhere, canManageRacks }: Mov
         <Scanner
           paused={isSaving || !!pending}
           onScan={handleScan}
-          onUnknown={() => {
-            setProblems(["Este código no es una etiqueta de Rhino Stock"]);
+          onUnknown={(kind) => {
+            setProblems([refusedCodeMessage(kind, branding.productName)]);
             playSound("alert");
           }}
         />

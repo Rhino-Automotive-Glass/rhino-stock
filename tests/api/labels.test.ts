@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { APP, ARCHIVED_PRODUCT_ID, OTHER_PRODUCT, PRODUCT, asRole, actorId, post, printLabels, signIn, sql } from './session.ts'
+import { APP, post, signIn } from './session.ts'
+import { ARCHIVED_PRODUCT_ID, OTHER_PRODUCT, PRODUCT, asRole, actorId, printLabels, sql } from './fixtures.ts'
 
 const print = (extra: object = {}) =>
   post({ actor_id: actorId(), product_code_id: PRODUCT.id, quantity: 2, batch_id: randomUUID(), ...extra })

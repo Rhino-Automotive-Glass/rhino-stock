@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
-import { formatPieceNumber, pieceUrl } from '../../src/app/lib/pieces/labels.ts'
-import { OTHER_PRODUCT, PRODUCT, asRole, printLabels, sql } from '../api/session.ts'
+import { formatPieceNumber } from '../../src/app/lib/pieces/labels.ts'
+import { OTHER_PRODUCT, PRODUCT, asRole, printLabels, sql } from '../api/fixtures.ts'
+import { APP, PRODUCT_NAME, at, labelOf } from '../api/session.ts'
 import { chooseRack, listen, rackPicker, signInAs } from './helpers.ts'
 import { launchWithCamera } from './qr-video.ts'
 
@@ -41,7 +42,7 @@ test.beforeEach(() => { sql('TRUNCATE public.stock_pieces, public.stock_piece_ev
 
 test('a scanned label makes a sound and asks, and is added only after "Sí"', async () => {
   const [id] = printLabels(1)
-  await launchWithCamera([[pieceUrl(id), 3]], async (context) => {
+  await launchWithCamera([[labelOf(id), 3]], async (context) => {
     const pitches = await listen(context)
     await signInAs(context, 'editor')
     const page = await context.newPage()
@@ -67,7 +68,7 @@ test('a scanned label makes a sound and asks, and is added only after "Sí"', as
 
 test('"No" adds nothing, and asks again only when the label is shown again', async () => {
   const [id] = printLabels(1)
-  await launchWithCamera([[pieceUrl(id), 5], [null, 4]], async (context) => {
+  await launchWithCamera([[labelOf(id), 5], [null, 4]], async (context) => {
     await signInAs(context, 'editor')
     const page = await context.newPage()
     await startScanning(page)
@@ -84,7 +85,7 @@ test('"No" adds nothing, and asks again only when the label is shown again', asy
 test('two labels in the white frame are asked one at a time', async () => {
   const [left, right] = printLabels(2)
   await launchWithCamera([
-    [[{ text: pieceUrl(left), x: 0.3, y: 0.5 }, { text: pieceUrl(right), x: 0.7, y: 0.5 }], 3],
+    [[{ text: labelOf(left), x: 0.3, y: 0.5 }, { text: labelOf(right), x: 0.7, y: 0.5 }], 3],
   ], async (context) => {
     await signInAs(context, 'editor')
     const page = await context.newPage()
@@ -189,7 +190,7 @@ test('an iPhone on silent is asked to play the sounds anyway', async () => {
 
 test('a label held in view is added once, and everything comes from this app', async () => {
   const [id] = printLabels(1)
-  await launchWithCamera([[pieceUrl(id), 3]], async (context) => {
+  await launchWithCamera([[labelOf(id), 3]], async (context) => {
     await signInAs(context, 'editor')
     const page = await context.newPage()
     const requests: string[] = []
@@ -205,15 +206,15 @@ test('a label held in view is added once, and everything comes from this app', a
     expect(state(id)).toBe('in_rack@A14')
 
     expect(requests.filter((url) => url.includes('.wasm'))).toEqual([
-      expect.stringMatching(/^http:\/\/localhost:3100\/zxing_reader\.wasm/),
+      expect.stringMatching(new RegExp(`^${APP}/zxing_reader\\.wasm`)),
     ])
-    expect(requests.filter((url) => !url.startsWith('http://localhost:3100') && !url.startsWith('blob:') && !url.startsWith('data:'))).toEqual([])
+    expect(requests.filter((url) => !url.startsWith(APP) && !url.startsWith('blob:') && !url.startsWith('data:'))).toEqual([])
   })
 })
 
 test('the same piece scanned again raises an alert and is not counted twice', async () => {
   const [id] = printLabels(1)
-  await launchWithCamera([[pieceUrl(id), 2], [null, 2.5]], async (context) => {
+  await launchWithCamera([[labelOf(id), 2], [null, 2.5]], async (context) => {
     await signInAs(context, 'editor')
     const page = await context.newPage()
     await startScanning(page)
@@ -235,7 +236,7 @@ test('the same piece scanned again raises an alert and is not counted twice', as
 test('closing an alert with the label still in view does not bring it back', async () => {
   const [id] = printLabels(1)
   putIn(id, 'A14')
-  await launchWithCamera([[pieceUrl(id), 3]], async (context) => {
+  await launchWithCamera([[labelOf(id), 3]], async (context) => {
     await signInAs(context, 'editor')
     const page = await context.newPage()
     await startScanning(page)
@@ -252,7 +253,7 @@ test('closing an alert with the label still in view does not bring it back', asy
 test('a piece from another rack can be moved', async () => {
   const [id] = printLabels(1)
   putIn(id, 'B35')
-  await launchWithCamera([[pieceUrl(id), 3]], async (context) => {
+  await launchWithCamera([[labelOf(id), 3]], async (context) => {
     await signInAs(context, 'editor')
     const page = await context.newPage()
     await startScanning(page)
@@ -269,7 +270,7 @@ test('a sold piece can return to stock', async () => {
   const [id] = printLabels(1)
   putIn(id, 'B35')
   asRole('admin', `SELECT public.scan_stock_pieces_out(ARRAY[${id}]::bigint[], 'sold', gen_random_uuid())`)
-  await launchWithCamera([[pieceUrl(id), 3]], async (context) => {
+  await launchWithCamera([[labelOf(id), 3]], async (context) => {
     await signInAs(context, 'editor')
     const page = await context.newPage()
     await startScanning(page)
@@ -287,7 +288,7 @@ test('codes that are not our labels, cancelled labels and numbers nobody printed
     await signInAs(context, 'editor')
     const page = await context.newPage()
     await startScanning(page)
-    await expect(alert(page)).toContainText('Este código no es una etiqueta de Rhino Stock')
+    await expect(alert(page)).toContainText(`Este código no es una etiqueta de ${PRODUCT_NAME}`)
     await alert(page).getByRole('button', { name: 'Entendido' }).click()
     await expect(scans(page)).toHaveCount(0)
 
@@ -303,7 +304,7 @@ test('codes that are not our labels, cancelled labels and numbers nobody printed
 
 test('without connection a scan is never shown as saved, and is saved later', async () => {
   const [id] = printLabels(1)
-  await launchWithCamera([[pieceUrl(id), 3]], async (context) => {
+  await launchWithCamera([[labelOf(id), 3]], async (context) => {
     await signInAs(context, 'editor')
     const page = await context.newPage()
     await page.route('**/api/pieces/in', (route) => route.abort())
@@ -321,8 +322,8 @@ test('without connection a scan is never shown as saved, and is saved later', as
     await closing
 
     page.once('dialog', (question) => question.dismiss())
-    await page.getByRole('link', { name: /Rhino Stock/ }).click()
-    await expect(page).toHaveURL(/3100\/racks$/)
+    await page.getByRole('link', { name: PRODUCT_NAME }).click()
+    await expect(page).toHaveURL(at('/racks'))
 
     await page.unroute('**/api/pieces/in')
     await expect(scans(page)).toHaveText([new RegExp(`✓.*${no(id)}`)], { timeout: 15_000 })
@@ -332,7 +333,7 @@ test('without connection a scan is never shown as saved, and is saved later', as
 
 test('when the session ends the scan is not saved and the person is told', async () => {
   const [id] = printLabels(1)
-  await launchWithCamera([[pieceUrl(id), 1], [null, 60]], async (context) => {
+  await launchWithCamera([[labelOf(id), 1], [null, 60]], async (context) => {
     await signInAs(context, 'editor')
     const page = await context.newPage()
     await page.goto('/')
@@ -368,9 +369,9 @@ test('only the label inside the white frame is scanned', async () => {
   const [aimed, neighbour] = printLabels(2)
   // An upright phone: the preview does not show the top of this picture.
   await launchWithCamera([
-    [[{ text: pieceUrl(aimed), x: 0.5, y: 0.5 }, { text: pieceUrl(neighbour), x: 0.5, y: 0.12 }], 5],
+    [[{ text: labelOf(aimed), x: 0.5, y: 0.5 }, { text: labelOf(neighbour), x: 0.5, y: 0.12 }], 5],
     [null, 2],
-    [pieceUrl(neighbour), 3],
+    [labelOf(neighbour), 3],
     [null, 30],
   ], async (context) => {
     // A phone turns the picture upright by itself. Chrome on a computer would
@@ -463,7 +464,7 @@ test('signing out with unsaved scans asks first, and nobody else gets them', asy
   }
   page.once('dialog', (question) => question.dismiss())
   await signOut()
-  await expect(page).toHaveURL(/3100\/racks$/)
+  await expect(page).toHaveURL(at('/racks'))
   await page.getByRole('button', { name: 'User menu' }).click() // closes it
   page.once('dialog', (question) => question.accept())
   await signOut()
@@ -519,7 +520,7 @@ test('the camera starts again when the person returns, even if it looks alive', 
 
 test('the camera comes back after the phone was locked', async () => {
   const [id] = printLabels(1)
-  await launchWithCamera([[pieceUrl(id), 2], [null, 2.5]], async (context) => {
+  await launchWithCamera([[labelOf(id), 2], [null, 2.5]], async (context) => {
     await signInAs(context, 'editor')
     const page = await context.newPage()
     await startScanning(page)

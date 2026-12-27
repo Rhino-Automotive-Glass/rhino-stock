@@ -3,7 +3,14 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { signOut } from "@/app/lib/auth/actions";
+import { branding, installation } from "@/app/lib/deployment";
 import { ThemeToggle } from "@/components/theme";
+
+// This installation's Access, when it is configured (NEXT_PUBLIC_ACCESS_URL,
+// validated at build time as an app of the same installation). Never taken
+// from the request or the page's address.
+const accessHref = installation.accessOrigin ? `${installation.accessOrigin}/` : null;
+const accessName = branding.name ? `${branding.name} Access` : "Access";
 
 const itemClass =
   "block w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors";
@@ -54,6 +61,11 @@ export function UserMenu() {
             >
               Cambiar contraseña
             </Link>
+            {accessHref && (
+              <a href={accessHref} className={itemClass}>
+                Ir a {accessName}
+              </a>
+            )}
             <button
               data-leaves-page
               onClick={() => {

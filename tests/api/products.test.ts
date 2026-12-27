@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { APP, signIn, sql, type Role } from './session.ts'
+import { APP, signIn, type Role } from './session.ts'
+import { sql } from './fixtures.ts'
 
 // GET /api/inventory/search: answered by this installation's database through
 // search_stock_products (Rhino adapter on the Rhino replay and customer A,

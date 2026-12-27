@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { PRODUCT, asRole, resetRacks, signIn, sql } from './session.ts'
+import { signIn } from './session.ts'
+import { PRODUCT, asRole, resetRacks, sql } from './fixtures.ts'
 
 test('rack and blind manual inventory include records beyond the first 1,000', async () => {
   resetRacks()

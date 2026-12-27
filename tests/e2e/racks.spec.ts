@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { formatPieceNumber } from '../../src/app/lib/pieces/labels.ts'
-import { asRole, printLabels, resetRacks, sql } from '../api/session.ts'
+import { asRole, printLabels, resetRacks, sql } from '../api/fixtures.ts'
 import { chooseRack, signInAs } from './helpers.ts'
 
 const area = (page: Page, name: string) => page.getByRole('region', { name: `Área ${name}`, exact: true })

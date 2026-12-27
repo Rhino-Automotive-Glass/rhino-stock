@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { APP, ARCHIVED_PRODUCT_ID, PRODUCT, asRole, actorId, post, printLabels, resetRacks, signIn, sql } from './session.ts'
+import { APP, post, signIn } from './session.ts'
+import { ARCHIVED_PRODUCT_ID, PRODUCT, asRole, actorId, printLabels, resetRacks, sql } from './fixtures.ts'
 
 const register = (extra: object = {}) =>
   post({ actor_id: actorId(), product_code_id: PRODUCT.id, rack: 'a14', request_id: randomUUID(), ...extra })

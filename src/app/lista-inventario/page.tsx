@@ -5,6 +5,7 @@ import { ErrorMessage } from "@/components/pieces/ErrorMessage";
 import { PiecesTable } from "@/components/pieces/PiecesTable";
 import { createClient } from "@/app/lib/supabase/server";
 import { getCurrentUser } from "@/app/lib/auth/user";
+import type { RoleState } from "@/app/lib/auth/role";
 import { NO_STOCK_PERMISSIONS, type StockPermissions } from "@/app/lib/auth/permissions";
 import { hideOtherCounts } from "@/app/lib/inventory/counts";
 import { getPieceCounts, type PieceCount } from "@/app/lib/pieces/counts";
@@ -18,7 +19,7 @@ interface InventoryAndUser {
   pieceCounts: PieceCount[];
   pieceCountsFailed: boolean;
   email: string;
-  roleName: string;
+  role: RoleState;
   permissions: StockPermissions;
 }
 
@@ -27,7 +28,7 @@ async function getInventoryAndUser(): Promise<InventoryAndUser> {
   // switch to dynamic rendering before loading this user's blind counts.
   const supabase = await createClient();
   try {
-    const [{ email, roleName, permissions }, { data, error }, { counts, failed }, { areas }] = await Promise.all([
+    const [{ email, role, permissions }, { data, error }, { counts, failed }, { areas }] = await Promise.all([
       getCurrentUser(supabase),
       loadManualCounts(supabase),
       getPieceCounts(supabase),
@@ -40,7 +41,7 @@ async function getInventoryAndUser(): Promise<InventoryAndUser> {
 
     const items = (data || []).map((item: InventoryItem) => hideOtherCounts(item, email, permissions.canConfirm));
 
-    return { items, manualFailed: !!error, areas, pieceCounts: counts, pieceCountsFailed: failed, email, roleName, permissions };
+    return { items, manualFailed: !!error, areas, pieceCounts: counts, pieceCountsFailed: failed, email, role, permissions };
   } catch (error) {
     console.error("Error fetching inventory:", error);
     return {
@@ -50,18 +51,18 @@ async function getInventoryAndUser(): Promise<InventoryAndUser> {
       pieceCounts: [],
       pieceCountsFailed: true,
       email: "Unknown",
-      roleName: "viewer",
+      role: { status: "unavailable" } as RoleState,
       permissions: NO_STOCK_PERMISSIONS,
     };
   }
 }
 
 export default async function ListaInventario() {
-  const { items: inventory, manualFailed, areas, pieceCounts, pieceCountsFailed, email: currentUserEmail, roleName, permissions } =
+  const { items: inventory, manualFailed, areas, pieceCounts, pieceCountsFailed, email: currentUserEmail, role, permissions } =
     await getInventoryAndUser();
 
   return (
-    <PageShell permissions={permissions} welcome={{ email: currentUserEmail, roleName }}>
+    <PageShell permissions={permissions} welcome={{ email: currentUserEmail, role }}>
       <div className="card p-6 md:p-8">
         <h2 className="mb-6 text-2xl font-semibold text-gray-900 dark:text-white">
           Lista de Inventario

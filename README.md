@@ -71,8 +71,13 @@ three times: the page hides what is missing, the API refuses it, and the databas
 | `scan` | Scan pieces in, move them, scan them out | super_admin, admin, editor |
 | `manage` (racks) | Add, rename, move and delete areas and racks | super_admin, admin |
 
-Someone with no role in Rhino Access is treated as a viewer, on purpose. Editing a confirmed manual row
-needs `approve` too, so editors cannot change it.
+Someone with no role in Rhino Access is shown as **Sin rol asignado** (never as a viewer) and sees no
+pieces, history or counts: the database gives them no hierarchy level. A failed role lookup shows **Rol
+no disponible**. An individual permission granted in Access still works for them (for example
+`stock.scan.inventory`). Editing a confirmed manual row needs `approve` too, so editors cannot change it.
+A person with a role and an explicit per-user denial of `stock.view.inventory` still reads the
+inventory today (the read policies check the role level): an open policy decision, recorded in
+`tests/standalone/db/view-denial.sql` and `PHASE-2B-VERIFICATION.md`.
 
 ## How it is built
 
@@ -85,6 +90,12 @@ needs `approve` too, so editors cannot change it.
   `PHASE-1B-VERIFICATION.md`.
 - Sign-in comes from `@rhino-automotive-glass/auth-ui`, shared by every Rhino app (invite-only, one
   session across `*.app.rhinoautoglass.mx`). `src/proxy.ts` uses its `createAuthProxy`.
+- **One codebase, one app instance per installation** (Phase 2B). Each build is configured with
+  `NEXT_PUBLIC_*` settings (customer ID, its Stock and Access origins, cookie mode, branding,
+  Supabase URL and anon key), validated in `next.config.ts`: a build without them fails. Rhino keeps
+  its current sign-in, labels and name through an explicit compatibility configuration
+  (`docs/deployment/rhino.env.example`). Settings: `src/app/lib/deployment/`, examples and rollout:
+  `docs/deployment/`.
 
 ### Data
 
@@ -135,8 +146,11 @@ snapshot both rack IDs and areas. Returns resolve the most recent pickup by ID, 
 | `DESIGN-GUIDELINES.md` | Layout and spacing rules shared with rhino-origin. |
 
 The label size is `LABEL` in `src/app/lib/pieces/labels.ts` (60 × 30 mm). The QR code holds
-`https://stock.app.rhinoautoglass.mx/p/<number>`: it is printed on real labels, so that address must
-keep working.
+`<NEXT_PUBLIC_STOCK_URL>/p/<number>` (`src/app/lib/pieces/qr.ts`); for Rhino that is
+`https://stock.app.rhinoautoglass.mx/p/<number>`, exactly what `pieceUrl` printed, because it is on real
+labels and must keep working. The scanner accepts only this installation's own label origin (Rhino:
+also the printed Rhino origin) and refuses another installation's label before any lookup, even when
+the number matches one of its own pieces: see `docs/deployment/legacy-labels.md`.
 
 ## Working on it
 
@@ -146,12 +160,20 @@ npm install
 ```
 
 `.env.local` holds `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NPM_TOKEN`. It points
-at **production**, so `npm run dev` works on live data. To work on local data instead:
+at **production**, so `npm run dev` works on live data. From Phase 2B it also needs Rhino's
+installation settings (`docs/deployment/rhino.env.example`); without them the app refuses to start.
+To work on local data instead:
 
 ```bash
 bash tests/db/run.sh --load   # local Supabase with test users and products (needs Docker)
 bash tests/serve.sh           # the app on http://localhost:3100, wired to that database
 ```
+
+`tests/serve.sh` never reads an application env file: it runs Next.js with `NODE_ENV=test` (which
+skips `.env.local`), refuses `.env`, `.env.test` and `.env.test.local`, takes every setting from
+`tests/app/instance.ts`, binds to 127.0.0.1, builds into `.stock-test/<customer>-<port>/` and refuses
+a port that is already in use. `STOCK_STACK_DIR=tests/standalone/customer-a` (or `-b`) serves a customer
+environment on its own port (3201, 3202); several can run at once.
 
 The test users are `<role>@example.test` (super_admin, admin, editor, quality_assurance, approver,
 viewer, norole); their local-only password is in `tests/db/seed.sql`. `(cd tests/stack && supabase stop)`
@@ -164,7 +186,14 @@ npm test           # helpers, no setup
 npm run test:db    # database rules, permissions, two phones at once
 npm run test:api   # API routes
 npm run test:e2e   # browser (Playwright), with a recorded video as the camera
-npm run lint && npx tsc --noEmit && npm run build
+npm run lint && npx tsc --noEmit && npm run build   # build: with an installation's settings
+```
+
+Pre-provisioned disposable targets (built by the platform, or by `tests/standalone/env.sh`), never
+loaded, reset or reseeded, only the read-only suites, after a read-only ownership check:
+
+```bash
+STOCK_TEST_TARGET=/absolute/path/target.json npm run test:target   # see docs/platform/phase-2b-handoff.md
 ```
 
 Product search (`/api/inventory/search`) is answered by the database (`search_stock_products`); the

@@ -1,6 +1,8 @@
 import { AuthLayout } from '@rhino-automotive-glass/auth-ui'
+import { branding } from '@/app/lib/deployment'
 
 // One AuthLayout for every auth page, so titles and background never drift.
+// Name and background are the installation's (NEXT_PUBLIC_BRAND_*).
 export default function AuthRootLayout({
   children,
 }: {
@@ -8,9 +10,9 @@ export default function AuthRootLayout({
 }) {
   return (
     <AuthLayout
-      backgroundImage="/parabrisas-medallones-van-camioneta-autobuses.webp"
-      backgroundAlt="Rhino Automotive Glass"
-      title="Rhino Stock"
+      backgroundImage={branding.authBackground}
+      backgroundAlt={branding.organization ?? branding.productName}
+      title={branding.productName}
       subtitle="Sistema de Inventario"
     >
       {children}

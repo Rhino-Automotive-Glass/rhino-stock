@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { parseScannedPiece } from "@/app/lib/pieces/labels";
+import { installation } from "@/app/lib/deployment";
+import { readScannedCode } from "@/app/lib/pieces/qr";
 import { createScanGate } from "@/app/lib/pieces/scan-gate";
 import { FRAME_INSET, isInFrame } from "@/app/lib/pieces/viewfinder";
 import { ErrorMessage } from "./ErrorMessage";
@@ -9,6 +10,15 @@ import { ErrorMessage } from "./ErrorMessage";
 const FRAME_MS = 125;
 // What the gate calls any QR code that is not one of our labels. Never a piece.
 const UNKNOWN_CODE = 0;
+// A label of another installation (another Stock origin), whatever its number.
+// Never a piece either: it is refused here, before any lookup or change.
+const FOREIGN_CODE = -1;
+
+/** The gate's id for a scanned text: a piece of this installation, or one of the two refusals. */
+function toGateId(rawValue: string): number {
+  const code = readScannedCode(rawValue, installation);
+  return code.kind === "piece" ? code.pieceId : code.kind === "foreign" ? FOREIGN_CODE : UNKNOWN_CODE;
+}
 
 let audio: AudioContext | undefined;
 
@@ -86,8 +96,11 @@ interface ScannerProps {
   /** While an alert or a question is open. The camera stays on, but nothing is scanned. */
   paused: boolean;
   onScan: (pieceId: number) => void;
-  /** A QR code that is not one of our labels. */
-  onUnknown: () => void;
+  /**
+   * A QR code that is not one of this installation's labels: `foreign` for a
+   * Stock label of another installation, `unknown` for anything else.
+   */
+  onUnknown: (kind: "unknown" | "foreign") => void;
 }
 
 export function Scanner({ paused, onScan, onUnknown }: ScannerProps) {
@@ -146,7 +159,7 @@ export function Scanner({ paused, onScan, onUnknown }: ScannerProps) {
           const around: number[] = [];
           for (const { rawValue, boundingBox } of codes) {
             const ids = isInFrame(boundingBox, picture, preview) ? aimed : around;
-            ids.push(parseScannedPiece(rawValue) ?? UNKNOWN_CODE);
+            ids.push(toGateId(rawValue));
           }
           const now = performance.now();
 
@@ -154,7 +167,8 @@ export function Scanner({ paused, onScan, onUnknown }: ScannerProps) {
           gate.hold(around, now);
           if (props.current.paused) gate.hold(aimed, now);
           else for (const id of gate.see(aimed, now)) {
-            if (id === UNKNOWN_CODE) props.current.onUnknown();
+            if (id === UNKNOWN_CODE) props.current.onUnknown("unknown");
+            else if (id === FOREIGN_CODE) props.current.onUnknown("foreign");
             else props.current.onScan(id);
           }
         }

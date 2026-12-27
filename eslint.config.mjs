@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Build directories of the test app instances (tests/serve.sh).
+    ".stock-test/**",
   ]),
 ]);
 

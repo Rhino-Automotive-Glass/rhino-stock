@@ -1,13 +1,15 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader'
-import { signInCookies, type Role } from '../api/session.ts'
+import { instance, signInCookies, type Role } from '../api/session.ts'
+import type { TestInstance } from '../app/instance.ts'
 
-export async function signInAs(context: BrowserContext, role: Role) {
-  const cookies = await signInCookies(role)
-  await context.clearCookies()
+/** Signs the browser in at an app; `keep` adds to the cookies already there. */
+export async function signInAs(context: BrowserContext, role: Role, on: TestInstance = instance, { keep = false } = {}) {
+  const cookies = await signInCookies(role, on)
+  if (!keep) await context.clearCookies()
   await context.addCookies(
-    cookies.map(({ name, value }) => ({ name, value: encodeURIComponent(value), url: 'http://localhost:3100' }))
+    cookies.map(({ name, value }) => ({ name, value: encodeURIComponent(value), url: on.appOrigin }))
   )
 }
 

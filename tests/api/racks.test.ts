@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { before, test } from 'node:test'
-import { APP, asRole, actorId, post, printLabels, signIn, sql, type Role } from './session.ts'
+import { APP, post, signIn, type Role } from './session.ts'
+import { asRole, actorId, printLabels, sql } from './fixtures.ts'
 
 const send = (method: 'PATCH' | 'DELETE', body?: unknown): RequestInit => ({ method, body: JSON.stringify(body) })
 const answer = async (response: Response) => [response.status, await response.json()]

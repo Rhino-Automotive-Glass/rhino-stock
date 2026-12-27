@@ -1,5 +1,7 @@
 import QRCode from "qrcode";
-import { LABEL, formatPieceNumber, pieceUrl } from "@/app/lib/pieces/labels";
+import { LABEL, formatPieceNumber } from "@/app/lib/pieces/labels";
+import { labelUrl } from "@/app/lib/pieces/qr";
+import { installation } from "@/app/lib/deployment";
 import { formatDate } from "@/app/lib/pieces/text";
 import type { StockPiece } from "@/types/pieces";
 
@@ -29,8 +31,10 @@ const styles = `
 `;
 
 export async function LabelSheet({ pieces }: { pieces: StockPiece[] }) {
+  // This installation's Stock origin (for Rhino, the address on every label
+  // printed so far). Same size, same error correction as always.
   const codes = await Promise.all(
-    pieces.map(({ id }) => QRCode.toString(pieceUrl(id), { type: "svg", errorCorrectionLevel: "Q", margin: 4 }))
+    pieces.map(({ id }) => QRCode.toString(labelUrl(id, installation), { type: "svg", errorCorrectionLevel: "Q", margin: 4 }))
   );
 
   return (

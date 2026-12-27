@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
-import { formatPieceNumber, pieceUrl } from '../../src/app/lib/pieces/labels.ts'
-import { PRODUCT, asRole, printLabels, sql } from '../api/session.ts'
+import { formatPieceNumber } from '../../src/app/lib/pieces/labels.ts'
+import { PRODUCT, asRole, printLabels, sql } from '../api/fixtures.ts'
+import { labelOf } from '../api/session.ts'
 import { rackPicker, signInAs } from './helpers.ts'
 import { launchWithCamera } from './qr-video.ts'
 
@@ -31,7 +32,7 @@ test.beforeEach(() => { sql('TRUNCATE public.stock_pieces, public.stock_piece_ev
 test('sold pieces leave the stock only when the button is pressed', async () => {
   const ids = printLabels(3)
   ids.forEach(putIn)
-  await launchWithCamera([[pieceUrl(ids[0]), 1.5], [null, 2], [pieceUrl(ids[1]), 1.5], [null, 2]], async (context) => {
+  await launchWithCamera([[labelOf(ids[0]), 1.5], [null, 2], [labelOf(ids[1]), 1.5], [null, 2]], async (context) => {
     await signInAs(context, 'editor')
     const page = await context.newPage()
     await openOut(page)

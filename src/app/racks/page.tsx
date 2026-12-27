@@ -17,8 +17,9 @@ import { normalizeRack } from "@/app/lib/pieces/labels";
 import { getAreas } from "@/app/lib/racks/areas";
 import { summarizeStock } from "@/app/lib/racks/stock";
 import type { InventoryItem } from "@/types/inventory";
+import { branding, pageTitle } from "@/app/lib/deployment";
 
-export const metadata: Metadata = { title: "Racks - Rhino Stock" };
+export const metadata: Metadata = { title: pageTitle(branding, "Racks") };
 
 /**
  * Racks: the warehouse map, where pieces go into racks (Entrada: a new piece
@@ -34,8 +35,8 @@ export default async function RacksPage({
 }) {
   const { modo, rack } = await searchParams;
   const supabase = await createClient();
-  const { userId, email, roleName, permissions } = await getCurrentUser(supabase);
-  const welcome = { email, roleName };
+  const { userId, email, role, permissions } = await getCurrentUser(supabase);
+  const welcome = { email, role };
   const canScan = userId !== null && permissions.canScan;
 
   if (!canScan && !permissions.canManageRacks) {
