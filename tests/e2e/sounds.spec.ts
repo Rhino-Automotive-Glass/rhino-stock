@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { asRole, printLabels, sql } from '../api/session.ts'
+import { asRole, printLabels, sql } from '../api/fixtures.ts'
 import { chooseRack, listen, loudness, record, signInAs } from './helpers.ts'
 
 const alert = (page: Page) => page.getByRole('alertdialog')

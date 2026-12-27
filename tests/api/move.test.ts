@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { PRODUCT, asRole, actorId, post, printLabels, signIn, sql } from './session.ts'
+import { post, signIn } from './session.ts'
+import { PRODUCT, asRole, actorId, printLabels, sql } from './fixtures.ts'
 
 const racked = (quantity: number, rack = 'A14') => {
   const ids = printLabels(quantity)

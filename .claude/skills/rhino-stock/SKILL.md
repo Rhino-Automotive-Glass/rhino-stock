@@ -23,10 +23,13 @@ Humans' docs: `README.md` (architecture, data, permissions), `docs/user-guide.md
 | `src/app/<section>/page.tsx` | Pages: `racks` (Entrada, Mover, Salida, areas), `etiquetas` (+ `imprimir`), `lista-inventario`, `movimientos` (+ `csv`), `p/[id]` (what a QR opens), `(auth)/*`, `account/password` |
 | `src/app/api/{areas,inventory,labels,pieces,racks}/` | Routes the pages call; `pieces/*` and `labels/*` wrap the piece RPCs |
 | `src/app/lib/{auth,pieces,movements,racks,inventory,supabase}/` | User + permissions; labels, scan queue, Spanish texts; Movimientos filters/periods/CSV; racks; manual counts; Supabase clients and `allPages` |
+| `src/app/lib/deployment/` | Which installation this build is (`NEXT_PUBLIC_*` settings, read only in `env.ts`, validated by `next.config.ts`) and its branding |
 | `src/components/` | UI by section. `src/proxy.ts`: auth (`createAuthProxy` from `@rhino-automotive-glass/auth-ui`) |
 | `supabase/migrations/` | Rhino production SQL, applied by hand; header says when |
 | `supabase/module/`, `scripts/stock-db.sh` | The installable module and its installer (`platform.md`) |
 | `tests/db`, `tests/api`, `tests/e2e`, `tests/stack` | Suites and the local Supabase they run on |
+| `tests/app/`, `tests/serve.sh`, `tests/target/` | Test instances (origin, cookies, brand per installation) and the ownership-checked pre-provisioned target |
+| `docs/deployment/` | Settings per installation, `*.env.example`, rollout, printed labels guide |
 | `tests/standalone/` | Disposable customers A and B, equivalence, integrity, Access-ledger suites |
 
 Sibling checkouts (read-only from here; never edit them): `../rhino-access` (roles, permissions,
@@ -41,13 +44,14 @@ code, read the matching guide in `node_modules/next/dist/docs/` (see `AGENTS.md`
 
 | Rule | Why |
 | --- | --- |
-| `.env.local` points at **production**. For local work: `bash tests/db/run.sh --load` then `bash tests/serve.sh` (port 3100). | `npm run dev` reads and writes live data. |
+| `.env.local` points at **production**. For local work: `bash tests/db/run.sh --load` then `bash tests/serve.sh` (port 3100; customer A/B on 3201/3202 with `STOCK_STACK_DIR`). `tests/serve.sh` never reads an env file and refuses a busy port. | `npm run dev` reads and writes live data. |
 | Production database: read-only queries only, no "test" rows. | Real stock; history cannot be deleted. |
 | Migrations are applied in production **by hand in the Supabase SQL editor**, by the owner. Only when they explicitly ask you to run one: `supabase db query --remote=uzgomevojvzdzfunjhdr --yes --file <migration>` (Supabase MCP `execute_sql` is refused). **Never `supabase db push`.** | One Supabase project serves every Rhino app; push would touch their migrations. |
 | App code that needs a new migration merges only after that migration is live in production. Check read-only first: `supabase db query --remote=uzgomevojvzdzfunjhdr --read-only "<sql>"`. | The merge deploys at once; the app would call tables, views and functions that do not exist yet. |
+| Every build needs its installation's settings (Rhino: `docs/deployment/rhino.env.example`, with `NEXT_PUBLIC_AUTH_COOKIE_MODE=rhino-legacy`), in Vercel Production and Preview **before** the code that needs them merges. A new required setting: add it there first, and to every example. | Without them `next build` stops (`NEXT_PUBLIC_CUSTOMER_ID: is required`). Another cookie mode signs every Rhino user out. |
 | Do not change Supabase settings, email templates, or the Rhino Access repo. | Shared by all Rhino apps. |
 | Ask before push, pull request and merge. | Merging to `main` deploys production on Vercel. |
-| Never change the QR address `https://stock.app.rhinoautoglass.mx/p/<id>` (`src/app/lib/pieces/labels.ts`). | It is printed on real labels. |
+| Labels hold `<NEXT_PUBLIC_STOCK_URL>/p/<id>` (`src/app/lib/pieces/qr.ts`). Never change what Rhino prints (`https://stock.app.rhinoautoglass.mx/p/<id>`, same as `pieceUrl` in the pinned `labels.ts`), and never accept another installation's origin: Rhino ownership comes only from `NEXT_PUBLIC_CUSTOMER_ID=rhino`, never from the product source. | Rhino's are printed on real labels; another installation's numbers collide with ours. |
 
 ## Domain quick reference
 
@@ -78,7 +82,7 @@ Permissions (`src/app/lib/auth/permissions.ts`, from Rhino Access `stock.*`):
 | `canConfirm` | `approve.inventory` — confirm counts, Movimientos | super_admin, admin, quality_assurance |
 | `canCreate` / `canAdjust` / `canDelete` | manual count rows | see README |
 
-A user with no role is a viewer, on purpose: do not "fix" it.
+A user with no role is shown as "Sin rol asignado" (`src/app/lib/auth/role.ts`), a failed lookup as "Rol no disponible"; never as a viewer. The database already gives them nothing. An explicit `stock.view.inventory` denial does not hide the inventory from a role holder: an open owner decision (`tests/standalone/db/view-denial.sql`), do not change the policies without it.
 
 ## How changes are made
 
@@ -149,6 +153,7 @@ to make `verify` pass, and never define Access's shared ledger here. Details, co
 | `npm run test:e2e` | Playwright; a recorded video is the camera | same + Chrome |
 | `npm run test:standalone:{db,api,e2e} -- customer-a\|customer-b` | Same suites on a module installation (A: Rhino-compatible products, B: standalone) | Docker, `../rhino-access` |
 | `npm run test:integration` | Two customers isolated, real sign-ins, network guard | same |
+| `STOCK_TEST_TARGET=<file> npm run test:target` | Read-only suites on an installation someone else provisioned, after ownership checks | a target file (`docs/platform/phase-2b-handoff.md`) |
 | `npm run test:equivalence`, `test:prereq`, `test:later-migrations`, `test:pathb-undo` | Baseline = replay, refusals, upgrades, Path B rollback | same |
 | `npm run test:integrity [-- customer-a\|customer-b]` | 35 ledger and source-integrity cases, on disposable copies of the files | same |
 | `npm run test:access-ledger [-- customer-a\|customer-b]` | 17 cases: the shared ledger from Access's published contract, refusals, `ACCESS_LEDGER=off` | same |
@@ -156,7 +161,11 @@ to make `verify` pass, and never define Access's shared ledger here. Details, co
 Replay suites accept `STOCK_STACK_DIR=tests/standalone/legacy` (a separate disposable replay project,
 ports 5963x) instead of `tests/stack`.
 
-Also `npm run lint`, `npx tsc --noEmit`, `npm run build`. The product search is real in every suite
+Independent lanes can run at the same time: the Rhino replay, customer A and customer B (own database, port
+and build directory each). Suites of one lane share its database, and `test:integration` needs both A and B:
+never at the same time.
+
+Also `npm run lint`, `npx tsc --noEmit`, `npm run build` (with an installation's settings). The product search is real in every suite
 (no stub): `search_stock_products` in the local database. Local users: `<role>@example.test`, password in
 `tests/db/seed.sql`. Stop the customer environments with `npm run db:stop -- customer-a` / `-- customer-b`. Stop the local database with `(cd tests/stack && supabase stop)`; it does not stop
 other projects' containers, but stopping Docker would.
@@ -173,6 +182,9 @@ other projects' containers, but stopping Docker would.
 | A new action that breaks `stock_piece_events_action_check` or Movimientos | Add it to the check in the migration, to `ACTION_GROUPS` and `actionLabel` in `src/app/lib/movements/movements.ts`, and to `describeEvent` in `text.ts`. |
 | Day boundaries in UTC | `dayKey` / `periodBounds` in `movements.ts`. |
 | A PostgREST `or()` filter with user text | `quoteFilter` in `movements.ts`. |
+| Hard-coding "Rhino Stock", a host or a cookie option; reading `process.env` elsewhere | `branding`, `pageTitle` and `installation` from `@/app/lib/deployment`; pass `installation.auth` to every client, the proxy, the callback and the auth screens. |
+| `parseScannedPiece` for a scanned code, `pieceUrl` for a new label | `readScannedCode` and `labelUrl` (`src/app/lib/pieces/qr.ts`). The Platform pins `labels.ts`, `label-lists.ts` and `movements.ts` by hash: a change there needs a new reviewed Platform candidate. |
+| Raw SQL or `resetRacks` in a `*.readonly` test | Those run on targets that must never change: destructive helpers live in `tests/api/fixtures.ts`, which refuses there. |
 | Assuming `/escanear` or `/` is a page | Both redirect to `/racks`. |
 | Trusting a spec's "Status" line | Specs record the decision; the code and migration headers say what is live. |
 | Querying `product_codes` from new SQL or app code | `private.stock_product*` (SQL) or `search_stock_products` (app): standalone customers have no `product_codes`. |

@@ -117,7 +117,8 @@ Search by label number (`123` or `000123`) or product code. Tap a label to:
 
 ## The piece page
 
-Scanning a label with the phone's normal camera opens `stock.app.rhinoautoglass.mx/p/<number>`: the
+Scanning a label with the phone's normal camera opens this Stock's own address followed by `/p/<number>`
+(for Rhino, `stock.app.rhinoautoglass.mx/p/<number>`, as always): the
 product, where the piece is now (rack, hand, or out), and its full history: printed, entered, moved, taken,
 sold, corrected, with who and when.
 

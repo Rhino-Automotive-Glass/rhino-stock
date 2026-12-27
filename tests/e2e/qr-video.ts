@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import QRCode from 'qrcode'
+import { APP } from '../api/session.ts'
 
 const FPS = 10
 
@@ -57,7 +58,7 @@ export async function launchWithCamera(
   })
   try {
     const context = await browser.newContext({
-      baseURL: 'http://localhost:3100', locale: 'es-MX', timezoneId: 'America/Mexico_City',
+      baseURL: APP, locale: 'es-MX', timezoneId: 'America/Mexico_City',
       viewport: { width: 390, height: 844 },
     })
     await run(context)

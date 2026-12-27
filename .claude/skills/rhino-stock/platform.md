@@ -73,8 +73,9 @@ manifest, the file and Access's install plan before anything is reset.
 | `tests/standalone/legacy` (`STOCK_STACK_DIR=…`) | replay, separate project | 59631 / 59632 | |
 
 Commands: `start stop urls reset provision seed rebuild prereq test-db load test-api test-e2e security
-serve`. `reset`, `rebuild`, `prereq`, `test-db`, `load` wipe that environment's database. `serve` runs
-the app on :3100 against it. Every command checks it is talking to its own local port. Each
+serve target`. `reset`, `rebuild`, `prereq`, `test-db`, `load` wipe that environment's database. `serve` runs
+the app on its own port (3201, 3202) against it; `target` writes the file for `STOCK_TEST_TARGET` (read-only suites,
+`npm run test:target`). Every command checks it is talking to its own local port. Each
 environment has its own JWT signing key, so a session from one is invalid in the other. A rebuild takes
 about 15 s. Sibling repo locations: `ACCESS_REPO` (default `../rhino-access`), `RHINO_SCHEMA`.
 

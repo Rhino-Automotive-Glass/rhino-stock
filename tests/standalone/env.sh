@@ -5,9 +5,9 @@
 #
 #   customer-a  Access + Stock, Rhino-compatible product source over a SYNTHETIC
 #               public.product_codes (tests/standalone/fixtures/rhino-product-codes.sql)
-#               API :59611  DB :59612  app :3201
+#               API :59611  DB :59612  Stock app :3201  Access app :3301
 #   customer-b  Access + Stock, standalone product source, no Rhino Code
-#               API :59621  DB :59622  app :3202
+#               API :59621  DB :59622  Stock app :3202  Access app :3302
 #
 # Commands
 #   start       start the local Supabase (own project id, ports, JWT signing key)
@@ -26,7 +26,15 @@
 #   test-api    load, then the API suite (tests/api) against this environment
 #   test-e2e    load, then the browser suite (tests/e2e) against this environment
 #   security    run the security invariants
-#   serve       run the app against this environment on port 3100
+#   serve       run the app against this environment, on its own port (3201 or 3202)
+#   target      write tests/standalone/.state/<customer>.target.json, the
+#               pre-provisioned target file for STOCK_TEST_TARGET (read-only
+#               suites; never loaded or reset by them). Load the environment first.
+#
+# Ownership: `start` and every reset mark the database as this environment's
+# (COMMENT ON DATABASE 'rhino-stock disposable <project> <token>'), with the
+# token in tests/standalone/.state/<customer>.owner.json (mode 600, git-ignored).
+# tests/app/target.ts checks both before a target is used.
 #
 # The shared ledger (private.platform_migrations) is Access's: its definition
 # is the file that Access's supabase/module.json publishes as
@@ -56,8 +64,8 @@ say() { echo "[env:$customer] $*"; }
 cmd="${1:-}"
 customer="${2:-customer-b}"
 case "$customer" in
-  customer-a) source_=rhino; app_port=3201 ;;
-  customer-b) source_=standalone; app_port=3202 ;;
+  customer-a) source_=rhino; app_port=3201; access_port=3301 ;;
+  customer-b) source_=standalone; app_port=3202; access_port=3302 ;;
   *) die "unknown environment '$customer' (customer-a or customer-b)" ;;
 esac
 dir="tests/standalone/$customer"
@@ -159,7 +167,7 @@ SQL
       '$0 == "COMMIT;" { print row } { print }' "$access/steps/$name" | q -o /dev/null \
       || die "Access step $version ($name) failed and was rolled back with its ledger record. Stock was not installed."
   done < "$access/plan"
-  q -o /dev/null -c "SELECT private.access_set_app_url('access', 'http://localhost:3000')"
+  q -o /dev/null -c "SELECT private.access_set_app_url('access', 'http://localhost:$access_port')"
 }
 
 has_ledger() { [ "$(q -At -c "SELECT to_regclass('private.platform_migrations') IS NOT NULL")" = t ]; }
@@ -225,7 +233,26 @@ provision() {
 reset_db() {
   say "resetting to an empty Supabase project (local only)"
   supabase db reset --workdir "$dir" --no-seed >/dev/null
+  mark_owner
   q -c "NOTIFY pgrst, 'reload schema'"
+}
+
+# This environment's ownership record, and its marker on the database (a
+# reset drops the comment, so every reset puts it back).
+owner_file="$state_dir/$customer.owner.json"
+mark_owner() {
+  local work token
+  work="$(cd "$dir" && pwd -P)"
+  mkdir -p "$state_dir"
+  if [ ! -s "$owner_file" ] || [ "$(node -e 'const o=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(o.project+"|"+o.work)' "$owner_file")" != "$project_id|$work" ]; then
+    token="$(openssl rand -hex 24)"
+    (umask 077 && node -e 'const [f,project,customer,work,api,db,token]=process.argv.slice(1);require("fs").writeFileSync(f,JSON.stringify({schemaVersion:1,kind:"rhino-stock",project,customer,work,apiPort:+api,dbPort:+db,token},null,2)+"\n",{mode:0o600})' \
+      "$owner_file" "$project_id" "$customer" "$work" "$api_port" "$db_port" "$token")
+  fi
+  chmod 600 "$owner_file"
+  token="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).token)' "$owner_file")"
+  [[ "$token" =~ ^[0-9a-f]{48}$ ]] || die "bad owner record $owner_file"
+  q -o /dev/null -c "COMMENT ON DATABASE postgres IS 'rhino-stock disposable $project_id $token'"
 }
 
 case "$cmd" in
@@ -238,6 +265,7 @@ case "$cmd" in
     fi
     status_env >/dev/null || supabase start --workdir "$dir" -x "$SERVICES_OFF" >/dev/null
     DB="$(db_url)"
+    mark_owner
     say "running: API http://127.0.0.1:$api_port, DB 127.0.0.1:$db_port (project $project_id)"
     ;;
   stop)
@@ -292,7 +320,7 @@ case "$cmd" in
     q -1 -f tests/standalone/fixtures/test-data.sql
     for suite in tests/db/stock_pieces tests/db/stock_racks tests/db/label_corrections tests/db/move_pieces \
                  tests/db/integrity tests/db/movement_review tests/standalone/db/registration \
-                 "tests/standalone/db/products_$source_"; do
+                 "tests/standalone/db/products_$source_" tests/standalone/db/view-denial; do
       q -o /dev/null -f "$suite.sql"
       say "PASS $suite.sql"
     done
@@ -324,6 +352,16 @@ case "$cmd" in
   serve)
     DB="$(db_url)"
     STOCK_STACK_DIR="$dir" exec bash tests/serve.sh
+    ;;
+  target)
+    DB="$(db_url)"
+    [ -s "$owner_file" ] || die "no owner record: bash tests/standalone/env.sh start $customer"
+    out="$state_dir/$customer.target.json"
+    brand='{}'
+    [ "$customer" = customer-a ] && brand='{"NEXT_PUBLIC_BRAND_NAME":"Alfa","NEXT_PUBLIC_BRAND_ORGANIZATION":"Vidrios Alfa (sintético)"}'
+    node -e 'const [f,customerId,app,access,productSource,workdir,ownerFile,brand]=process.argv.slice(1);require("fs").writeFileSync(f,JSON.stringify({schemaVersion:1,customerId,appOrigin:app,accessOrigin:access,productSource,supabase:{workdir},ownership:{kind:"rhino-stock",ownerFile},brand:JSON.parse(brand)},null,2)+"\n")' \
+      "$out" "$customer" "http://localhost:$app_port" "http://localhost:$access_port" "$source_" "$(cd "$dir" && pwd -P)" "$(cd "$state_dir" && pwd -P)/$customer.owner.json" "$brand"
+    say "target file: $(cd "$state_dir" && pwd -P)/$customer.target.json"
     ;;
   *)
     sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'

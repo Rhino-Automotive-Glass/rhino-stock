@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Two-customer isolation, with real sign-ins and real API requests.
+# Two-customer isolation, with real sign-ins, real API requests and a browser,
+# both apps running at the same time from this checkout.
 #
 #   bash tests/standalone/isolation/run.sh
 #
 # DESTRUCTIVE for the two Phase 1B test databases only (customer A and B are
-# rebuilt with the test fixture). The app runs on :3100 wired to one customer
-# at a time; a network guard in the app server and in the test refuses and
-# records any connection that leaves this computer. Never touches production:
-# every address comes from a local `supabase status` and must be 127.0.0.1.
+# rebuilt with the test fixture). Customer A's app runs on :3201 and B's on
+# :3202, side by side, each with its own settings and build directory
+# (.stock-test/<customer>-<port>). A network guard in both app servers and in
+# the tests refuses and records any connection that leaves this computer.
+# Never touches production: every address comes from a local `supabase status`
+# and must be 127.0.0.1.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$root"
@@ -17,16 +20,20 @@ out="$(mktemp -d)"
 export STOCK_NET_GUARD_LOG="$out/network.log"
 : > "$STOCK_NET_GUARD_LOG"
 guard="--import $root/tests/standalone/isolation/net-guard.mjs"
-server=
-stop_server() {
-  if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true; server=; fi
+servers=()
+stop_servers() {
+  local pid
+  for pid in ${servers[@]+"${servers[@]}"}; do kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; done
+  servers=()
 }
-trap 'stop_server; rm -rf "$out"' EXIT
+trap 'stop_servers; rm -rf "$out"' EXIT
 
-if curl -fs -o /dev/null http://localhost:3100/login; then
-  echo "[isolation] ERROR: something already answers on :3100; stop it first." >&2
-  exit 1
-fi
+for port in 3201 3202; do
+  if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "[isolation] ERROR: something already listens on :$port; stop it first." >&2
+    exit 1
+  fi
+done
 
 for c in a b; do
   bash tests/standalone/env.sh start "customer-$c" >/dev/null 2>&1
@@ -43,21 +50,29 @@ psql "$(db a)" -X -q -v ON_ERROR_STOP=1 -c "
 psql "$(db b)" -X -q -v ON_ERROR_STOP=1 -o /dev/null -c "SELECT private.stock_put_product('B-ONLY-1', 'Solo en B');"
 say "customers loaded: same users, products, racks; A-ONLY-1 only in A, B-ONLY-1 only in B; A's admin denied printing"
 
-phase() { # phase <a|b>
-  say "app on :3100 wired to customer $(echo "$1" | tr a-z A-Z)"
+start_app() { # start_app <a|b>
   STOCK_STACK_DIR="tests/standalone/customer-$1" NODE_OPTIONS="$guard" bash tests/serve.sh > "$out/app-$1.log" 2>&1 &
-  server=$!
-  for _ in $(seq 90); do
-    curl -fs -o /dev/null http://localhost:3100/login && break
-    kill -0 "$server" 2>/dev/null || { cat "$out/app-$1.log" >&2; exit 1; }
+  servers+=("$!")
+}
+wait_app() { # wait_app <a|b> <port> <pid>
+  for _ in $(seq 120); do
+    curl -fs -o /dev/null "http://localhost:$2/login" && return 0
+    kill -0 "$3" 2>/dev/null || { cat "$out/app-$1.log" >&2; exit 1; }
     sleep 1
   done
-  ISOLATION_PHASE="$1" NODE_OPTIONS="$guard" node --test --test-concurrency=1 tests/standalone/isolation/isolation.test.ts \
-    || { tail -n 40 "$out/app-$1.log" >&2; exit 1; }
-  stop_server
+  cat "$out/app-$1.log" >&2; exit 1
 }
-phase a
-phase b
+start_app a
+start_app b
+wait_app a 3201 "${servers[0]}"
+wait_app b 3202 "${servers[1]}"
+say "both apps running: customer A on :3201, customer B on :3202"
+ISOLATION_PHASE=both NODE_OPTIONS="$guard" node --test --test-concurrency=1 tests/standalone/isolation/isolation.test.ts \
+  || { tail -n 40 "$out/app-a.log" "$out/app-b.log" >&2; exit 1; }
+STOCK_STACK_DIR=tests/standalone/customer-a NODE_OPTIONS="$guard" \
+  node_modules/.bin/playwright test -c tests/standalone/isolation/playwright.config.ts \
+  || { tail -n 40 "$out/app-a.log" "$out/app-b.log" >&2; exit 1; }
+stop_servers
 ISOLATION_PHASE=final NODE_OPTIONS="$guard" node --test tests/standalone/isolation/isolation.test.ts
 
 processes="$(grep -c 'guard active' "$STOCK_NET_GUARD_LOG" || true)"

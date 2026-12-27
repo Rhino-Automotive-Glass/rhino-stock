@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { asRole, resetRacks, sql } from '../api/session.ts'
+import { asRole, resetRacks, sql } from '../api/fixtures.ts'
 import { signInAs } from './helpers.ts'
 
 test('approval requires another review after someone changes the count', async ({ page, context }) => {

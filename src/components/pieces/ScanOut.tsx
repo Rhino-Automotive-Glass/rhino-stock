@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getJson, postJson } from "@/app/lib/pieces/client";
 import { describeAlert, describeNumber } from "@/app/lib/pieces/text";
+import { branding } from "@/app/lib/deployment";
+import { refusedCodeMessage } from "@/app/lib/pieces/scan-messages";
 import type { PieceEvent, ScanOutResponse, StockPiece } from "@/types/pieces";
 import { ErrorMessage } from "./ErrorMessage";
 import { ScanAlert } from "./ScanAlert";
@@ -181,7 +183,7 @@ function ScanOutList({ userId }: { userId: string }) {
           <Scanner
             paused={alert !== null || isSaving || isUncertain}
             onScan={handleScan}
-            onUnknown={() => showAlert("Este código no es una etiqueta de Rhino Stock", null)}
+            onUnknown={(kind) => showAlert(refusedCodeMessage(kind, branding.productName), null)}
           />
           <TypedPiece onScan={handleScan} disabled={isSaving} />
 

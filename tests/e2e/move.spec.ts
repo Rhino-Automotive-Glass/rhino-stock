@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { formatPieceNumber } from '../../src/app/lib/pieces/labels.ts'
-import { PRODUCT, asRole, printLabels, resetRacks, sql } from '../api/session.ts'
+import { PRODUCT, asRole, printLabels, resetRacks, sql } from '../api/fixtures.ts'
 import { chooseRack, signInAs } from './helpers.ts'
 
 const no = (id: number) => `No. ${formatPieceNumber(id)}`

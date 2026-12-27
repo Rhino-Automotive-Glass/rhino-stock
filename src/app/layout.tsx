@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme";
+import { branding } from "@/app/lib/deployment";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -13,9 +14,10 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+// The installation's name (NEXT_PUBLIC_BRAND_*): "Rhino Stock - …" for Rhino.
 export const metadata: Metadata = {
-  title: "Rhino Stock - Sistema de Inventario de Vidrio Automotriz",
-  description: "Sistema de gestion de inventario para vidrio automotriz",
+  title: branding.title,
+  description: branding.description,
 };
 
 export const viewport: Viewport = {

@@ -9,8 +9,9 @@ import { getCurrentUser } from "@/app/lib/auth/user";
 import { normalizeRack, parseTypedPiece } from "@/app/lib/pieces/labels";
 import { isUuid } from "@/app/lib/pieces/uuid";
 import type { StockPiece } from "@/types/pieces";
+import { branding, pageTitle } from "@/app/lib/deployment";
 
-export const metadata: Metadata = { title: "Imprimir etiquetas - Rhino Stock" };
+export const metadata: Metadata = { title: pageTitle(branding, "Imprimir etiquetas") };
 
 /**
  * ?lote=<batch> prints everything from one order, ?pieza=<number> a single label.

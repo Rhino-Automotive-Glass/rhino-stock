@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { PRODUCT, asRole, printLabels, sql } from '../api/session.ts'
+import { PRODUCT, asRole, printLabels, sql } from '../api/fixtures.ts'
+import { PRODUCT_NAME, containing } from '../api/session.ts'
 import { chooseRack, signInAs } from './helpers.ts'
 
 const bar = (page: Page) => page.getByRole('navigation', { name: 'Principal' })
@@ -123,7 +124,7 @@ for (const width of [390, 1280]) {
     await signInAs(context, 'editor')
     for (const path of ['/', '/lista-inventario']) {
       await page.goto(path)
-      await expect(page.getByRole('banner').getByRole('link')).toHaveText([/Rhino Stock/])
+      await expect(page.getByRole('banner').getByRole('link')).toHaveText([containing(PRODUCT_NAME)])
       const header = (await page.getByRole('banner').boundingBox())!
       const nav = (await bar(page).boundingBox())!
       const main = (await page.getByRole('main').boundingBox())!

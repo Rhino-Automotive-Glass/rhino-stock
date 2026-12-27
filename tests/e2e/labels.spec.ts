@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { pieceUrl } from '../../src/app/lib/pieces/labels.ts'
-import { PRODUCT, asRole, printLabels, sql } from '../api/session.ts'
+import { PRODUCT, asRole, printLabels, sql } from '../api/fixtures.ts'
+import { labelOf } from '../api/session.ts'
 import { readQrCodes, signInAs } from './helpers.ts'
 
 const today = new Intl.DateTimeFormat('es-MX', {
@@ -39,7 +39,7 @@ test('an editor prints three labels, once, even with a double click', async ({ p
     await expect(label).toContainText(PRODUCT.code)
     await expect(label).toContainText(`No. ${String(id).padStart(6, '0')}`)
     await expect(label).toContainText(today)
-    expect(await readQrCodes(await label.screenshot())).toEqual([pieceUrl(id)])
+    expect(await readQrCodes(await label.screenshot())).toEqual([labelOf(id)])
   }
   await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1)
 
