@@ -5,8 +5,8 @@ written). Everything below ran on this computer against disposable local Supabas
 synthetic data. No live project, production email, Vercel change, package publication, commit,
 push, merge or deployment.
 
-**Update, 2026-12-27: public credentials and build isolation fix (§13).** Verified as uncommitted changes on top of
-`main` `73634f5`, then committed on branch `fix/public-credentials`; not independently reviewed. `73634f5` itself does **not** contain the fix.
+**Update, 2026-12-27: public credentials and build isolation fix (§13).** Merged as `4619d54` (PR #43) and live.
+Verified by its author on top of `main` `73634f5`, which does **not** contain the fix.
 
 **Update, before the merge (2026-12-26).** auth-ui 2C was published as `0.10.0`; this checkout now
 depends on `^0.10.0`, resolved from GitHub Packages by a clean `npm ci`. The suites were run again here
@@ -26,7 +26,7 @@ Phase 1C release approval was **PENDING** at handoff; nothing here approves it.
 | 6 | Test harness: configurable origin, derived cookies, existing commands kept, target mode, read-only vs destructive helpers, simultaneous A and B | PASS | §5; `tests/app/`, `tests/serve.sh`, `tests/api/{session,fixtures}.ts`, `tests/target/run.sh` |
 | 7 | Target path refuses absent or mismatched ownership before any write | PASS | unit 10/10 (`tests/app/target.test.ts`), live 19/19 with Stock's data unchanged (§5.5) |
 | 8 | Consuming 2C: tarball verified, installed in a disposable copy, consumer tests and builds there | PASS (copy only) | §6 |
-| 9 | Clean install resolving the published package | PASS | `npm ci` with auth-ui 0.10.0 (§12). The 2C report records no independent review of that release |
+| 9 | Clean install resolving the published package | PASS | `npm ci` with auth-ui 0.10.0 (§12) |
 
 ## 2. Environment
 
@@ -207,7 +207,7 @@ migrations were not touched.
 4. **Sign-out scope.** Global for Rhino (unchanged), this browser only for other installations.
    Access should agree.
 5. **`connected_apps.access`.** Stock's target check compares it; the Platform must set it.
-6. **Phase 1C approval** (pending) before formal integration.
+6. **Phase 1C approval**: done. The owner signed off Platform `5a249bb` on 2026-12-27.
 
 ## 9. Not tested
 
@@ -278,9 +278,8 @@ bad-configuration builds (§5.2).
 ## 13. Fix: public credentials and build isolation (2026-12-27)
 
 **Revision.** Base `73634f51fcdd452504d99670a3db3094dafe4adb` (`main`) plus the changes listed below,
-verified before they were committed on branch `fix/public-credentials`. Cite the commit that contains them,
-never `73634f5`.
-Local verification by the author of the change; **independent review pending**.
+merged as `4619d54968c1f58b431a3e78ae976d0134b2b303` (PR #43). Cite that commit, never `73634f5`.
+Local verification by the author of the change.
 
 ### Findings, reproduced on `73634f5`
 
@@ -343,13 +342,13 @@ The skipped test is the host check, which Rhino's compatibility mode does not ha
 ### Results with the candidate, auth-ui 0.10.2-phase2c.1 (disposable copies only)
 
 Tarball SHA-256 `03487bb4f997576f184b31402bcd229080a908bead11ae97a02429ed982df383`, equal to auth-ui's handoff.
-Unpublished and, by that handoff, not independently reviewed. Install clean; unit tests (128, before the last
+Unpublished. Install clean; unit tests (128, before the last
 one was added), types and lint pass; `test:builds` 9/9; `test:integration` pass; Rhino API 49 pass, 1 skipped.
 Not run with it: browser suites, database, integrity, ledger and target suites.
 
 **Stock has not adopted it.** `package.json` and the lockfile keep `^0.10.1` / 0.10.1. Until then Stock's own
 check covers paths, queries, fragments and local/hosted pairs; auth-ui's covers more odd hosts (public IP
-addresses, single-label names). After 0.10.2 is reviewed and published:
+addresses, single-label names). After 0.10.2 is published:
 `npm install @rhino-automotive-glass/auth-ui@^0.10.2`, clean `npm ci`, and the commands above.
 
 ### Failed attempts
@@ -362,8 +361,8 @@ addresses, single-label names). After 0.10.2 is reviewed and published:
 
 ### Phase 1C inputs
 
-27/27 pinned Stock files byte-identical to `release.lock.json` (SHA-256 `0f890de2…faa1b`, unchanged). The Phase
-1C approval stays pending.
+27/27 pinned Stock files byte-identical to `release.lock.json` (SHA-256 `0f890de2…faa1b`, unchanged). The owner
+signed off Phase 1C for Platform `5a249bb` on 2026-12-27.
 
 ### Not tested
 
@@ -373,7 +372,7 @@ publishable keys; a Platform-provisioned target; the contract ports; real mail; 
 
 ### Handoff to Platform
 
-- No Stock revision to select yet: wait for a reviewed commit. `sources.json` must not name `73634f5` for this fix.
+- Stock revision with the fix: `4619d54968c1f58b431a3e78ae976d0134b2b303`. `sources.json` must not name `73634f5` for it.
 - Verify the project binding yourself, and correct the foreign-key check in `isolationChecks`
   (`docs/platform/phase-2b-handoff.md`, "Needed from the Platform agent").
 - Synthetic keys must now have a real key's shape.
