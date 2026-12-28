@@ -40,10 +40,13 @@ if [ "$customer" = all ]; then
   exit $status
 fi
 case "$customer" in
-  customer-a) src=rhino port=59612 ;;
-  customer-b) src=standalone port=59622 ;;
+  customer-a) src=rhino ;;
+  customer-b) src=standalone ;;
 esac
-DB_URL="postgresql://postgres:postgres@127.0.0.1:$port/postgres"
+# This checkout's own project, whatever its ports: env.sh refuses any other address.
+bash tests/standalone/env.sh start "$customer" >/dev/null 2>&1 || die "$customer could not be started"
+DB_URL="$(bash tests/standalone/env.sh urls "$customer" | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
+[ -n "$DB_URL" ] || die "$customer has no local database"
 say() { echo "[access-ledger:$customer] $*"; }
 unset ACCESS_LEDGER STOCK_INSTALLER
 
@@ -119,12 +122,17 @@ nothing_installed() {
 no_stock() {
   sql_is "after $1" "SELECT to_regclass('private.stock_module_state') IS NULL AND to_regclass('public.stock_pieces') IS NULL
     AND NOT EXISTS (SELECT FROM public.connected_apps WHERE key = 'stock')" t; }
+# Stock's migrations after the baseline, in version order: every installation takes them.
+later_files() { local f; for f in supabase/migrations/*.sql; do
+  [[ "$(basename "$f")" > 20261220000001_z ]] && printf '%s\n' "$f"; done; return 0; }
+later_records() { later_files | while read -r f; do b="$(basename "$f")"; printf ' %s|%s|%s' "${b%%_*}" "$b" "$(sha "$f")"; done; }
+later_versions() { later_files | while read -r f; do b="$(basename "$f")"; printf ' %s' "${b%%_*}"; done; }
 # The database is a complete ledger-aware installation.
 with_shared_ledger() { local what="$1"
   sql_is "$what: shared ledger" "SELECT to_regclass('private.platform_migrations') IS NOT NULL" t || return 1
   sql_is "$what: Access records" "SELECT string_agg(version || '|' || name || '|' || checksum, E'\n' ORDER BY version) FROM private.platform_migrations WHERE module = 'access'" "$access_steps" || return 1
   sql_is "$what: Stock records" "SELECT string_agg(version || '|' || name || '|' || checksum, ' ' ORDER BY version) FROM private.platform_migrations WHERE module = 'stock'" \
-    "20261220000001|stock.sql|$(sha supabase/module/baseline/stock.sql) product-source|$src.sql|$(sha "supabase/module/products/$src.sql") registration|register.sql|$(sha supabase/module/register.sql)"; }
+    "20261220000001|stock.sql|$(sha supabase/module/baseline/stock.sql)$(later_records) product-source|$src.sql|$(sha "supabase/module/products/$src.sql") registration|register.sql|$(sha supabase/module/register.sql)"; }
 # Refused on what Access publishes: before the reset, so nothing changed.
 refused() { # refused <what> <pattern>
   local before; before="$(fp)"
@@ -202,7 +210,7 @@ c10() {
   export ACCESS_LEDGER=off
   ok "ACCESS_LEDGER=off" E rebuild && mentions "ACCESS_LEDGER=off" 'without the shared ledger, on purpose' \
     && sql_is "ledger-free installation" "SELECT to_regclass('private.platform_migrations') IS NULL" t \
-    && sql_is "Stock's own ledger" "SELECT string_agg(version, ' ' ORDER BY version) FROM private.stock_schema_migrations" '20261220000001 product-source registration' \
+    && sql_is "Stock's own ledger" "SELECT string_agg(version, ' ' ORDER BY version) FROM private.stock_schema_migrations" "20261220000001$(later_versions) product-source registration" \
     && ok "verify" env DB_URL="$DB_URL" bash scripts/stock-db.sh verify --expect-empty || { unset ACCESS_LEDGER; return 1; }
   local before; before="$(fp)"
   ok "repeat" E provision && [ "$(fp)" = "$before" ] || { why="${why:-the repeat changed the database}"; unset ACCESS_LEDGER; return 1; }

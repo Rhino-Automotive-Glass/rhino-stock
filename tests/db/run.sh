@@ -79,6 +79,7 @@ sql -o /dev/null -f tests/db/move_pieces.sql
 sql -o /dev/null -f tests/db/integrity.sql
 sql -o /dev/null -f tests/db/movement_review.sql
 sql -o /dev/null -f tests/standalone/db/products_rhino.sql
+sql -o /dev/null -f tests/db/product_admin_refused.sql
 
 DB_URL="$DB_URL" bash tests/db/concurrency.sh
 

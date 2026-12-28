@@ -324,8 +324,29 @@ case "$cmd" in
       q -o /dev/null -f "$suite.sql"
       say "PASS $suite.sql"
     done
+    # Product administration: whole in a standalone installation, refused elsewhere.
+    if [ "$source_" = standalone ]; then admin_suites="tests/standalone/db/product_paths tests/standalone/db/product_admin tests/standalone/db/product_preview_discard"
+    else admin_suites=tests/db/product_admin_refused; fi
+    for suite in $admin_suites; do
+      q -o /dev/null -f "$suite.sql"
+      say "PASS $suite.sql"
+    done
     DB_URL="$DB" bash tests/db/concurrency.sh
+    if [ "$source_" = standalone ]; then
+      DB_URL="$DB" bash tests/standalone/product-concurrency.sh
+      q -c "NOTIFY pgrst, 'reload schema'"
+      STOCK_STACK_DIR="$dir" node --test tests/standalone/product-rpc.test.ts >"$state_dir/product-rpc.log" 2>&1 \
+        || { cat "$state_dir/product-rpc.log" >&2; die "tests/standalone/product-rpc.test.ts"; }
+      say "PASS tests/standalone/product-rpc.test.ts ($(awk '/ pass [0-9]+$/ { print $NF }' "$state_dir/product-rpc.log") tests)"
+    fi
     DB_URL="$DB" bash scripts/stock-db.sh security
+    if [ "$source_" = standalone ]; then
+      DB_URL="$DB" bash tests/standalone/preview-cleanup.sh
+    else
+      ! q -o /dev/null -f supabase/module/maintenance/preview-cleanup.sql 2>"$state_dir/cleanup.log" && grep -q 'Nothing to schedule' "$state_dir/cleanup.log" \
+        && [ "$(q -At -c "SELECT to_regclass('cron.job') IS NULL")" = t ] || die "the cleanup of reviews must refuse this product source: $(cat "$state_dir/cleanup.log")"
+      say "PASS the cleanup of reviews is refused: there are none in this product source"
+    fi
     say "All database checks passed ($source_ product source)."
     ;;
   load)
