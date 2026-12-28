@@ -5,6 +5,29 @@ column private.stock_module_state #4 product_source text not null default=- iden
 column private.stock_module_state #5 access_contract jsonb not null default=- identity=-
 column private.stock_module_state #6 installed_at timestamp with time zone not null default=now() identity=-
 column private.stock_module_state #7 updated_at timestamp with time zone not null default=now() identity=-
+column private.stock_product_changes #1 id bigint not null default=- identity=a
+column private.stock_product_changes #10 request_id uuid not null default=- identity=-
+column private.stock_product_changes #11 preview_id uuid default=- identity=-
+column private.stock_product_changes #2 changed_at timestamp with time zone not null default=- identity=-
+column private.stock_product_changes #3 actor_id uuid not null default=- identity=-
+column private.stock_product_changes #4 actor_email text not null default=- identity=-
+column private.stock_product_changes #5 operation text not null default=- identity=-
+column private.stock_product_changes #6 action text not null default=- identity=-
+column private.stock_product_changes #7 product_id uuid not null default=- identity=-
+column private.stock_product_changes #8 sku text not null default=- identity=-
+column private.stock_product_changes #9 changes jsonb not null default=- identity=-
+column private.stock_product_previews #1 id uuid not null default=gen_random_uuid() identity=-
+column private.stock_product_previews #2 actor_id uuid not null default=- identity=-
+column private.stock_product_previews #3 rows jsonb not null default=- identity=-
+column private.stock_product_previews #4 digest text not null default=- identity=-
+column private.stock_product_previews #5 created_at timestamp with time zone not null default=- identity=-
+column private.stock_product_previews #6 expires_at timestamp with time zone not null default=- identity=-
+column private.stock_product_requests #1 request_id uuid not null default=- identity=-
+column private.stock_product_requests #2 actor_id uuid not null default=- identity=-
+column private.stock_product_requests #3 operation text not null default=- identity=-
+column private.stock_product_requests #4 payload_sha256 text not null default=- identity=-
+column private.stock_product_requests #5 answer jsonb not null default=- identity=-
+column private.stock_product_requests #6 created_at timestamp with time zone not null default=clock_timestamp() identity=-
 column private.stock_put_down_requests #1 scan_id uuid not null default=- identity=-
 column private.stock_put_down_requests #2 actor_id uuid not null default=- identity=-
 column private.stock_put_down_requests #3 piece_ids bigint[] not null default=- identity=-
@@ -89,6 +112,11 @@ column public.stock_racks #5 updated_at timestamp with time zone not null defaul
 constraint private.stock_module_state stock_module_state_module_check CHECK ((module = 'stock'::text))
 constraint private.stock_module_state stock_module_state_pkey PRIMARY KEY (module)
 constraint private.stock_module_state stock_module_state_product_source_check CHECK ((product_source = ANY (ARRAY['standalone'::text, 'rhino'::text])))
+constraint private.stock_product_changes stock_product_changes_action_check CHECK ((action = ANY (ARRAY['create'::text, 'update'::text])))
+constraint private.stock_product_changes stock_product_changes_operation_check CHECK ((operation = ANY (ARRAY['create'::text, 'edit'::text, 'activate'::text, 'deactivate'::text, 'import'::text])))
+constraint private.stock_product_changes stock_product_changes_pkey PRIMARY KEY (id)
+constraint private.stock_product_previews stock_product_previews_pkey PRIMARY KEY (id)
+constraint private.stock_product_requests stock_product_requests_pkey PRIMARY KEY (request_id)
 constraint private.stock_put_down_requests stock_put_down_requests_pkey PRIMARY KEY (scan_id)
 constraint private.stock_schema_migrations stock_schema_migrations_kind_check CHECK ((kind = ANY (ARRAY['baseline'::text, 'migration'::text, 'product_source'::text, 'registration'::text])))
 constraint private.stock_schema_migrations stock_schema_migrations_pkey PRIMARY KEY (version)
@@ -115,8 +143,13 @@ constraint public.stock_racks stock_racks_name_check CHECK (((length(name) >= 1)
 constraint public.stock_racks stock_racks_name_key UNIQUE (name)
 constraint public.stock_racks stock_racks_pkey PRIMARY KEY (id)
 execute cancel_stock_label(bigint,uuid) authenticated
+execute confirm_stock_product_batch(uuid,uuid,text) authenticated
 execute correct_stock_piece_product(bigint,uuid,uuid) authenticated
+execute create_stock_product(uuid,text,text,text,boolean) authenticated
+execute discard_stock_product_preview(uuid) authenticated
+execute list_stock_products(text,text,text,integer) authenticated
 execute pick_up_stock_pieces(bigint[],uuid,boolean,bigint) authenticated
+execute preview_stock_product_batch(jsonb) authenticated
 execute print_stock_labels(uuid,integer,uuid) authenticated
 execute put_down_stock_pieces(bigint[],text,uuid) authenticated
 execute register_stock_piece(uuid,text,uuid,uuid) authenticated
@@ -124,22 +157,46 @@ execute reprint_stock_label(bigint,uuid) authenticated
 execute scan_stock_piece_in(bigint,text,uuid,text) authenticated
 execute scan_stock_pieces_out(bigint[],text,uuid) authenticated
 execute search_stock_products(text,integer) authenticated
+execute set_stock_product_active(uuid,uuid,text,boolean) authenticated
 execute stock_manual_counts() authenticated
+execute stock_product_admin_capabilities() authenticated
+execute update_stock_product(uuid,uuid,text,text,text,boolean) authenticated
 function cancel_stock_label(bigint,uuid) returns=stock_pieces lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=f49c5d1129fd775a22f483bd4891c7df
+function confirm_stock_product_batch(uuid,uuid,text) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=4cab65bef9800bd7f42c2f2f0371738e
 function correct_stock_piece_product(bigint,uuid,uuid) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=d2d764688948d1fdade1b2a49fd70901
+function create_stock_product(uuid,text,text,text,boolean) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=4f743f800c60f697c02496775256f53c
+function discard_stock_product_preview(uuid) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=a5e375223769bb8df6979fa8193dd0fa
 function enforce_product_stock_permissions() returns=trigger lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=67b5fdfa9740c2ff82fd22910a29835e
+function list_stock_products(text,text,text,integer) returns=jsonb lang=plpgsql secdef=t volatile=s config=search_path="" body_md5=e9d38bee2aa16df274db7d76849581b1
 function pick_up_stock_pieces(bigint[],uuid,boolean,bigint) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=9484b2ad482d3172153f3bfc670f4033
+function preview_stock_product_batch(jsonb) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=f8ea953b83c763d28360ff0076a56004
 function print_stock_labels(uuid,integer,uuid) returns=SETOF stock_pieces lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=caaf86e8dd0c5da3e7a5ee08bda8fd77
 function private.check_stock_counter() returns=trigger lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=95f3e31a13b3ac736c98306a1e33ec94
 function private.rename_counted_rack() returns=trigger lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=9f17479224767004b757a7b97245350d
 function private.sign_stock_place() returns=trigger lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=1081646db6aba92985ab9fe0aa6ca44a
 function private.snapshot_stock_places() returns=trigger lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=79e91d546ba4c7a03ef0f73d93b977dd
 function private.stock_actor(text,text) returns=text lang=plpgsql secdef=f volatile=s config=search_path="" body_md5=b382221a6f75d48475e2d971dd5fdf30
+function private.stock_check_product_admin() returns=void lang=plpgsql secdef=f volatile=s config=search_path="" body_md5=1e8049713150488682cf9e9ec90ae369
 function private.stock_check_product_reader() returns=void lang=plpgsql secdef=f volatile=s config=search_path="" body_md5=d26ef4c176d5793253a3504c4c268394
 function private.stock_keep_referenced_product() returns=trigger lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=29f7d4c04b29a1993a1d406aa7292a74
 function private.stock_like_prefix(text) returns=text lang=sql secdef=f volatile=i config=search_path="" body_md5=5409eb1754c8c0fd883b2967d85fc516
 function private.stock_product(uuid) returns=TABLE(id uuid, sku text, name text, active boolean, barcode text, metadata jsonb) lang=sql secdef=f volatile=s config=search_path="" body_md5=a0e81f5a3075faf9ef11e9aa9c153427
+function private.stock_product_admin_confirm(uuid,uuid,text) returns=jsonb lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=672bbd8a91e5f99d0b8c25a0c22e0e6e
+function private.stock_product_admin_discard(uuid) returns=jsonb lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=ad9e460b0e8c5f3768109370969b0f91
+function private.stock_product_admin_limits() returns=jsonb lang=sql secdef=f volatile=i config=search_path="" body_md5=6cb108b8abcdd83c44460c5d8bf5ba3c
+function private.stock_product_admin_list(text,text,text,integer) returns=jsonb lang=plpgsql secdef=f volatile=s config=search_path="" body_md5=be3eceac41e4934bed403bd4dc509368
+function private.stock_product_admin_preview(jsonb) returns=jsonb lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=bab2b528fbc9a547da0202c885e81f7d
+function private.stock_product_admin_save(text,uuid,uuid,text,jsonb) returns=jsonb lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=b1404faa182cc89cf8d619427e03e0cc
+function private.stock_product_admin_state() returns=text lang=plpgsql secdef=f volatile=s config=search_path="" body_md5=9f8e2389c5180e0deb559626ca7986ac
+function private.stock_product_answer(uuid,uuid,text,jsonb) returns=jsonb lang=plpgsql secdef=f volatile=s config=search_path="" body_md5=2d82f12bf303fa82585978bea31ddfd7
+function private.stock_product_apply(jsonb,text,uuid,uuid,text) returns=void lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=54d95f2ecf24abfa419a7eed1cd498c5
+function private.stock_product_digest(jsonb,uuid) returns=text lang=sql secdef=f volatile=s config=search_path="" body_md5=ac43c05cae1d1f319bf1c9ecf3837772
+function private.stock_product_hash(jsonb) returns=text lang=sql secdef=f volatile=i config=search_path="" body_md5=9d531c83bcdfe162f4173948ce0de5b8
+function private.stock_product_json(stock_products) returns=jsonb lang=sql secdef=f volatile=s config=search_path="" body_md5=ab933e23a29b4997393e6ef3617ae772
+function private.stock_product_plan(jsonb) returns=jsonb lang=sql secdef=f volatile=s config=search_path="" body_md5=4649cb61c8739b97a1ce865a49c1b6ad
 function private.stock_product_search(text,integer) returns=TABLE(id uuid, sku text, name text, active boolean, barcode text, metadata jsonb) lang=sql secdef=f volatile=s config=search_path="" body_md5=d3a959afcb2ec3fa8fc754244cc72970
+function private.stock_product_version(stock_products) returns=text lang=sql secdef=f volatile=s config=search_path="" body_md5=c70a89af9bc702b1d0b4066fbf9a20fa
+function private.stock_purge_product_previews(integer) returns=integer lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=60bc4cdf58c0d3ca51b86c34a7763892
 function private.stock_put_product(text,text,boolean,text,jsonb,uuid) returns=uuid lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=474be6196cefa5a51c835a1d1fe680cf
 function put_down_stock_pieces(bigint[],text,uuid) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=fba73544a83981dd78bf80540aee332a
 function register_stock_piece(uuid,text,uuid,uuid) returns=stock_pieces lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=b38a267d71ac983a9729703b909cc5da
@@ -147,7 +204,10 @@ function reprint_stock_label(bigint,uuid) returns=stock_pieces lang=plpgsql secd
 function scan_stock_piece_in(bigint,text,uuid,text) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=1e393d7bd9a745658f9e4c9bd8962edc
 function scan_stock_pieces_out(bigint[],text,uuid) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=899c416e2f589c97d749e56ef2d6734c
 function search_stock_products(text,integer) returns=TABLE(id uuid, code text, description text, verified boolean) lang=plpgsql secdef=t volatile=s config=search_path="" body_md5=c917595c42cf166362ada005e2e6b712
+function set_stock_product_active(uuid,uuid,text,boolean) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=3932be778c825b7fb5957a62e3aabe5e
 function stock_manual_counts() returns=TABLE(id uuid, etiquetado text, ubicacion text, unidades integer, unidades_2 integer, etiquetado_por text, ubicado_por text, contado_por text, contado_por_2 text, confirmado_por text, created_at timestamp with time zone, updated_at timestamp with time zone) lang=sql secdef=t volatile=s config=search_path="" body_md5=ea3875ba47855817192b26d481f78558
+function stock_product_admin_capabilities() returns=jsonb lang=plpgsql secdef=t volatile=s config=search_path="" body_md5=61a705be134c6aa7d17cab8f66f6e7ed
+function update_stock_product(uuid,uuid,text,text,text,boolean) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=a39f28afb95104dcb137220332408d07
 grant public.product_stock authenticated DELETE
 grant public.product_stock(confirmado_por) authenticated UPDATE
 grant public.product_stock(contado_por) authenticated INSERT
@@ -172,6 +232,11 @@ grant public.stock_racks authenticated DELETE,SELECT
 grant public.stock_racks(area_id) authenticated INSERT,UPDATE
 grant public.stock_racks(name) authenticated INSERT,UPDATE
 index private.stock_module_state CREATE UNIQUE INDEX stock_module_state_pkey ON private.stock_module_state USING btree (module)
+index private.stock_product_changes CREATE INDEX stock_product_changes_preview_idx ON private.stock_product_changes USING btree (preview_id) WHERE (preview_id IS NOT NULL)
+index private.stock_product_changes CREATE INDEX stock_product_changes_product_idx ON private.stock_product_changes USING btree (product_id, id)
+index private.stock_product_changes CREATE UNIQUE INDEX stock_product_changes_pkey ON private.stock_product_changes USING btree (id)
+index private.stock_product_previews CREATE UNIQUE INDEX stock_product_previews_pkey ON private.stock_product_previews USING btree (id)
+index private.stock_product_requests CREATE UNIQUE INDEX stock_product_requests_pkey ON private.stock_product_requests USING btree (request_id)
 index private.stock_put_down_requests CREATE UNIQUE INDEX stock_put_down_requests_pkey ON private.stock_put_down_requests USING btree (scan_id)
 index private.stock_schema_migrations CREATE UNIQUE INDEX stock_schema_migrations_pkey ON private.stock_schema_migrations USING btree (version)
 index public.product_stock CREATE INDEX idx_inventory_confirmado_por ON public.product_stock USING btree (confirmado_por)
@@ -212,6 +277,10 @@ policy public.stock_pieces Users with a role can view pieces cmd=r permissive=t 
 policy public.stock_racks Rack permission can change racks cmd=* permissive=t roles=authenticated using=( SELECT user_has_permission('stock'::text, 'manage'::text, 'racks'::text) AS user_has_permission) check=( SELECT user_has_permission('stock'::text, 'manage'::text, 'racks'::text) AS user_has_permission)
 policy public.stock_racks Users with a role or who scan can view racks cmd=r permissive=t roles=authenticated using=((( SELECT current_user_hierarchy_level() AS current_user_hierarchy_level) >= 10) OR ( SELECT user_has_permission('stock'::text, 'scan'::text, 'inventory'::text) AS user_has_permission)) check=-
 relation private.stock_module_state kind=r rls=t force=f
+relation private.stock_product_changes kind=r rls=t force=f
+relation private.stock_product_changes_id_seq kind=S rls=f force=f
+relation private.stock_product_previews kind=r rls=t force=f
+relation private.stock_product_requests kind=r rls=t force=f
 relation private.stock_put_down_requests kind=r rls=t force=f
 relation private.stock_schema_migrations kind=r rls=t force=f
 relation public.product_stock kind=r rls=t force=f

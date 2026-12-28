@@ -30,6 +30,12 @@ const SECTIONS: {
     isAllowed: () => true,
   },
   {
+    href: "/productos",
+    label: "Productos",
+    icon: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9",
+    isAllowed: ({ canManageProducts }) => canManageProducts,
+  },
+  {
     href: "/movimientos",
     label: "Movimientos",
     icon: "M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3",
@@ -54,7 +60,7 @@ export function MainNav({ permissions }: { permissions: StockPermissions }) {
               key={href}
               href={href}
               aria-current={isCurrent ? "page" : undefined}
-              className={`flex-auto min-h-11 px-1 py-1.5 flex flex-col items-center justify-center gap-1 rounded-lg text-xs font-medium whitespace-nowrap transition-colors md:flex-none md:flex-row md:gap-2 md:px-4 md:text-sm ${
+              className={`flex-auto min-h-11 px-1 py-1.5 flex flex-col items-center justify-center gap-1 rounded-lg text-center text-xs font-medium whitespace-nowrap transition-colors max-[359px]:px-0.5 max-[359px]:whitespace-normal md:flex-none md:flex-row md:gap-2 md:px-4 md:text-sm ${
                 isCurrent
                   ? "bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-200"
                   : "text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"

@@ -29,6 +29,7 @@
     "test:equivalence": "bash tests/standalone/equivalence.sh",
     "test:integration": "bash tests/standalone/isolation/run.sh",
     "test:pathb-undo": "bash tests/standalone/pathb-undo.sh",
+    "test:product-upgrade": "bash tests/standalone/product-upgrade.sh",
     "test:later-migrations": "bash tests/standalone/later-migrations.sh",
     "test:integrity": "bash tests/standalone/integrity.sh",
     "test:access-ledger": "bash tests/standalone/access-ledger.sh"
@@ -38,10 +39,13 @@
     "@supabase/ssr": "^0.8.0",
     "@supabase/supabase-js": "^2.93.3",
     "barcode-detector": "3.2.6",
+    "csv-parse": "7.0.3",
     "next": "16.5.3",
     "qrcode": "1.5.4",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "sax": "1.6.1",
+    "yauzl": "3.4.0"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
@@ -50,6 +54,8 @@
     "@types/qrcode": "1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/sax": "1.2.7",
+    "@types/yauzl": "3.4.0",
     "eslint": "^9",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "^4",

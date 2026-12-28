@@ -49,6 +49,7 @@ somebody scans them into a rack or into their own hand.
 | **Racks** | `/racks` | The warehouse map. Tabs **Entrada** (pieces into a rack), **Mover** (pick up and put down) and **Salida** (sold or broken). Areas and racks are managed here. | Whoever scans or manages racks |
 | **Etiquetas QR** | `/etiquetas` | Print labels in batches; lists of free labels and labels in use; correct a label's product, reprint, cancel. | Whoever prints |
 | **Inventario** | `/lista-inventario` | Totals per product and rack: **Piezas con QR** and **Conteo manual**. | Everybody |
+| **Productos** | `/productos`, `/productos/importar` | The catalog: search, add, edit, deactivate, import a CSV or Excel file ([instructions](docs/importar-productos.md)). Only in an installation with its own products (never Rhino). | Whoever manages products |
 | **Movimientos** | `/movimientos` | The audit: every print, entry, move, hand-over, exit and correction, with filters and a CSV download. **En mano ahora** lists who holds what. | Whoever confirms counts |
 | Piece page | `/p/<number>` | What a label's QR opens: the product, where it is, and its history. | Everybody signed in |
 
@@ -70,6 +71,7 @@ three times: the page hides what is missing, the API refuses it, and the databas
 | `print` (labels) | Print, reprint, cancel and correct labels | super_admin, admin, editor |
 | `scan` | Scan pieces in, move them, scan them out | super_admin, admin, editor |
 | `manage` (racks) | Add, rename, move and delete areas and racks | super_admin, admin |
+| `manage` (products) | Add, edit, activate and deactivate products. Only registered in standalone installations; gives no inventory right | super_admin, admin |
 
 Someone with no role in Rhino Access is shown as **Sin rol asignado** (never as a viewer) and sees no
 pieces, history or counts: the database gives them no hierarchy level. A failed role lookup shows **Rol
@@ -138,6 +140,8 @@ snapshot both rack IDs and areas. Returns resolve the most recent pickup by ID, 
 | `src/app/lib/pieces/` | Labels, scanning, the offline-safe scan queue, Spanish texts (`text.ts`). |
 | `src/app/lib/movements/` | Movimientos: filters, periods (Mexico City time, `-06:00`), CSV. |
 | `src/app/lib/racks/`, `src/app/lib/inventory/` | Racks and areas; manual counts. |
+| `src/app/lib/products/`, `src/components/products/` | The catalog of a standalone installation ([hand-off](docs/platform/phase-3b-handoff.md)) and its file import, in `import/` ([hand-off](docs/platform/phase-3c-handoff.md)). |
+| `public/plantillas/`, `scripts/import-templates.ts`, `scripts/xlsx-writer.ts` | The import templates and what writes them: `node scripts/import-templates.ts`. |
 | `src/components/` | UI, by section. |
 | `supabase/migrations/` | The SQL. Each file's header says when it was applied. |
 | `supabase/module/`, `scripts/stock-db.sh` | Stock as a module for a new customer database (baseline, product sources, registration, checks). |
@@ -214,7 +218,8 @@ npm run test:integration                   # two customers, real sign-ins, netwo
 npm run test:later-migrations              # how installations take later migrations
 npm run test:integrity                     # migration history and source-file integrity (35 cases)
 npm run test:access-ledger                 # the migration ledger shared with Access (17 cases)
-npm run test:pathb-undo                    # the rollback of 20261220000001 (on tests/stack)
+npm run test:product-upgrade               # an installation of the previous release takes product administration and its fixes
+npm run test:pathb-undo                    # the rollbacks of 20261228000001, 20261227000001 and 20261220000001 (on tests/stack)
 npm run db:stop -- customer-a && npm run db:stop -- customer-b
 ```
 
@@ -238,6 +243,11 @@ objects have `stock` or `rack` in their names.
   `search_path` and run only for signed-in users.
 
 ### Releasing
+
+`20261227000001_stock_product_admin.sql` (product administration for standalone customers) and
+`20261228000001_stock_product_preview_discard.sql` (cancelling an import review) were applied in
+production on 2026-12-28, in that order, before the app version that calls them was merged. In the Rhino database they
+only add functions that refuse (`docs/platform/phase-3-fixes-handoff.md`).
 
 `20261220000001_stock_product_interface.sql` was applied in production on 2026-12-20, before the
 app version whose product search calls `search_stock_products` was deployed

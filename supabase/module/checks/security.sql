@@ -90,13 +90,15 @@ BEGIN
   -- 6. Pieces, history, products and private tables are read-only to signed-in users.
   SELECT string_agg(t || ':' || priv, ', ') INTO found
   FROM unnest(ARRAY['public.stock_pieces', 'public.stock_piece_events', 'private.stock_put_down_requests',
-                    'public.stock_products', 'private.stock_module_state', 'private.stock_schema_migrations']) t,
+                    'public.stock_products', 'private.stock_module_state', 'private.stock_schema_migrations',
+                    'private.stock_product_previews', 'private.stock_product_requests', 'private.stock_product_changes']) t,
        unnest(ARRAY['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) priv
   WHERE to_regclass(t) IS NOT NULL AND has_table_privilege('authenticated', t, priv);
   IF found IS NOT NULL THEN problems := problems || ('Signed-in users can write: ' || found); END IF;
   SELECT string_agg(t, ', ') INTO found
   FROM unnest(ARRAY['private.stock_put_down_requests', 'public.stock_products', 'private.stock_module_state',
-                    'private.stock_schema_migrations']) t
+                    'private.stock_schema_migrations', 'private.stock_product_previews',
+                    'private.stock_product_requests', 'private.stock_product_changes']) t
   WHERE to_regclass(t) IS NOT NULL AND has_table_privilege('authenticated', t, 'SELECT');
   IF found IS NOT NULL THEN problems := problems || ('Signed-in users can read: ' || found); END IF;
 
@@ -116,6 +118,15 @@ BEGIN
   WHERE n.nspname = 'public' AND p.proname ~ '(stock|rack)' AND p.prosecdef
     AND p.prosrc !~ '(private\.stock_actor\(|private\.stock_check_product_reader\(\)|auth\.uid\(\) IS NOT NULL)';
   IF found IS NOT NULL THEN problems := problems || ('Definer functions without an authorization check: ' || found); END IF;
+
+  -- 8b. Product administration checks both the installation and the permission,
+  -- in each of its functions.
+  SELECT string_agg(p.oid::regprocedure::text, ', ' ORDER BY 1) INTO found
+  FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public' AND p.prosrc ~ 'private\.stock_product_admin_(list|save|preview|confirm|discard)\('
+    AND NOT (p.prosecdef AND p.prosrc ~ 'private\.stock_check_product_admin\(\)'
+             AND p.prosrc ~ 'private\.stock_actor\(''manage'', ''products''\)');
+  IF found IS NOT NULL THEN problems := problems || ('Product administration without its checks: ' || found); END IF;
 
   -- 9. No hard-coded user ids or Rhino addresses in Stock functions.
   SELECT string_agg(p.oid::regprocedure::text, ', ' ORDER BY 1) INTO found

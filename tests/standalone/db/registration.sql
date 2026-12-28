@@ -21,8 +21,11 @@ END $$;
 
 DO $$
 DECLARE
-  all8 constant text := 'adjust_inventory.inventory,approve.inventory,create.inventory,delete.inventory,'
-    'manage.racks,print.labels,scan.inventory,view.inventory';
+  -- The ninth belongs to the standalone product source only (20261227000001).
+  v_standalone constant boolean := (SELECT product_source = 'standalone' FROM private.stock_module_state);
+  every constant text := 'adjust_inventory.inventory,approve.inventory,create.inventory,delete.inventory,'
+    || CASE WHEN v_standalone THEN 'manage.products,' ELSE '' END
+    || 'manage.racks,print.labels,scan.inventory,view.inventory';
 BEGIN
   -- The application, registered with this installation's URL and active.
   PERFORM pg_temp.eq('stock is registered once', (SELECT count(*) FROM public.connected_apps WHERE key = 'stock'), 1::bigint);
@@ -34,19 +37,22 @@ BEGIN
   PERFORM pg_temp.eq('no unrelated permissions',
     (SELECT string_agg(DISTINCT app, ',' ORDER BY app) FROM public.permissions), 'access,stock');
 
-  -- The eight permission keys, once each.
-  PERFORM pg_temp.eq('eight Stock permissions',
+  -- This source's permission keys, once each.
+  PERFORM pg_temp.eq('Stock permissions of this product source',
     (SELECT string_agg(action || '.' || resource, ',' ORDER BY action || '.' || resource COLLATE "C")
-     FROM public.permissions WHERE app = 'stock'), all8);
-  PERFORM pg_temp.eq('no duplicate permission', (SELECT count(*) FROM public.permissions WHERE app = 'stock'), 8::bigint);
+     FROM public.permissions WHERE app = 'stock'), every);
+  PERFORM pg_temp.eq('permissions and default grants',
+    (SELECT count(DISTINCT p.id) || '/' || count(rp.id) FROM public.permissions p
+     LEFT JOIN public.role_permissions rp ON rp.permission_id = p.id WHERE p.app = 'stock'),
+    CASE WHEN v_standalone THEN '9/28' ELSE '8/26' END);
 
   -- The default role matrix, exactly.
   PERFORM pg_temp.eq('default role matrix', pg_temp.matrix(),
-    'admin:' || all8
+    'admin:' || every
     || ' approver:view.inventory'
     || ' editor:adjust_inventory.inventory,create.inventory,print.labels,scan.inventory,view.inventory'
     || ' quality_assurance:adjust_inventory.inventory,approve.inventory,view.inventory'
-    || ' super_admin:' || all8
+    || ' super_admin:' || every
     || ' viewer:view.inventory');
 END $$;
 
@@ -64,9 +70,10 @@ BEGIN
     (SELECT count(*) FROM public.role_permissions rp JOIN public.permissions p ON p.id = rp.permission_id
      JOIN public.roles r ON r.id = rp.role_id
      WHERE p.app = 'stock' AND p.action = 'print' AND r.name = 'editor'), 0::bigint);
-  PERFORM pg_temp.eq('still eight permissions and 25 grants',
+  PERFORM pg_temp.eq('the same permissions, and one grant less',
     (SELECT count(DISTINCT p.id) || '/' || count(rp.id) FROM public.permissions p
-     LEFT JOIN public.role_permissions rp ON rp.permission_id = p.id WHERE p.app = 'stock'), '8/25');
+     LEFT JOIN public.role_permissions rp ON rp.permission_id = p.id WHERE p.app = 'stock'),
+    (SELECT CASE product_source WHEN 'standalone' THEN '9/27' ELSE '8/25' END FROM private.stock_module_state));
   PERFORM pg_temp.eq('the installation''s own labels and activation stay',
     (SELECT display_name || '/' || is_active FROM public.connected_apps WHERE key = 'stock'), 'Inventario Cliente/false');
 END $$;

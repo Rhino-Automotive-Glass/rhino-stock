@@ -91,7 +91,15 @@
       "public.scan_stock_pieces_out(bigint[], text, uuid)",
       "public.correct_stock_piece_product(bigint, uuid, uuid)",
       "public.reprint_stock_label(bigint, uuid)",
-      "public.cancel_stock_label(bigint, uuid)"
+      "public.cancel_stock_label(bigint, uuid)",
+      "public.stock_product_admin_capabilities()",
+      "public.list_stock_products(text, text, text, integer)",
+      "public.create_stock_product(uuid, text, text, text, boolean)",
+      "public.update_stock_product(uuid, uuid, text, text, text, boolean)",
+      "public.set_stock_product_active(uuid, uuid, text, boolean)",
+      "public.preview_stock_product_batch(jsonb)",
+      "public.confirm_stock_product_batch(uuid, uuid, text)",
+      "public.discard_stock_product_preview(uuid)"
     ],
     "productInterface": [
       "private.stock_product(uuid)",
@@ -110,7 +118,50 @@
       "stock.print.labels",
       "stock.scan.inventory",
       "stock.manage.racks"
-    ]
+    ],
+    "bySource": {
+      "$comment": "What each product source has beyond the lists above, and its totals in a fresh installation. defaultRoleGrants counts grants made when the permissions are created; an installation's administrators may change them afterwards, and no install, refresh or migration restores them. checks/verify.sql checks the permissions, never who holds them.",
+      "standalone": {
+        "since": "20261227000001",
+        "tables": [
+          "private.stock_product_previews",
+          "private.stock_product_requests",
+          "private.stock_product_changes"
+        ],
+        "permissions": [
+          {
+            "key": "stock.manage.products",
+            "defaultRoles": [
+              "super_admin",
+              "admin"
+            ],
+            "registeredBy": "supabase/migrations/20261227000001_stock_product_admin.sql"
+          }
+        ],
+        "totalPermissions": 9,
+        "defaultRoleGrants": 28,
+        "productAdministration": true
+      },
+      "rhino": {
+        "tables": [],
+        "permissions": [],
+        "totalPermissions": 8,
+        "defaultRoleGrants": 26,
+        "productAdministration": false
+      }
+    }
+  },
+  "maintenance": {
+    "$comment": "What an operator schedules once an installation is verified. Not part of install: it needs no privilege beyond the database owner's, and an installation without it works (previews still expire, and the next one deletes them). docs/platform/phase-3-fixes-handoff.md, \"Cleanup\".",
+    "previewCleanup": {
+      "since": "20261228000001",
+      "productSource": "standalone",
+      "call": "SELECT private.stock_purge_product_previews()",
+      "every": "10 minutes",
+      "runAs": "postgres",
+      "schedule": "maintenance/preview-cleanup.sql",
+      "optionalExtension": "pg_cron"
+    }
   },
   "checks": {
     "prerequisites": "checks/access-contract.sql",

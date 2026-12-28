@@ -43,11 +43,15 @@ if [ "$customer" = all ]; then
 fi
 
 case "$customer" in
-  customer-a) src=rhino other=standalone port=59612 app=3201 ;;
-  customer-b) src=standalone other=rhino port=59622 app=3202 ;;
+  customer-a) src=rhino other=standalone app=3201 ;;
+  customer-b) src=standalone other=rhino app=3202 ;;
 esac
 cutoff=20261220000001
-export DB_URL="postgresql://postgres:postgres@127.0.0.1:$port/postgres"
+# This checkout's own project, whatever its ports: env.sh refuses any other address.
+bash tests/standalone/env.sh start "$customer" >/dev/null 2>&1 || die "$customer could not be started"
+DB_URL="$(bash tests/standalone/env.sh urls "$customer" | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
+[ -n "$DB_URL" ] || die "$customer has no local database"
+export DB_URL
 export STOCK_PRODUCT_SOURCE="$src" STOCK_APP_URL="http://localhost:$app"
 say() { echo "[integrity:$customer] $*"; }
 
@@ -155,7 +159,7 @@ ninth_permission() {
 }
 stock_rows() { q -c "SELECT string_agg(version || '|' || kind || '|' || name || '|' || sha256, ' ' ORDER BY version) FROM private.stock_schema_migrations"; }
 shared_rows() { q -c "SELECT coalesce(string_agg(version || '|' || name || '|' || checksum, ' ' ORDER BY version), '') FROM private.platform_migrations WHERE module = 'stock'"; }
-# What an administrator configured: grants of the eight Stock permissions and user overrides.
+# What an administrator configured: grants of this release's Stock permissions and user overrides.
 customer_config() { q -c "SELECT string_agg(x, ' ' ORDER BY x) FROM (
     SELECT 'grant:' || r.name || ':' || p.action || '.' || p.resource FROM public.role_permissions rp
       JOIN public.roles r ON r.id = rp.role_id JOIN public.permissions p ON p.id = rp.permission_id
@@ -288,7 +292,8 @@ c27() {
   q -1 -o /dev/null -f tests/standalone/fixtures/test-data.sql || { why="fixture"; return 1; }
   q -1 -c "
     DELETE FROM public.role_permissions rp USING public.roles r, public.permissions p
-     WHERE rp.role_id = r.id AND rp.permission_id = p.id AND r.name = 'admin' AND p.app = 'stock' AND p.action = 'print';
+     WHERE rp.role_id = r.id AND rp.permission_id = p.id AND r.name = 'admin' AND p.app = 'stock'
+       AND (p.action = 'print' OR p.resource = 'products');
     INSERT INTO public.role_permissions (role_id, permission_id) SELECT r.id, p.id FROM public.roles r, public.permissions p
      WHERE r.name = 'viewer' AND p.app = 'stock' AND p.action = 'scan';
     INSERT INTO public.user_permissions (user_id, permission_id, granted) SELECT '00000000-0000-4000-8000-000000000003', id, false

@@ -9,7 +9,7 @@ Open <https://stock.app.rhinoautoglass.mx> and sign in with the email and passwo
 (the same one as the other Rhino apps). Accounts are by invitation; there is no sign-up.
 
 The bar under the header has the sections you can use: **Racks**, **Etiquetas QR**, **Inventario**,
-**Movimientos**. If you are carrying pieces, the header shows **En mano: N** on every page; tap it to go
+**Movimientos**, and **Productos** where the company keeps its own catalog (see below). If you are carrying pieces, the header shows **En mano: N** on every page; tap it to go
 to Mover.
 
 ## Racks: the warehouse map
@@ -131,6 +131,57 @@ sold, corrected, with who and when.
   are warned when they differ ("Los dos conteos no coinciden"), and tick the row to confirm it. A
   confirmed row can only be changed by them. If the row changes while you review it, check the
   refreshed values before trying again. For edits, close the editor and reopen the updated row.
+
+## Productos: the catalog (super_admin, admin, or whoever was given the permission)
+
+Only in installations that keep their own products. In Rhino's, products come from Rhino Code: there is
+no **Productos** in the bar, and its address says "Los productos no se administran en esta instalación."
+
+**Productos** lists what can be chosen when a label is printed, by code, 50 per page
+(**"Página siguiente"**, **"Primera página"**).
+
+- **Find:** type part of a code, name or barcode and tap **"Buscar"**. **"Todos"**, **"Activos"** and
+  **"Inactivos"** limit the list. The browser's Back button returns to the search before.
+- **"Agregar producto":** only the **Código** is required. It is saved exactly as typed, with its zeros:
+  `000123` and `123` are two products. Capitals do not make a different code: `abc-1` is `ABC-1`. **Check
+  it before saving: it can never be changed**, because printed labels and the history use it.
+- **"Editar":** the name and the barcode. If you leave empty one that had something, the app shows what
+  would be lost and asks: **"Sí, borrar y guardar"** or **"No borrar"**.
+- **"Desactivar":** the product can no longer be chosen for new labels, new pieces or corrections. Its
+  printed labels, its pieces and its history keep working. **"Reactivar"** brings it back. Products are
+  never deleted. To replace a wrong code, deactivate it and add the right one.
+
+| What you see | What to do |
+| --- | --- |
+| "Ya existe el producto …" / "Ese código de barras ya es del producto …" | **"Cerrar y ver ese producto"** opens the other one. Edit or reactivate it instead of adding it again. |
+| "Tiene espacios especiales o caracteres que no se ven" | Copied text can carry them. Delete the field and type it by hand. |
+| "Alguien cambió este producto después de que lo abriste" | The window shows how it is now and keeps what you wrote. **"Guardar lo mío"** replaces it; **"Usar los datos de ahora"** drops yours. |
+| "… No sabemos si se guardó" | Tap **"Reintentar"**. If it was already saved, it is not repeated. |
+| "No se pudo comprobar tu sesión" | No connection. What you were writing is still there: tap **"Reintentar"**. |
+| "En este navegador se cerró tu sesión o entró otra cuenta" / "Cambió la sesión" | Another person signed in on this device. The catalog and anything not saved are removed. |
+
+### Many products at once: "Importar productos"
+
+**"Importar productos"** adds and changes products from an Excel (.xlsx) or CSV file. Full instructions, in
+Spanish and ready to send to whoever does it: [`importar-productos.md`](importar-productos.md).
+
+1. Download the template on that page and fill it in: `sku`, `name`, `barcode`, `active` (`sí` or `no`). In
+   Excel use the Excel template: opening a CSV removes leading zeros.
+2. **"Revisar archivo"** shows what would happen, row by row, with the values before and after. An empty name or
+   barcode **clears** the one the product has; it is shown in red. Products that are not in the file do not
+   change.
+3. Any error blocks the whole file: correct it and choose it again.
+4. **"Importar…"**, then **"Sí, importar"**. All of it is saved, or nothing. The receipt has a **Folio**.
+
+**"Cancelar"** in the review withdraws it: once you read **"Se canceló la revisión. No se importó nada."** nobody can
+import it any more. In the question it only closes the question; the review stays.
+
+If the answer does not arrive, **"Reintentar"** or **"Comprobar"** finds out what happened and never does it
+twice. An import that was refused, because you lost the permission or the session, is not offered again: review the
+file once more. Importing the same file again changes nothing.
+
+Being able to manage products does not let you print, scan, count or see Movimientos: each has its own
+permission.
 
 ## Movimientos: the audit (super_admin, admin, QA)
 

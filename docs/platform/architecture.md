@@ -10,7 +10,7 @@ without Rhino Code, Origin, Catalog or Plan. Rhino keeps running exactly as befo
   own Auth users, own JWT signing key).
 - **Access is the core.** It owns roles, permissions, grants, the launcher (`connected_apps`) and
   the registration API. Stock never creates authorization of its own: it registers its 8 permission
-  keys through Access and asks `user_has_permission` at run time.
+  keys (9 with the standalone product source) through Access and asks `user_has_permission` at run time.
 - **Stock owns inventory.** Tables, views, functions and triggers named `stock*` / `rack*`, plus the
   legacy `product_stock` (manual counts).
 - **Products come through an interface.** Stock reads products only through

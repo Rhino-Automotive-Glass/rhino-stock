@@ -21,6 +21,7 @@ import { test } from 'node:test'
 import { createServerClient } from '@supabase/ssr'
 import { assertOnlyOwn, EMITTED } from '../../app/artifacts.ts'
 import { cookieOptions, stackInstance, type TestInstance } from '../../app/instance.ts'
+import { workbook } from '../../../scripts/xlsx-writer.ts'
 import { labelUrl, readScannedCode } from '../../../src/app/lib/pieces/qr.ts'
 
 const PHASE = process.env.ISOLATION_PHASE
@@ -188,6 +189,64 @@ if (PHASE === 'both') {
     assert.equal(await withHost('b', '/login', 'localhost:3201'), 400)
     assert.equal(await withHost('a', '/login', '127.0.0.1:3201'), 400)
     assert.equal(await withHost('b', '/auth/callback?code=x', 'stock.otro-cliente.example'), 400)
+  })
+
+  test('products are administered in B alone, by B\'s own sessions; A keeps reading its source', async () => {
+    const [chiefA, chiefB] = await Promise.all([cookies('a', 'super_admin'), cookies('b', 'super_admin')])
+    const product = (sku: string) => ({
+      actor_id: '00000000-0000-4000-8000-000000000001', request_id: randomUUID(), sku, name: 'Solo en B', barcode: null, active: true,
+    })
+    const inA = sql('a', 'SELECT count(*) FROM public.product_codes')
+    assert.equal((await call('b', chiefB, '/api/products', product('000B-NEW'))).status, 201)
+    const refused = await call('a', chiefA, '/api/products', product('000A-NEW'))
+    assert.deepEqual([refused.status, (await refused.json()).code], [403, 'unsupported'])
+    // The same person, by email and id, with the session of the other customer.
+    await rejected('b', chiefA, '/api/products/access')
+    await rejected('b', chiefA, '/productos')
+    assert.ok([401, 307].includes((await call('b', chiefA, '/api/products', product('000A-IN-B'))).status))
+    assert.deepEqual(await codes('b', chiefB, '000'), ['000123', '000B-NEW'])
+    assert.deepEqual(await codes('a', chiefA, '000'), ['000123'])
+    assert.equal(sql('a', 'SELECT count(*) FROM public.product_codes'), inA)
+    assert.equal(sql('b', `SELECT count(*) FROM public.stock_products WHERE sku LIKE '000A%'`), '0')
+    const [pageA, pageB] = await Promise.all([call('a', chiefA, '/productos'), call('b', chiefB, '/productos')])
+    const [htmlA, htmlB] = await Promise.all([pageA.text(), pageB.text()])
+    assert.ok(htmlA.includes('Los productos no se administran en esta instalación.') && !htmlA.includes('RQ00003GT'))
+    assert.ok(htmlB.includes('000B-NEW') && !htmlB.includes('A-ONLY-1'))
+  })
+
+  test('a file of products is imported in B alone; its preview is worth nothing in A or to A\'s session', async () => {
+    const [chiefA, chiefB] = await Promise.all([cookies('a', 'super_admin'), cookies('b', 'super_admin')])
+    const actor = '00000000-0000-4000-8000-000000000001'
+    const upload = (c: Customer, cookie: string, format: 'csv' | 'xlsx', bytes: Uint8Array) =>
+      fetch(`${customer(c).appOrigin}/api/products/import/preview?actor_id=${actor}&format=${format}`, {
+        method: 'POST', redirect: 'manual', headers: { cookie }, body: bytes as BodyInit,
+      })
+    const files = {
+      csv: Buffer.from('sku,name,barcode,active\r\n000B-CSV,De un archivo,,sí\r\n'),
+      xlsx: workbook([{ name: 'Productos', rows: [['sku', 'name', 'barcode', 'active'], ['000B-XLSX', 'De un libro', null, 'sí']] }]),
+    }
+    const inA = sql('a', 'SELECT md5(string_agg(p::text, chr(10) ORDER BY id)) FROM public.product_codes p')
+    for (const format of ['csv', 'xlsx'] as const) {
+      const refused = await upload('a', chiefA, format, files[format])
+      assert.deepEqual([refused.status, (await refused.json()).code], [403, 'unsupported'])
+      assert.ok([401, 307].includes((await upload('b', chiefA, format, files[format])).status), 'the session of the other customer')
+      const { preview_id, digest } = await (await upload('b', chiefB, format, files[format])).json()
+      const confirm = { actor_id: actor, request_id: randomUUID(), preview_id, digest }
+      assert.equal((await call('a', chiefA, '/api/products/import/confirm', confirm)).status, 403)
+      assert.ok([401, 307].includes((await call('b', chiefA, '/api/products/import/confirm', confirm)).status))
+      // Nor can A, or a session of A, cancel it.
+      const cancel = { actor_id: actor, preview_id }
+      assert.equal((await call('a', chiefA, '/api/products/import/discard', cancel)).status, 403)
+      assert.ok([401, 307].includes((await call('b', chiefA, '/api/products/import/discard', cancel)).status))
+      const done = await call('b', chiefB, '/api/products/import/confirm', confirm)
+      assert.deepEqual([done.status, (await done.json()).totals.create], [200, 1])
+      const again = await (await upload('b', chiefB, format, files[format])).json()
+      const withdrawn = await call('b', chiefB, '/api/products/import/discard', { ...cancel, preview_id: again.preview_id })
+      assert.deepEqual([withdrawn.status, await withdrawn.json()], [200, { result: 'discarded' }])
+    }
+    assert.deepEqual(await codes('b', chiefB, '000B-'), ['000B-CSV', '000B-NEW', '000B-XLSX'])
+    assert.deepEqual(await codes('a', chiefA, '000B'), [])
+    assert.equal(sql('a', 'SELECT md5(string_agg(p::text, chr(10) ORDER BY id)) FROM public.product_codes p'), inA)
   })
 
   test('movements and the CSV export show only the installation\'s own work', async () => {

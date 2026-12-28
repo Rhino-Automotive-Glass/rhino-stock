@@ -20,9 +20,9 @@ Humans' docs: `README.md` (architecture, data, permissions), `docs/user-guide.md
 
 | Path | What |
 | --- | --- |
-| `src/app/<section>/page.tsx` | Pages: `racks` (Entrada, Mover, Salida, areas), `etiquetas` (+ `imprimir`), `lista-inventario`, `movimientos` (+ `csv`), `p/[id]` (what a QR opens), `(auth)/*`, `account/password` |
-| `src/app/api/{areas,inventory,labels,pieces,racks}/` | Routes the pages call; `pieces/*` and `labels/*` wrap the piece RPCs |
-| `src/app/lib/{auth,pieces,movements,racks,inventory,supabase}/` | User + permissions; labels, scan queue, Spanish texts; Movimientos filters/periods/CSV; racks; manual counts; Supabase clients and `allPages` |
+| `src/app/<section>/page.tsx` | Pages: `racks` (Entrada, Mover, Salida, areas), `etiquetas` (+ `imprimir`), `lista-inventario`, `productos` (+ `importar`; standalone only), `movimientos` (+ `csv`), `p/[id]` (what a QR opens), `(auth)/*`, `account/password` |
+| `src/app/api/{areas,inventory,labels,pieces,products,racks}/` | Routes the pages call; `pieces/*` and `labels/*` wrap the piece RPCs |
+| `src/app/lib/{auth,pieces,movements,racks,inventory,products,supabase}/` | User + permissions; labels, scan queue, Spanish texts; Movimientos filters/periods/CSV; racks; manual counts; product administration (`docs/platform/phase-3b-handoff.md`) and its CSV/XLSX import (`products/import/`, `docs/platform/phase-3c-handoff.md`); Supabase clients and `allPages` |
 | `src/app/lib/deployment/` | Which installation this build is (`NEXT_PUBLIC_*` settings, read only in `env.ts`, validated by `next.config.ts`) and its branding |
 | `src/components/` | UI by section. `src/proxy.ts`: auth (`createAuthProxy` from `@rhino-automotive-glass/auth-ui`) |
 | `supabase/migrations/` | Rhino production SQL, applied by hand; header says when |
@@ -82,6 +82,17 @@ Permissions (`src/app/lib/auth/permissions.ts`, from Rhino Access `stock.*`):
 | `canConfirm` | `approve.inventory` — confirm counts, Movimientos | super_admin, admin, quality_assurance |
 | `canCreate` / `canAdjust` / `canDelete` | manual count rows | see README |
 
+Only in standalone installations: `canManageProducts`, `manage.products` (super_admin, admin): `/productos` and
+`/api/products`, over the database functions of `20261227000001`. The flag also needs
+`stock_product_admin_capabilities()` to answer `can_manage`, so it is false on Rhino, without the migration and
+on any error. It gives no inventory rights. Product routes answer through `answerProductChange`
+(`src/app/lib/products/server.ts`), never `databaseError`, which drops the `details` of a refusal.
+A file goes through `readProductFile` → `preview_stock_product_batch` → `confirm_stock_product_batch`, whole
+or not at all: never one write per row, never a rule about products in the reader, never a value of the file
+in a log. "Cancelar" in the review is `POST /api/products/import/discard`, and says so only after the server
+answers. An import without an answer is kept with its request id (`import/pending.ts`): a definite refusal of its first
+delivery forgets it; after a refusal of an uncertain one the app asks with discard, never by confirming again. The templates in `public/plantillas/` are written by `node scripts/import-templates.ts`.
+
 A user with no role is shown as "Sin rol asignado" (`src/app/lib/auth/role.ts`), a failed lookup as "Rol no disponible"; never as a viewer. The database already gives them nothing. An explicit `stock.view.inventory` denial does not hide the inventory from a role holder: an open owner decision (`tests/standalone/db/view-denial.sql`), do not change the policies without it.
 
 ## How changes are made
@@ -125,7 +136,7 @@ not add per-migration lines there.
 every migration after the cut-off `20261220000001` applies to them too. So a new migration must also:
 
 6. Work on both paths: touch only Stock objects, the Access contract and the product interface (a
-   product change goes into both adapters: `supabase/module/products/*.sql` and a Rhino migration).
+   change for one product source is a guarded block in the migration: installed adapters are frozen).
 7. Pass `npm run test:standalone:db -- customer-a` and `-- customer-b`, and `npm run test:equivalence`.
 8. Never edit a migration (nor `baseline/stock.sql` or a product source) once any database applied it:
    the installer checks every applied file's SHA-256 and stops. Give the fix a newer version.
@@ -156,6 +167,7 @@ to make `verify` pass, and never define Access's shared ledger here. Details, co
 | `npm run test:integration` | Two customers isolated, real sign-ins, network guard | same |
 | `STOCK_TEST_TARGET=<file> npm run test:target` | Read-only suites on an installation someone else provisioned, after ownership checks | a target file (`docs/platform/phase-2b-handoff.md`) |
 | `npm run test:equivalence`, `test:prereq`, `test:later-migrations`, `test:pathb-undo` | Baseline = replay, refusals, upgrades, Path B rollback | same |
+| `npm run test:product-upgrade [-- customer-a\|customer-b]` | A Phase 2 installation takes `20261227000001` and `20261228000001`: failures, resume, ledgers, customized grants | same + git history |
 | `npm run test:integrity [-- customer-a\|customer-b]` | 35 ledger and source-integrity cases, on disposable copies of the files | same |
 | `npm run test:access-ledger [-- customer-a\|customer-b]` | 17 cases: the shared ledger from Access's published contract, refusals, `ACCESS_LEDGER=off` | same |
 

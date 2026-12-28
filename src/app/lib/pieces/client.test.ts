@@ -45,10 +45,12 @@ test('a login page is an ended session, never a success', async () => {
   const redirected = new Response('{}', { headers: { 'content-type': 'application/json' } })
   Object.defineProperty(redirected, 'redirected', { value: true })
   const loginPage = new Response('<!DOCTYPE html>', { headers: { 'content-type': 'text/html' } })
-  for (const response of [redirected, loginPage, Response.json({ error: 'x' }, { status: 401 })]) {
-    assert.deepEqual(await postJson('/api/x', {}, async () => response),
-      { ok: false, retry: false, message: SESSION_ENDED })
+  const ended = { ok: false, retry: false, message: SESSION_ENDED }
+  for (const response of [redirected, Response.json({ error: 'x' }, { status: 401 })]) {
+    assert.deepEqual(await postJson('/api/x', {}, async () => response), ended)
   }
+  // A page that nobody was sent to: it may not be the login page.
+  assert.deepEqual(await postJson('/api/x', {}, async () => loginPage), { ...ended, isUnclear: true })
 })
 
 test('a refusal keeps the message of the server and is not retried', async () => {

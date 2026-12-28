@@ -25,7 +25,10 @@ rebuild() {
     || { cat "$work/rebuild.log" >&2; fail "customer B could not be rebuilt"; }
 }
 rebuild
-export DB_URL="postgresql://postgres:postgres@127.0.0.1:59622/postgres" STOCK_PRODUCT_SOURCE=standalone
+# This checkout's own project, whatever its ports: env.sh refuses any other address.
+DB_URL="$(bash tests/standalone/env.sh urls customer-b | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
+[ -n "$DB_URL" ] || fail "customer B has no local database"
+export DB_URL STOCK_PRODUCT_SOURCE=standalone
 q() { psql "$DB_URL" -X -q -At -v ON_ERROR_STOP=1 -c "$1"; }
 installer() { bash "$work/scripts/stock-db.sh" install 2>&1 || true; }
 

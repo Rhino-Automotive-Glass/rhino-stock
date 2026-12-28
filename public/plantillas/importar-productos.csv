@@ -1,0 +1,4 @@
+﻿sku,name,barcode,active
+000123,"EJEMPLO: con ceros, es otro producto que 123",0750000000017,sí
+123,"EJEMPLO: sin código de barras, ""chico""",,sí
+EJEMPLO-A,,,no

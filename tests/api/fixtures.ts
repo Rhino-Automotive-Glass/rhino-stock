@@ -48,3 +48,33 @@ export const resetRacks = () =>
        SELECT rack, id FROM public.stock_areas, unnest(ARRAY[name || '14', name || ' 14', name || '35', name || ' 35']) rack
        WHERE rack IN ('A14', 'A 14', 'B35', 'B 35');
        UPDATE public.product_stock SET ubicacion = 'b35', unidades = 5, unidades_2 = NULL`)
+
+/** Whether this database administers its own products (customer B) or reads them from Rhino Code. */
+export const isStandalone = () => sql(`SELECT to_regclass('public.stock_products') IS NOT NULL`) === 't'
+
+/**
+ * The seeded products as a test found them. The function puts them back and
+ * takes out every other one; a product with pieces cannot go, so those first.
+ */
+export function keepProducts(): () => void {
+  const seeded = `id::text LIKE '10000000-0000-4000-8000-00000000000_'`
+  const found = sql(`SELECT jsonb_agg(to_jsonb(p)) FROM public.stock_products p WHERE ${seeded}`)
+  return () => {
+    sql(`BEGIN;
+         TRUNCATE private.stock_product_previews, private.stock_product_requests, private.stock_product_changes;
+         DELETE FROM public.stock_products WHERE NOT (${seeded});
+         UPDATE public.stock_products p
+         SET name = f.name, barcode = f.barcode, active = f.active, metadata = f.metadata, updated_at = f.updated_at
+         FROM jsonb_populate_recordset(NULL::public.stock_products, $j$${found}$j$) f WHERE f.id = p.id;
+         COMMIT;`)
+  }
+}
+
+/** Grants or denies a Stock permission to one person, over what the role gives. */
+export const overridePermission = (role: Role, permission: string, granted: boolean) =>
+  sql(`INSERT INTO public.user_permissions (user_id, permission_id, granted)
+       SELECT u.id, p.id, ${granted} FROM auth.users u, public.permissions p
+       WHERE u.email = '${role}@example.test' AND p.app = 'stock' AND p.action || '.' || p.resource = '${permission}'
+       ON CONFLICT (user_id, permission_id) DO UPDATE SET granted = EXCLUDED.granted`)
+
+export const clearOverrides = () => sql('DELETE FROM public.user_permissions')

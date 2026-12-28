@@ -28,7 +28,35 @@ public.stock_products (
 - Search: `upper(sku) LIKE upper(prefix)` (index `stock_products_sku_prefix_idx`, active only) or an
   exact barcode.
 
-Loading products is a provisioning step (owner/SQL). There is no import UI or importer in Phase 1B.
+### Product administration (since migration `20261227000001`)
+
+The adapter file is frozen once installed, so what administrators do with products is an extension in
+a migration, created only where the installation record says `standalone`. Signed-in people with
+`stock.manage.products` use eight functions (`public.stock_product_admin_capabilities`,
+`list_stock_products`, `create_stock_product`, `update_stock_product`, `set_stock_product_active`,
+`preview_stock_product_batch`, `confirm_stock_product_batch`, and since `20261228000001`
+`discard_stock_product_preview`); they, and nobody else, call the private
+extension:
+
+| Private object | What |
+|---|---|
+| `stock_product_plan(jsonb)` | The only validation: what the given rows would do to the products as they are |
+| `stock_product_apply(…)` | The only writer; needs the lock on `stock_products` |
+| `stock_product_admin_list / _save / _preview / _confirm` | The bodies of the public functions |
+| `stock_product_version`, `stock_product_json`, `stock_product_digest`, `stock_product_hash`, `stock_product_answer` | Versions, answers without metadata, digests, repeated requests |
+| `stock_product_admin_discard` | Withdraws one preview of the person who made it |
+| `stock_purge_product_previews(limit)` | Deletes expired and cancelled previews; for the owner's scheduler |
+| `stock_product_previews` | Checked batches waiting for confirmation: 30 minutes, five per person |
+| `stock_product_requests` | Answers already given, by request id |
+| `stock_product_changes` | Who changed what, when; read by the owner only |
+
+Contract, limits, errors and examples: [Phase 3A hand-off](phase-3a-handoff.md); cancelling and clean-up:
+[Phase 3 fixes](phase-3-fixes-handoff.md).
+
+`private.stock_put_product` stays what it was, for the owner and the fixtures. It is not what
+administrators use: its defaults clear the barcode and the metadata, and it writes even when nothing
+changes. It waits for an administrator's open change; if that change created the same code, the helper
+fails with `23505` and works when run again.
 
 ## `rhino` — `supabase/module/products/rhino.sql` and migration `20261220000001`
 
@@ -47,6 +75,10 @@ with Rhino Code, Path A with `STOCK_PRODUCT_SOURCE=rhino`). A read-only mapping:
 Search mirrors Rhino Code's own product search: active, code prefix, ordered by code. Rhino Code's
 tables, policies and triggers are not touched. The guard refuses to install it without
 `product_codes` and its columns.
+
+Products stay read-only here, for administrators too: the seven product administration functions exist
+and answer `unsupported` (`55000`); the permission, the tables and the private extension are not
+installed.
 
 The adapter bodies in `products/rhino.sql` are byte-identical to those in migration `20261220000001`,
 so a Path A Rhino installation and the Rhino database have the same catalog (proved by

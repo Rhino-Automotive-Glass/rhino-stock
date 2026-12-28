@@ -49,6 +49,10 @@ Classifications:
 | `public.enforce_product_stock_permissions()` trigger function | SO + LC | Lives in `public` for historical reasons; not executable by `anon`/`PUBLIC` |
 | `private.stock_product(uuid)`, `private.stock_product_search(text,int)`, `private.stock_like_prefix`, `private.stock_check_product_reader`, `public.search_stock_products` | SO (product interface) | New in 1B (Path B: migration 20261220000001) |
 | `public.stock_products`, `private.stock_put_product`, `private.stock_keep_referenced_product` | SO (standalone source) | Only with `STOCK_PRODUCT_SOURCE=standalone` |
+| The seven product administration functions (`public.list_stock_products`, `create_stock_product`, …), `private.stock_product_admin_state`, `_limits`, `private.stock_check_product_admin` | SO | Migration `20261227000001`, every installation; usable only with the standalone source |
+| `private.stock_product_previews`, `_requests`, `_changes` and the other private `stock_product_*` administration functions | SO (standalone source) | Same migration, only where the installation record says `standalone`; needs Access's `private.access_register_permission` |
+| `public.discard_stock_product_preview` | SO | Migration `20261228000001`, every installation; usable only with the standalone source |
+| `private.stock_product_admin_discard`, `private.stock_purge_product_previews`, index `stock_product_changes_preview_idx` | SO (standalone source) | Same migration. Scheduling the clean-up is optional and uses `pg_cron`, or any scheduler that connects as the owner |
 | `private.stock_module_state`, `private.stock_schema_migrations` | SO | Module ledger; only in module installations |
 
 ## App-level dependencies (not database, recorded for later phases)
@@ -60,6 +64,7 @@ Classifications:
 | Redirect `rhino-stock.vercel.app` → Rhino domain | `next.config.ts` | RI | Applies only to that host; Phase 2 |
 | "Rhino Stock" titles, auth layout branding | `src/app/**` | RI | Out of scope (branding) |
 | `@rhino-automotive-glass/auth-ui` package (GitHub Packages) | `package.json` | RI | Phase 2/3 |
+| `csv-parse` 7.0.3, `yauzl` 3.4.0 (with `pend` 1.2.0), `sax` 1.6.1, from npm, exact versions | `src/app/lib/products/import/{csv,xlsx}.ts`, server only | Third party; no install scripts ([why these](phase-3c-handoff.md)) | Phase 3C |
 
 ## Candidates for removal (not removed in 1B)
 

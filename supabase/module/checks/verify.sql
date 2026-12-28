@@ -20,7 +20,8 @@
 --     after the last step.
 --   stock.verify.expect_empty = 'on'   also require a clean customer
 --     installation: no Auth users, products, inventory rows, areas, racks,
---     labels, movements or pending requests (default provisioning).
+--     labels, movements, pending requests, or previews, requests and records
+--     of product administration (default provisioning).
 
 DO $$
 DECLARE
@@ -74,9 +75,41 @@ BEGIN
       'private.stock_actor(text,text)', 'private.check_stock_counter()', 'private.snapshot_stock_places()',
       'private.sign_stock_place()', 'private.rename_counted_rack()', 'private.stock_check_product_reader()',
       'private.stock_like_prefix(text)', 'private.stock_product(uuid)', 'private.stock_product_search(text,integer)',
-      'public.update_updated_at_column()']) f
+      'public.update_updated_at_column()',
+      -- 20261227000001: present in every installation, usable only in a standalone one.
+      'public.stock_product_admin_capabilities()', 'public.list_stock_products(text,text,text,integer)',
+      'public.create_stock_product(uuid,text,text,text,boolean)',
+      'public.update_stock_product(uuid,uuid,text,text,text,boolean)',
+      'public.set_stock_product_active(uuid,uuid,text,boolean)', 'public.preview_stock_product_batch(jsonb)',
+      'public.confirm_stock_product_batch(uuid,uuid,text)', 'private.stock_product_admin_limits()',
+      'private.stock_product_admin_state()', 'private.stock_check_product_admin()',
+      -- 20261228000001, the same.
+      'public.discard_stock_product_preview(uuid)']) f
     WHERE to_regprocedure(f) IS NULL;
     IF missing IS NOT NULL THEN problems := problems || ('Missing functions: ' || missing); END IF;
+
+    -- Product administration belongs to the standalone source, whole, and to no other.
+    SELECT string_agg(o, ', ') INTO missing FROM (
+      SELECT o, to_regclass(o) IS NOT NULL AS present FROM unnest(ARRAY['private.stock_product_previews',
+        'private.stock_product_requests', 'private.stock_product_changes']) o
+      UNION ALL
+      -- By name: two of them take the row type of a table that only standalone has.
+      SELECT 'private.' || f, EXISTS (SELECT FROM pg_catalog.pg_proc p
+        WHERE p.pronamespace = to_regnamespace('private') AND p.proname = f)
+      FROM unnest(ARRAY['stock_product_hash', 'stock_product_version', 'stock_product_json',
+        'stock_product_admin_list', 'stock_product_plan', 'stock_product_digest', 'stock_product_answer',
+        'stock_product_apply', 'stock_product_admin_save', 'stock_product_admin_preview',
+        'stock_product_admin_confirm',
+        'stock_product_admin_discard', 'stock_purge_product_previews']) f) AS x(o, present)
+    WHERE present <> (v_source = 'standalone');
+    IF missing IS NOT NULL THEN
+      problems := problems || format('Product administration objects %s the %s product source: %s',
+        CASE WHEN v_source = 'standalone' THEN 'missing from' ELSE 'that do not belong to' END, v_source, missing);
+    END IF;
+    IF to_regprocedure('private.stock_product_admin_state()') IS NOT NULL
+       AND private.stock_product_admin_state() <> (CASE WHEN v_source = 'standalone' THEN 'supported' ELSE 'unsupported' END) THEN
+      problems := problems || format('Product administration answers "%s" for the %s product source', private.stock_product_admin_state(), v_source);
+    END IF;
   END IF;
 
   -- The product interface is configured, and by the recorded source.
@@ -103,7 +136,9 @@ BEGIN
   END IF;
 
   IF v_scope = 'all' THEN
-    -- Registration with Access: the application and exactly the eight permissions.
+    -- Registration with Access: the application and exactly its permissions,
+    -- the eight of register.sql and, with the standalone source only, the
+    -- ninth of 20261227000001. Who holds them is the customer's business.
     IF NOT EXISTS (SELECT FROM public.connected_apps WHERE key = 'stock') THEN
       problems := problems || 'Application stock is not registered in Access'::text;
     END IF;
@@ -112,8 +147,13 @@ BEGIN
       'delete.inventory', 'print.labels', 'scan.inventory', 'manage.racks']) k
     WHERE (SELECT count(*) FROM public.permissions WHERE app = 'stock' AND action || '.' || resource = k) <> 1;
     IF missing IS NOT NULL THEN problems := problems || ('Stock permissions missing or duplicated: ' || missing); END IF;
+    IF v_source = 'standalone' AND (SELECT count(*) FROM public.permissions
+        WHERE app = 'stock' AND action = 'manage' AND resource = 'products') <> 1 THEN
+      problems := problems || 'Stock permission of the standalone product source missing or duplicated: manage.products'::text;
+    END IF;
     SELECT string_agg(action || '.' || coalesce(resource, ''), ', ') INTO missing FROM public.permissions
-    WHERE app = 'stock' AND (action, resource) NOT IN (('view', 'inventory'), ('create', 'inventory'),
+    WHERE app = 'stock' AND NOT (v_source = 'standalone' AND action = 'manage' AND coalesce(resource, '') = 'products')
+      AND (action, resource) NOT IN (('view', 'inventory'), ('create', 'inventory'),
       ('adjust_inventory', 'inventory'), ('approve', 'inventory'), ('delete', 'inventory'),
       ('print', 'labels'), ('scan', 'inventory'), ('manage', 'racks'));
     IF missing IS NOT NULL THEN problems := problems || ('Unexpected Stock permissions: ' || missing); END IF;
@@ -209,7 +249,8 @@ BEGIN
   IF current_setting('stock.verify.expect_empty', true) = 'on' THEN
     FOREACH t IN ARRAY ARRAY['auth.users', 'public.user_roles', 'public.user_permissions', 'public.product_stock',
       'public.stock_areas', 'public.stock_racks', 'public.stock_pieces', 'public.stock_piece_events',
-      'private.stock_put_down_requests', 'public.stock_products', 'public.product_codes'] LOOP
+      'private.stock_put_down_requests', 'public.stock_products', 'public.product_codes',
+      'private.stock_product_previews', 'private.stock_product_requests', 'private.stock_product_changes'] LOOP
       IF to_regclass(t) IS NOT NULL THEN
         EXECUTE format('SELECT count(*) FROM %s', t) INTO v_count;
         IF v_count > 0 THEN

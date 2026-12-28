@@ -26,11 +26,28 @@ created**:
 8 permissions, 26 grants: the same matrix as Rhino production (Access's
 `tests/fixtures/rhino-registry.expected.tsv`).
 
+### Only with the standalone product source
+
+| Key | Display name | Default roles |
+|---|---|---|
+| `stock.manage.products` | Manage Products | super_admin, admin |
+
+A fresh standalone installation has 9 permissions and 28 grants; one with the rhino source has 8 and
+26. The ninth is registered by the migration `20261227000001_stock_product_admin.sql`, through the same
+API, not by `register.sql`: `register.sql` is the same file for both sources, and only the database
+knows which one it has. `module.json` lists it under `provides.bySource`; `provides.permissions` stays
+the eight of `register.sql`.
+
+Its two default grants are made when the permission is created, once. An upgrade adds them to an
+installation that never had the permission; it adds nothing to one where the permission already
+exists, and no later install, refresh or migration gives back a grant that an administrator removed
+(`npm run test:product-upgrade`).
+
 ## Guarantees (tested)
 
 | Guarantee | How | Test |
 |---|---|---|
-| Repeatable | every call is create-only; `install` re-runs it only when `register.sql` changed (a refresh) or a new `STOCK_APP_URL` is given | `stock-db.sh install` twice: same catalog, ledgers and Access rows (integrity case 26); 8 permissions, 26 grants |
+| Repeatable | every call is create-only; `install` re-runs it only when `register.sql` changed (a refresh) or a new `STOCK_APP_URL` is given | `stock-db.sh install` twice: same catalog, ledgers and Access rows (integrity case 26) |
 | Refresh is guarded | the registration checksum is updated in both ledgers in the refresh's own transaction, only where it still holds the previous checksum; a missing or conflicting record stops the install before any change | integrity cases 06, 10, 25, 28, 29 |
 | No duplicates | Access's unique `(app, action, resource)`; create-only API | `tests/standalone/db/registration.sql` |
 | No escalation | defaults only at creation; Stock never calls `access_grant_role_permissions` on an existing key | same: a removed default grant (editor `print.labels`) is not restored |

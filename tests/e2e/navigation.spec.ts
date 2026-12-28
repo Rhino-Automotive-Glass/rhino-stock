@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { PRODUCT, asRole, printLabels, sql } from '../api/fixtures.ts'
+import { PRODUCT, asRole, isStandalone, printLabels, sql } from '../api/fixtures.ts'
 import { PRODUCT_NAME, containing } from '../api/session.ts'
 import { chooseRack, signInAs } from './helpers.ts'
 
@@ -140,10 +140,12 @@ for (const width of [320, 390]) {
   test(`the bar fits a phone ${width} px wide`, async ({ page, context }) => {
     await page.setViewportSize({ width, height: 700 })
     await signInAs(context, 'super_admin')
-    for (const path of ['/', '/etiquetas', '/lista-inventario', '/racks', '/movimientos']) {
+    // Productos is the fifth, only where the installation has its own.
+    const products = isStandalone() ? ['/productos', '/productos/importar'] : []
+    for (const path of ['/', '/etiquetas', '/lista-inventario', '/racks', '/movimientos', ...products]) {
       await page.goto(path)
       const links = await bar(page).getByRole('link').all()
-      expect(links.length).toBe(4)
+      expect(links.length).toBe(isStandalone() ? 5 : 4)
       let previousRight = 0
       for (const link of links) {
         const box = (await link.boundingBox())!
@@ -153,6 +155,7 @@ for (const width of [320, 390]) {
         expect(await link.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
       }
       expect(previousRight).toBeLessThanOrEqual(width)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(width)
     }
   })
 }
