@@ -10,12 +10,14 @@ shared ledger, or anything a new customer installs. Humans' version: `docs/platf
 | --- | --- | --- |
 | Database | One Supabase project shared by every Rhino app (`uzgomevojvzdzfunjhdr`) | One Supabase project per customer: Access + Stock, no `tenant_id`; isolation is the project |
 | How Stock gets there | `supabase/migrations/*`, applied by hand by the owner | `scripts/stock-db.sh install`: baseline + product source + registration, then every migration after the cut-off |
-| Products | `rhino` adapter over Rhino Code's `public.product_codes` | `standalone` adapter: Stock's own `public.stock_products` (loaded as owner with `private.stock_put_product`; no importer yet) |
+| Products | `rhino` adapter over Rhino Code's `public.product_codes` | `standalone` adapter: Stock's own `public.stock_products` (administered through the Phase 3A functions with `stock.manage.products`, screen `/productos` of Phase 3B, CSV and XLSX import `/productos/importar` of Phase 3C) |
 | Ledger | none (the installer refuses this database: "Stock tables but no module ledger") | `private.stock_module_state`, `private.stock_schema_migrations`, plus Access's `private.platform_migrations` |
 
 Access is the core: roles, permissions, `connected_apps`, `user_has_permission()`, the registration
 API (`private.access_register_*`, Access migration `20261221000000`). Stock never creates
-authorization of its own; `register.sql` registers its 8 `stock.*` permissions through that API.
+authorization of its own; `register.sql` registers its 8 `stock.*` permissions through that API, and
+migration `20261227000001` a ninth, `stock.manage.products`, only with the standalone source (fresh
+totals 9/28 and 8/26 permissions/grants; `module.json` → `provides.bySource`).
 
 ## The module
 
@@ -29,11 +31,28 @@ authorization of its own; `register.sql` registers its 8 `stock.*` permissions t
 | `checks/access-contract.sql` | Prerequisites; refuses with SQLSTATE 55000 and names the missing Access migration |
 | `checks/verify.sql`, `security.sql`, `catalog.sql` | Read-only checks |
 | `expected/catalog-{rhino,standalone}.txt` | Catalog fingerprints `stock-db.sh drift` compares against |
+| `maintenance/preview-cleanup.sql` | Run once by an operator, never by the installer: schedules the clean-up of import previews with `pg_cron` |
 
 Installer (`DB_URL=… STOCK_PRODUCT_SOURCE=standalone|rhino [STOCK_APP_URL=…] bash scripts/stock-db.sh <cmd>`):
 `plan`, `check`, `install`, `status`, `verify [--database-only] [--expect-empty]`, `security`,
 `catalog`, `drift`. Only local targets (127.0.0.1/localhost). All but `install` are read-only.
 No default product source: missing value refuses.
+
+## Product administration (Phase 3A)
+
+Contract: `docs/platform/phase-3a-handoff.md`. Migration `20261227000001_stock_product_admin.sql`. Cancelling a
+preview and its clean-up: `20261228000001_stock_product_preview_discard.sql`, `docs/platform/phase-3-fixes-handoff.md`.
+
+- Seven public functions exist everywhere; the private extension, its three tables and the permission
+  only where `private.stock_module_state` says `standalone`. Elsewhere they raise `55000`
+  `{"code": "unsupported"}`. The app asks `stock_product_admin_capabilities()` first.
+- One validation (`private.stock_product_plan`), one writer (`private.stock_product_apply`), one lock
+  (`SHARE ROW EXCLUSIVE` on `public.stock_products`, taken before reading). A new way to change products
+  goes through all three. Never use `private.stock_put_product` for it: it clears metadata.
+- Discarding and confirming a preview meet on its row lock (`FOR UPDATE`); a discarded one is left empty and expired,
+  not deleted, so asking again gets the same answer. Only `private.stock_purge_product_previews` deletes.
+- Refusals carry a JSON object in the error's `DETAIL` (`code`, `errors`); never put metadata there.
+- A change for one product source only: copy that migration's guarded `DO … EXECUTE` block.
 
 ## Integrity rules (never bend them)
 

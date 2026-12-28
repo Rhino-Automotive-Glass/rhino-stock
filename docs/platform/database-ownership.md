@@ -12,6 +12,8 @@ allowed to create, alter or drop the object, and the one whose checks cover it.
 | Everything named `stock*` / `rack*`, `public.product_stock`, `public.enforce_product_stock_permissions()` | **Stock** | `supabase/module/baseline/stock.sql` (Path A) or `supabase/migrations/*` (Path B) | everything |
 | `private.stock_module_state`, `private.stock_schema_migrations` | **Stock** | the installer | written only by `scripts/stock-db.sh` |
 | `public.stock_products`, `private.stock_put_product` | **Stock** (standalone product source) | `products/standalone.sql` | everything |
+| `private.stock_product_previews`, `stock_product_requests`, `stock_product_changes` and the private product administration functions | **Stock** (standalone product source) | migrations `20261227000001` and `20261228000001` (discard, clean-up), only there | everything |
+| The scheduled job `stock-preview-cleanup` and the extension `pg_cron` it needs | the installation's operator | `supabase/module/maintenance/preview-cleanup.sql`, never the installer | nothing at run time |
 | `public.product_codes` and the rest of Rhino Code | Rhino Code | Rhino Code | **read only**, and only inside the Rhino adapter |
 
 ## Schemas

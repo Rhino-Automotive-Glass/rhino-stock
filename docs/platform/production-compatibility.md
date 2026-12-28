@@ -46,6 +46,32 @@ rolled-back transaction on the replay and gets back exactly the 212-fact catalog
 migration (= production today). Undo only together with going back to the previous app version
 (which calls Rhino Code's API again).
 
+## Product administration (`20261227000001`, applied on 2026-12-28)
+
+Phase 3A adds one migration that Rhino also takes, because the app is one code base. On the Rhino
+database it creates ten functions and grants seven of them to `authenticated`: 17 catalog facts (218 →
+235), nothing changed, nothing removed, no table and no permission. All of them answer `unsupported`
+or refuse, administrators included. Products stay Rhino Code's.
+
+1. Production must match `tests/standalone/fixtures/catalog-rhino-before-20261227000001.txt` (218 facts;
+   read-only check as in step 1 above).
+2. The owner applies the file by hand, before merging any app version that calls its functions. The
+   app of today does not call them, so the migration can go first and wait. The app of Phases 3B and 3C calls
+   `stock_product_admin_capabilities()` only from `/productos` and `/api/products` on Rhino, and treats a
+   missing function as "not administered here" (tested, `PHASE-3B-VERIFICATION.md`, `PHASE-3C-VERIFICATION.md`): the order stays, but a
+   mistake in it, or an undo, does not break the other sections.
+3. Undo: the ten `DROP FUNCTION` lines in the header, only with an app version that does not call them.
+   `npm run test:pathb-undo` runs them and gets the 218 facts back, then undoes `20261220000001` too.
+
+### Cancelling an import review (`20261228000001`, applied on 2026-12-28)
+
+It goes right after `20261227000001`, by hand, before the app of Phase 3 merges. On the Rhino database it adds one
+function that refuses everyone, `public.discard_stock_product_preview(uuid)`: 2 facts (235 → 237), nothing changed or
+removed. Before it, the catalog must match `tests/standalone/fixtures/catalog-rhino-before-20261228000001.txt`. Undo:
+the `DROP FUNCTION` line in its header, before those of `20261227000001`. Both were applied at the owner's request with
+`supabase db query --yes --file`; the catalog, read-only, was 218 facts before, 235 after the first and 237 after the second,
+each identical to the replay. [Phase 3 fixes](phase-3-fixes-handoff.md) has the hashes and the order.
+
 ## Compatibility tests
 
 | Test | Proves |
@@ -53,7 +79,7 @@ migration (= production today). Undo only together with going back to the previo
 | `npm run test:db` (replay incl. `20261220000001` + `tests/standalone/db/products_rhino.sql` + Rhino Code's security invariants) | migration applies on the Rhino schema; Rhino adapter; all existing DB rules |
 | `npm run test:api`, `npm run test:e2e` (on the replay) | every route and screen, the search now real (no stub) |
 | `npm run test:equivalence` | the Rhino replay and a Path A install with the `rhino` source have the same Stock catalog (allowlist: module ledger, legacy `service_role` grants) |
-| `npm run test:pathb-undo` | rollback restores the pre-migration catalog |
+| `npm run test:pathb-undo` | rollback restores the catalog from before each of the three migrations |
 
 All Path B tests use `tests/stack`, a local disposable copy built from Rhino Code's schema file and
 synthetic data; no production data is copied anywhere.

@@ -161,7 +161,7 @@ Each has its own Supabase project, Docker volume and ES256 JWT signing key
 | `npm run db:rebuild` | `rebuild` | **Destructive (local only):** empty project → provision → `verify --expect-empty` |
 | `npm run db:seed:test` | `seed` | Optional test fixture: users `<role>@example.test` (+ `norole`), products, areas A/B, racks, one count |
 | `npm run db:stop` | `stop` | Stops that stack only |
-| `npm run test:standalone:db` | `test-db` | Rebuild + fixture + every DB suite + concurrency + security |
+| `npm run test:standalone:db` | `test-db` | Rebuild + fixture + every DB suite + concurrency + security; standalone also the scheduled clean-up of previews (`tests/standalone/preview-cleanup.sh`, about 10 s) |
 | `npm run test:standalone:api` | `test-api` | Rebuild + fixture + the API suite against this environment (app on :3100) |
 | `npm run test:standalone:e2e` | `test-e2e` | Rebuild + fixture + the browser suite against this environment |
 | `npm run test:prereq` | `prereq` | Refusal cases, then a real install |
@@ -171,6 +171,14 @@ Each has its own Supabase project, Docker volume and ES256 JWT signing key
 | `npm run test:integrity [-- customer-a\|customer-b]` | — | 35 migration-integrity cases (`tests/standalone/integrity.sh`); default both customers. `-- --against <rev>` tests an older installer |
 | `npm run test:access-ledger [-- customer-a\|customer-b]` | — | 17 cases for the shared ledger's contract with Access (`tests/standalone/access-ledger.sh`), on temporary copies of Access; default both customers. `-- --against <rev>` tests an older `env.sh` |
 | `npm run test:later-migrations` | — | A synthetic later migration: applied once, refused when edited, removed or malformed |
+| `npm run test:product-upgrade [-- customer-a\|customer-b]` | — | An installation of the Phase 2 release takes `20261227000001` and `20261228000001`: each failing once, resume, repeat, both ledgers, customized grants, imports and reviews in use (`tests/standalone/product-upgrade.sh`); default both customers. Needs the repository's history |
+
+### After installing: one scheduled task (standalone only)
+
+`supabase/module/maintenance/preview-cleanup.sql` schedules the deletion of expired import reviews every 10 minutes.
+The operator runs it once, as the database owner, after `verify`. The installer does not, because it enables the
+extension `pg_cron`. Without it everything works, and expired reviews stay stored until somebody reviews another file.
+Trigger, permissions, checks and recovery: [Phase 3 fixes, "Cleanup"](phase-3-fixes-handoff.md#5-cleanup).
 
 ### The shared ledger in these environments
 
@@ -197,9 +205,10 @@ A clean installation contains no users, products, inventory, areas, racks, label
 
 ## Determinism and idempotency
 
-- Two rebuilds give the same whole-database catalog (Access + Stock + ledgers, 458 facts, same sha256).
+- Two rebuilds give the same whole-database catalog (Access + Stock + ledgers, 522 facts for B, same sha256).
 - `install` on an installed database changes nothing: same catalog, same ledger rows and
-  timestamps, same Access rows (case 26 of `npm run test:integrity`; 8 permissions, 26 grants).
+  timestamps, same Access rows (case 26 of `npm run test:integrity`). Fresh totals: 9 permissions and
+  28 grants (standalone), 8 and 26 (rhino); see [registration](module-registration.md).
 - Access is read from the rhino-access working tree; its commit, the number of uncommitted files, the
   ledger contract (version, file, sha256) and the sha256 of each install-plan file are written to
   `tests/standalone/.state/<env>.access`.

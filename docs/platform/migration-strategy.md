@@ -20,8 +20,12 @@ fingerprint (`npm run test:equivalence`). Allowed differences are listed, with r
    its own wrapping the whole file (the installer strips and re-wraps them to add the ledger row).
 2. It must apply to **both** the Rhino database and a module installation: refer only to Stock objects,
    the Access contract, and the product interface — never to `product_codes` or `stock_products`
-   directly (product changes go into both adapters: `products/*.sql` for Path A and a migration for
-   Rhino).
+   directly. Both adapter files are frozen for installed customers, so a change to one product source
+   is a guarded block in a migration that asks the database which source it has
+   (`private.stock_module_state`; absent on Rhino) and does nothing elsewhere.
+   `20261227000001_stock_product_admin.sql` is the model: functions for everyone that refuse where they
+   do not apply, and the standalone objects and permission inside `DO … EXECUTE`.
+   `20261228000001_stock_product_preview_discard.sql` adds to it the same way, without editing it.
 3. Name new objects with `stock`/`rack`; explicit grants; `SET search_path = ''`; authorization in
    definer functions.
 4. Tests: `tests/db/<feature>.sql`. `npm run test:db` (replay) and `npm run test:standalone:db`
@@ -54,6 +58,7 @@ and verification](standalone-provisioning.md#migration-history-and-verification)
 | Both ledgers, both directions | `checks/verify.sql` (database only) | missing, extra, duplicated, misnamed or wrongly kinded records; one-sided records; checksum or name conflicts with `private.platform_migrations` |
 | Live schema vs expected | `stock-db.sh drift` | any manual change to Stock objects |
 | Path B vs production | read-only catalog (production compatibility, step 1) | drift on Rhino |
+| Upgrade from the previous release | `npm run test:product-upgrade` (Phase 2 → `20261227000001` → `20261228000001`, both sources, each failing once) | a migration that fails half-way, loses customer choices or data, or leaves a ledger behind |
 
 A migration file is immutable once any database applied it: fix mistakes with a new migration. A
 new file must carry a version newer than every applied one; an unapplied file behind an applied one

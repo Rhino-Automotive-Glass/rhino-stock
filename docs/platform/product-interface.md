@@ -41,6 +41,10 @@ Behaviour every adapter must keep:
 Pieces keep their own copy of the code (`stock_pieces.etiquetado`), so labels, counts and history do
 not change when a product is renamed or deactivated.
 
+The interface only reads. Changing products is not part of it: that is an extension of the standalone
+adapter with its own functions and permission ([adapters](product-source-adapters.md)), and
+`search_stock_products` did not change for it.
+
 ## Configuration and failure
 
 The source is chosen once, at install: `STOCK_PRODUCT_SOURCE=standalone|rhino`. There is no default
