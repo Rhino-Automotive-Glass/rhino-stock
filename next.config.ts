@@ -42,6 +42,12 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  experimental: {
+    // What the proxy may hold of a body: 10 MB unless said. The largest one is
+    // a file of products (2 MB, src/app/lib/products/import/limits.ts); what is
+    // over this arrives cut, still too big, and is refused there.
+    proxyClientMaxBodySize: 3_000_000,
+  },
   images: {
     qualities: [75, 90],
     remotePatterns: brandImages,

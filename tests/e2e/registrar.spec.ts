@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { formatPieceNumber } from '../../src/app/lib/pieces/labels.ts'
-import { PRODUCT, asRole, printLabels, resetRacks, sql } from '../api/fixtures.ts'
+import { PRODUCT, asRole, isStandalone, printLabels, resetRacks, sql } from '../api/fixtures.ts'
 import { chooseRack, rackButton, rackPicker, signInAs } from './helpers.ts'
 
 const bar = (page: Page) => page.getByRole('navigation', { name: 'Principal' })
@@ -23,7 +23,8 @@ test('Registrar is part of Racks, and old links land in it', async ({ page, cont
   await signInAs(context, 'super_admin')
   await page.goto('/')
   await page.waitForURL('/racks')
-  await expect(bar(page).getByRole('link')).toHaveText(['Racks', 'Etiquetas QR', 'Inventario', 'Movimientos'])
+  await expect(bar(page).getByRole('link')).toHaveText(
+    ['Racks', 'Etiquetas QR', 'Inventario', ...(isStandalone() ? ['Productos'] : []), 'Movimientos'])
   await expect(bar(page).locator('[aria-current="page"]')).toHaveText(['Racks'])
   await expect(page.getByRole('heading', { name: 'Racks', level: 2 })).toBeVisible()
   await expect(page.getByText('Bienvenido')).toBeVisible()
