@@ -161,7 +161,7 @@ Each has its own Supabase project, Docker volume and ES256 JWT signing key
 | `npm run db:rebuild` | `rebuild` | **Destructive (local only):** empty project → provision → `verify --expect-empty` |
 | `npm run db:seed:test` | `seed` | Optional test fixture: users `<role>@example.test` (+ `norole`), products, areas A/B, racks, one count |
 | `npm run db:stop` | `stop` | Stops that stack only |
-| `npm run test:standalone:db` | `test-db` | Rebuild + fixture + every DB suite + concurrency + security; standalone also the scheduled clean-up of previews (`tests/standalone/preview-cleanup.sh`, about 10 s) |
+| `npm run test:standalone:db` | `test-db` | Rebuild + fixture + every DB suite + concurrency + security; standalone also the scheduled clean-up of previews (`tests/standalone/preview-cleanup.sh`, about 10 s); the operator's check before activation (`tests/standalone/activation.sh`) |
 | `npm run test:standalone:api` | `test-api` | Rebuild + fixture + the API suite against this environment (app on :3100) |
 | `npm run test:standalone:e2e` | `test-e2e` | Rebuild + fixture + the browser suite against this environment |
 | `npm run test:prereq` | `prereq` | Refusal cases, then a real install |
@@ -172,6 +172,12 @@ Each has its own Supabase project, Docker volume and ES256 JWT signing key
 | `npm run test:access-ledger [-- customer-a\|customer-b]` | — | 17 cases for the shared ledger's contract with Access (`tests/standalone/access-ledger.sh`), on temporary copies of Access; default both customers. `-- --against <rev>` tests an older `env.sh` |
 | `npm run test:later-migrations` | — | A synthetic later migration: applied once, refused when edited, removed or malformed |
 | `npm run test:product-upgrade [-- customer-a\|customer-b]` | — | An installation of the Phase 2 release takes `20261227000001` and `20261228000001`: each failing once, resume, repeat, both ledgers, customized grants, imports and reviews in use (`tests/standalone/product-upgrade.sh`); default both customers. Needs the repository's history |
+| `npm run test:view-upgrade [-- customer-a\|customer-b]` | — | An installation of the Phase 3 release, in use, takes `20261228000002`: what a denied person read before, a failure that leaves nothing, the retry, both ledgers, grants and denials, a repeat (`tests/standalone/view-upgrade.sh`); default both customers. Needs the repository's history |
+
+### After installing: is it ready?
+
+`supabase/module/checks/activation.sql` compares the installation with what the operator says it should be:
+[Activation readiness](../deployment/activation-readiness.md).
 
 ### After installing: one scheduled task (standalone only)
 

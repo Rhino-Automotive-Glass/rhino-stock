@@ -15,6 +15,7 @@ Code's `security-invariants.sql` (`npm run test:db`).
 | No reliance on legacy default privileges | every Stock grant is explicit; the baseline revokes Supabase's defaults; `service_role` gets nothing | security.sql "no service_role privileges"; equivalence allowlist documents the Rhino difference |
 | Pieces writable only through RPCs | no `INSERT/UPDATE/DELETE` for `authenticated` on `stock_pieces`, `stock_piece_events`, `private.*` | security.sql; registration.sql "no direct piece writes" |
 | Blind counts | `product_stock` count/actor columns not selectable; reads through `stock_manual_counts()` which masks the other person's count; `contado_por_2` not writable; first/second counter checked by trigger | security.sql; `tests/db/integrity.sql`, `stock_pieces.sql` |
+| Seeing the inventory | every read policy of pieces, history, counts, areas and racks asks for `stock.view.inventory` as Access resolves it, and a role; functions answer without inventory to who may not see it. [Below](#seeing-the-inventory) | security.sql §10; `tests/db/inventory_view.sql`, `tests/standalone/db/view-denial.sql`; `tests/api/inventory-view.test.ts`, `tests/e2e/inventory-view.spec.ts`; isolation |
 | `SECURITY DEFINER` functions authorize themselves | each public definer function calls `private.stock_actor(action, resource)` (→ `user_has_permission`) or `private.stock_check_product_reader()` or checks `auth.uid()` | security.sql "public Stock definer functions contain an authorization call" |
 | Pinned `search_path` | every Stock function `SET search_path = ''`, schema-qualified names | security.sql |
 | `private` hidden | no `USAGE` on schema `private` for API roles; no private function executable by them | security.sql |
@@ -28,6 +29,46 @@ Code's `security-invariants.sql` (`npm run test:db`).
 | Cancelling withdraws a review for real | `discard_stock_product_preview` has the same checks as confirming, acts only on the caller's own preview, and waits for a confirmation of the same preview on its row: one of the two wins. Another person's, an unknown and a cleaned-up preview get the same refusal | security.sql §8b; `tests/standalone/db/product_preview_discard.sql`, `product-concurrency.sh`, `product-rpc.test.ts`; `tests/api/product-import.test.ts` |
 | Import previews do not stay | erased when cancelled; expired ones deleted by `private.stock_purge_product_previews`, owner only, at most 10,000 per call, never a live one, an answer or the change record | `product_preview_discard.sql`, `tests/standalone/preview-cleanup.sh` |
 | Changes to products attributable | one owner-only row per changed product in `private.stock_product_changes`: person, time, operation, changed fields, request and preview | security.sql §6; product_admin.sql |
+
+## Seeing the inventory
+
+Since `20261228000002` (Phase 4A). **May see it** below means: a role in Access (hierarchy level 10 or more) **and**
+`user_has_permission('stock', 'view', 'inventory')`, that is, role grants and individual grants less individual denials. A denial
+wins for every role, super admin included, and no other permission gives it back. Without a role nobody sees it, as before,
+even with an individual grant.
+
+| Surface | Who |
+|---|---|
+| `stock_pieces`, `stock_piece_events` and the views over them: `stock_piece_counts`, `stock_hand_pieces`, `stock_hands`, `stock_movement_places`, `stock_movement_people` | May see it. The views run with the reader's rights, so rows, totals and `count=exact` follow |
+| Manual counts, `stock_manual_counts()` | May see it; the other person's count only with `approve`, as before |
+| `product_stock` (`id`, `updated_at`), and so changing, confirming or deleting a count | May see it, and the permission of the action. Adding one: only `create` |
+| `stock_areas`, `stock_racks` (names) | May see it, or `scan.inventory`, or `manage.racks`: both have to choose a rack. Never what is in it |
+| Actions: scan in, pick up, put down, scan out, register, print, reprint, correct, cancel | Only the permission of each one, as before. To who may not see it they answer the number and the result; the rest is null |
+| `stock_own_hand()` | `scan.inventory` and a role: the numbers in one's own hand, nothing else |
+| `stock_labels_to_print()` | `print.labels` and a role: number, product, date and batch of the labels that this person printed or reprinted: what the sticker says |
+| `search_stock_products()`, `/api/inventory/search` | `create`, `adjust` or `print`, as before. It is the catalog, not the inventory |
+| Product administration (standalone) | `manage.products`, as before. It gives no inventory, nor needs it |
+| `GET /api/inventory`, `/api/pieces/<n>`, `/api/racks/<id>` | May see it (racks: and `scan` or `manage.racks`). 403 otherwise, the same for a number that exists and one that does not; `Cache-Control: private, no-store` |
+| `/movimientos` and its CSV | `approve` and may see it. The link is checked on every download |
+| `/lista-inventario` | May see it |
+| `/racks`, `/etiquetas` | `scan` or `manage.racks`; `print`. Contents, totals, lists and searches only for who may see it; the rest works by number |
+| `/p/<n>`, what a QR code opens | Anybody signed in opens it. Who may not see it gets the number that the address already had, the same for any number, and with `print` its actions |
+| `/api/access` | Signed in: whose session it is and these two permissions, for a page that is open |
+
+**When the answer is not known** (Access's functions fail), nothing is shown: 503 and "No se pudo comprobar tu permiso", never
+"your account cannot" and never an empty list.
+
+**A page that is already open** (`src/components/access/InventoryGuard.tsx`). Leaving the tab hides its inventory at once; coming back,
+with Back too, asks `/api/access` before showing it. If the permission changed, the server makes the page again; restored, it is
+back without signing in. Without a connection it stays hidden and is not lost.
+
+Limits, on purpose:
+
+- What a browser already received stays in its memory until the page is made again. A tab that stays in front, untouched, shows what
+  it had until the next request; nothing is asked on a timer.
+- The page of labels to print does not hide when it is left, because printing leaves it too and the paper would come out blank.
+- A scan answers one result for each number that the person sends (`already out`, `in another rack`), as the action needs.
+- A reprint gives the label's product, because it is on the sticker. It is recorded with the person and the time.
 
 ## What changed in Phase 1B
 

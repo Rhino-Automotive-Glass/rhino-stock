@@ -12,6 +12,20 @@ The bar under the header has the sections you can use: **Racks**, **Etiquetas QR
 **Movimientos**, and **Productos** where the company keeps its own catalog (see below). If you are carrying pieces, the header shows **En mano: N** on every page; tap it to go
 to Mover.
 
+### If your account cannot see the inventory
+
+An administrator can take away the permission to see the inventory and leave the others. Then **Inventario** and
+**Movimientos** are not in the bar, and no screen says what a piece is, where it is or how many there are. It is said as
+"Tu cuenta no puede ver el inventario": it does not mean that the warehouse is empty. What you do have still works, by number:
+
+- **Racks:** the map has the racks without their contents. Choose one to add pieces, or to put down the ones in your hand. To pick
+  a piece up, scan it. A rack can be renamed, but not deleted: that needs seeing that it is empty.
+- **Etiquetas QR:** print new labels as always. To reprint, correct or cancel one, type its number and tap **"Abrir"**.
+- **A QR code** opens a page with the number only.
+
+It takes effect without signing in again, and so does giving it back: go to another tab and return, or reload. If the screen says
+**"No se pudo comprobar tu acceso al inventario"**, the connection failed and nobody took anything away: tap **"Reintentar"**.
+
 ## Racks: the warehouse map
 
 **Racks** shows every area with its racks, and how many labelled pieces each rack holds.

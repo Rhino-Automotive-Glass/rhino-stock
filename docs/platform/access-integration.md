@@ -63,15 +63,12 @@ can do nothing — unless an administrator grants them an individual permission,
 `tests/standalone/db/registration.sql`, `tests/standalone/db/view-denial.sql`, the API suite (`norole`
 gets 403 on product search), `src/app/lib/auth/role.test.ts` and `tests/e2e/identity.readonly.spec.ts`.
 
-### An explicit denial of `stock.view.inventory` (open policy decision)
+### An explicit denial of `stock.view.inventory`
 
-Access resolves a per-user denial, so `user_has_permission('stock', 'view', 'inventory')` is false for
-that person. Stock's read policies check only the role level (`current_user_hierarchy_level() >= 10`),
-so a person **with a role** and that denial still reads the customer's inventory, pieces and piece
-history, inside that customer's own database only. Recorded as it is in
-`tests/standalone/db/view-denial.sql`; nothing was changed. Whether the denial must hide the
-inventory is the owner's decision; changing it needs a new reviewed migration of the read policies
-(and the assertions marked CURRENT POLICY in that test flip).
+Since `20261228000002` (Phase 4A) Stock asks Access, in the database, for `stock.view.inventory` on every read of the
+inventory, together with a role. A denial hides it from any role. Until then the read policies asked only for the role
+level, and a person with a role and a denial read everything in that customer's database. Surfaces, and what such a
+person can still do: [Seeing the inventory](security-model.md#seeing-the-inventory).
 
 ## Failure when prerequisites are missing
 
