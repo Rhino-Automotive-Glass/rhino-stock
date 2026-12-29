@@ -5,7 +5,8 @@
 # cancellation of import reviews, 20261228000001_stock_product_preview_discard.sql.
 # For both product sources: failed upgrade, resume, repeat, both ledgers, an
 # administrator's own grants and denials, and existing products, labels and
-# history. Then the same from in between: an installation that has the first
+# history. What this release has after those two goes in behind them (its own
+# suite: view-upgrade.sh). Then the same from in between: an installation that has the first
 # one, in use, with imports done and reviews open, and takes the second.
 #
 #   bash tests/standalone/product-upgrade.sh [customer-a|customer-b]   (default: both)
@@ -18,6 +19,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 PHASE2=7279eea
 file=20261227000001_stock_product_admin.sql
 discard=20261228000001_stock_product_preview_discard.sql
+view=20261228000002_stock_inventory_view_permission.sql
+PHASE3=f6c8d93 # the release that ends with $discard
 
 [ $# -gt 0 ] || { bash "$0" customer-b; exec bash "$0" customer-a; }
 customer="$1"
@@ -97,13 +100,13 @@ S new status && grep -q '20261227000001' "$work/log" && grep -q '20261228000001'
 say "PASS failed upgrade: nothing changed, the previous release still verifies, the pending steps are reported"
 
 S new install || fail "resuming: $(cat "$work/log")"
-grep -q '2 pending migration(s) applied' "$work/log" || fail "the migrations were not applied"
+grep -q '3 pending migration(s) applied' "$work/log" || fail "the migrations were not applied"
 complete() { # this release, whole: objects, catalog, security, and both files in both ledgers
   S new verify || fail "$1: $(cat "$work/log")"
   S new drift || fail "$1: the catalog is not the expected one: $(cat "$work/log")"
   S new security || fail "$1: security: $(cat "$work/log")"
   local f
-  for f in "$file" "$discard"; do
+  for f in "$file" "$discard" "$view"; do
     is "$1: both ledgers" "$(q -c "SELECT (s.sha256 = p.checksum) || ' ' || s.sha256 || ' ' || p.name FROM private.stock_schema_migrations s
       JOIN private.platform_migrations p ON p.module = 'stock' AND p.version = s.version WHERE s.version = '${f%%_*}'")" \
       "true $(shasum -a 256 "supabase/migrations/$f" | cut -d' ' -f1) $f"
@@ -117,9 +120,11 @@ if [ "$src" = standalone ]; then
 else
   is "own choices kept, nothing added" "$(config)" "$before_config"
   is "eight permissions" "$(totals)" 8/26
-  is "no Stock object went away" "$(comm -23 <(sort <<<"$before_catalog") <(catalog | sort))" ""
+  # Function bodies and read policies are replaced, under the names that drift checks.
+  same() { grep -v '^policy ' | sed 's/ body_md5=.*//' | sort; }
+  is "no Stock object went away" "$(comm -23 <(same <<<"$before_catalog") <(catalog | same))" ""
 fi
-say "PASS resumed: both applied once, in both ledgers, verified, no drift, customer data and choices kept ($(totals))"
+say "PASS resumed: all applied once, in both ledgers, verified, no drift, customer data and choices kept ($(totals))"
 
 after="$(everything)"
 S new install || fail "repeat: $(cat "$work/log")"
@@ -158,7 +163,7 @@ phase2
 ! S half install || fail "the failing second migration was accepted"
 grep -q 'rolled back with its ledger records' "$work/log" || fail "the failure does not say what happened: $(cat "$work/log")"
 is "the first one stays" "$(q -c "SELECT string_agg(version, ' ' ORDER BY version) FROM private.stock_schema_migrations WHERE kind = 'migration'")" 20261227000001
-is "the catalog of the first one" "$(catalog)" "$(grep -vE 'discard_stock_product_preview|stock_product_admin_discard|stock_purge_product_previews|stock_product_changes_preview_idx' "supabase/module/expected/catalog-$src.txt")"
+is "the catalog of the first one" "$(catalog)" "$(git show "$PHASE3:supabase/module/expected/catalog-$src.txt" | grep -vE 'discard_stock_product_preview|stock_product_admin_discard|stock_purge_product_previews|stock_product_changes_preview_idx')"
 history || fail "in between, the new release's history check does not pass"
 ! q -f supabase/module/checks/verify.sql >/dev/null 2>&1 || fail "the new release's full check passed without its second migration"
 S new status && grep -q '20261228000001' "$work/log" || fail "the pending step is not reported: $(cat "$work/log")"
@@ -180,7 +185,7 @@ before_business="$(business)"; before_config="$(config)"
 say "PASS stopped in between: the first migration is in, whole and in use; the second left nothing"
 
 S new install || fail "resuming in between: $(cat "$work/log")"
-grep -q '1 pending migration(s) applied' "$work/log" || fail "the second migration was not applied, alone"
+grep -q '2 pending migration(s) applied' "$work/log" || fail "the second migration and the one behind it were not applied"
 complete "after the second migration"
 is "customer data after the second migration" "$(business)" "$before_business"
 is "own choices after the second migration" "$(config)" "$before_config"
@@ -199,7 +204,7 @@ fi
 after="$(everything)"
 S new install || fail "repeat: $(cat "$work/log")"
 is "a repeated install" "$(everything)" "$after"
-say "PASS resumed in between: the second one applied alone, no drift, and what was in use goes on"
+say "PASS resumed in between: the rest applied, no drift, and what was in use goes on"
 
 bash tests/standalone/env.sh rebuild "$customer" > "$work/log" 2>&1 || { cat "$work/log" >&2; fail "the final rebuild failed"; }
 say "rebuilt clean with this checkout"

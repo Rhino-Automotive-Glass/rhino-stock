@@ -30,6 +30,7 @@
     "test:integration": "bash tests/standalone/isolation/run.sh",
     "test:pathb-undo": "bash tests/standalone/pathb-undo.sh",
     "test:product-upgrade": "bash tests/standalone/product-upgrade.sh",
+    "test:view-upgrade": "bash tests/standalone/view-upgrade.sh",
     "test:later-migrations": "bash tests/standalone/later-migrations.sh",
     "test:integrity": "bash tests/standalone/integrity.sh",
     "test:access-ledger": "bash tests/standalone/access-ledger.sh"

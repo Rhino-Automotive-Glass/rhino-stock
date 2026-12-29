@@ -319,7 +319,7 @@ case "$cmd" in
     DB_URL="$DB" bash scripts/stock-db.sh verify --expect-empty
     q -1 -f tests/standalone/fixtures/test-data.sql
     for suite in tests/db/stock_pieces tests/db/stock_racks tests/db/label_corrections tests/db/move_pieces \
-                 tests/db/integrity tests/db/movement_review tests/standalone/db/registration \
+                 tests/db/integrity tests/db/movement_review tests/db/inventory_view tests/standalone/db/registration \
                  "tests/standalone/db/products_$source_" tests/standalone/db/view-denial; do
       q -o /dev/null -f "$suite.sql"
       say "PASS $suite.sql"
@@ -347,6 +347,7 @@ case "$cmd" in
         && [ "$(q -At -c "SELECT to_regclass('cron.job') IS NULL")" = t ] || die "the cleanup of reviews must refuse this product source: $(cat "$state_dir/cleanup.log")"
       say "PASS the cleanup of reviews is refused: there are none in this product source"
     fi
+    DB_URL="$DB" bash tests/standalone/activation.sh "$source_" "$(q -At -c "SELECT url FROM public.connected_apps WHERE key = 'stock'")"
     say "All database checks passed ($source_ product source)."
     ;;
   load)

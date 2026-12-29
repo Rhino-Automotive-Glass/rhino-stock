@@ -136,6 +136,43 @@ BEGIN
       OR p.prosrc ~* 'rhinoautoglass');
   IF found IS NOT NULL THEN problems := problems || ('Stock functions with hard-coded ids or domains: ' || found); END IF;
 
+  -- 10. Seeing the inventory needs stock.view.inventory (20261228000002). In the
+  -- policies: a role and the permission, both, and no other way in. The list of
+  -- areas and racks has two more, and only those: scan, and manage racks.
+  SELECT string_agg(format('%s: %s', p.tablename, p.policyname), ', ' ORDER BY 1) INTO found
+  FROM pg_catalog.pg_policies p
+  WHERE p.schemaname = 'public' AND p.cmd IN ('SELECT', 'ALL')
+    AND p.tablename IN ('product_stock', 'stock_pieces', 'stock_piece_events', 'stock_areas', 'stock_racks')
+    AND NOT CASE
+      WHEN p.cmd = 'ALL' THEN p.tablename IN ('stock_areas', 'stock_racks')
+        AND p.qual ~ 'user_has_permission\(''stock''::text, ''manage''::text, ''racks''::text\)' AND p.qual !~ '\mOR\M'
+      ELSE p.permissive = 'PERMISSIVE' AND p.roles = '{authenticated}'
+        AND p.qual ~ 'current_user_hierarchy_level\(\)[^>]*>= 10\) AND '
+        AND p.qual ~ 'user_has_permission\(''stock''::text, ''view''::text, ''inventory''::text\)'
+        AND (p.qual !~ '\mOR\M' OR p.tablename IN ('stock_areas', 'stock_racks')
+          AND p.qual ~ '\mOR\M[^|]*''scan''::text, ''inventory''::text\)[^|]*$'
+          AND pg_catalog.regexp_count(p.qual, '\mOR\M') = 1)
+    END;
+  IF found IS NOT NULL THEN problems := problems || ('Inventory policies that do not ask for stock.view.inventory: ' || found); END IF;
+  SELECT string_agg(t, ', ') INTO found
+  FROM unnest(ARRAY['product_stock', 'stock_pieces', 'stock_piece_events', 'stock_areas', 'stock_racks']) t
+  WHERE (SELECT count(*) FROM pg_catalog.pg_policies p
+         WHERE p.schemaname = 'public' AND p.tablename = t AND p.cmd = 'SELECT') <> 1;
+  IF found IS NOT NULL THEN problems := problems || ('Inventory tables without exactly one read policy: ' || found); END IF;
+
+  -- 10b. A function that runs as the owner skips those policies: each one that
+  -- a signed-in person can call and that reads a piece, its history or a count
+  -- asks for itself what it may answer. The two reads that need no view name the
+  -- caller instead.
+  SELECT string_agg(p.oid::regprocedure::text, ', ' ORDER BY 1) INTO found
+  FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public' AND p.prosecdef AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
+    AND p.prosrc ~ 'public\.(stock_pieces|stock_piece_events|product_stock|stock_piece_counts|stock_hand_pieces|stock_hands|stock_movement_(places|people))\M'
+    AND NOT (p.prosrc ~ 'private\.(stock_can_view\(\)|stock_scan_answer\(|stock_label_answer\()'
+      OR p.oid = to_regprocedure('public.stock_own_hand()') AND p.prosrc ~ 'holder = v_actor'
+      OR p.oid = to_regprocedure('public.stock_labels_to_print(uuid,bigint)') AND p.prosrc ~ 'actor = v_actor');
+  IF found IS NOT NULL THEN problems := problems || ('Functions that answer with inventory without asking for stock.view.inventory: ' || found); END IF;
+
   IF cardinality(problems) > 0 THEN
     RAISE EXCEPTION 'Security invariants failed'
       USING DETAIL = array_to_string(problems, E'\n');

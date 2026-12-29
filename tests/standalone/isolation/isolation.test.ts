@@ -264,6 +264,39 @@ if (PHASE === 'both') {
     assert.ok(!(await pageB.text()).includes('RQ00003GT'))
   })
 
+  test('taking the inventory away from a person in A changes nothing for the same person in B', async () => {
+    const people = ['viewer', 'super_admin'] as const
+    const jars = await Promise.all((['a', 'b'] as const).flatMap((c) => people.map(async (role) => ({ c, role, cookie: await cookies(c, role) }))))
+    // Piece 1, the counts, and what the piece page and the list say, with the sessions that are already open.
+    const seen = (which: Customer) => Promise.all(jars.filter(({ c }) => c === which).map(async ({ c, role, cookie }) => {
+      const [piece, counts, page, list, access] = await Promise.all(
+        ['/api/pieces/1', '/api/inventory', '/p/1', '/lista-inventario', '/api/access'].map((path) => call(c, cookie, path)))
+      const products = (html: string) => ['RQ00003GT', 'RS00170GT'].filter((code) => html.includes(code)).join()
+      return [role, piece.status, counts.status, products(await page.text()), products(await list.text()), (await access.json()).can_view].join(' ')
+    }))
+    const rows = (c: Customer) => sql(c, `SELECT md5(concat(
+      (SELECT string_agg(to_jsonb(t)::text, '' ORDER BY id) FROM public.stock_pieces t),
+      (SELECT string_agg(to_jsonb(t)::text, '' ORDER BY id) FROM public.stock_piece_events t),
+      (SELECT string_agg(to_jsonb(t)::text, '' ORDER BY id) FROM public.product_stock t),
+      (SELECT string_agg(to_jsonb(t)::text, '' ORDER BY id) FROM public.user_permissions t)))`)
+    const [allowedA, allowedB, rowsA, rowsB] = [await seen('a'), await seen('b'), rows('a'), rows('b')]
+    assert.ok(allowedA.every((line) => line.includes(' 200 200 RQ00003GT')), allowedA.join(' / '))
+    assert.ok(allowedB.every((line) => line.includes(' 200 200 RS00170GT')), allowedB.join(' / '))
+
+    sql('a', `INSERT INTO public.user_permissions (user_id, permission_id, granted)
+      SELECT u.id, p.id, false FROM auth.users u, public.permissions p
+      WHERE u.email IN ('viewer@example.test', 'super_admin@example.test') AND p.app = 'stock' AND p.action = 'view' AND p.resource = 'inventory'`)
+    try {
+      assert.deepEqual(await seen('a'), people.map((role) => `${role} 403 403   false`), 'A: refused at once')
+      assert.deepEqual(await seen('b'), allowedB, 'B: the same as before')
+      assert.equal(rows('b'), rowsB, 'B: not a row')
+    } finally {
+      sql('a', `DELETE FROM public.user_permissions up USING public.permissions p WHERE up.permission_id = p.id AND p.action = 'view'`)
+    }
+    assert.deepEqual(await seen('a'), allowedA, 'A: back, with the same sessions')
+    assert.equal(rows('a'), rowsA)
+  })
+
   test('a person without a role is shown as such in both, never as a viewer', async () => {
     for (const c of ['a', 'b'] as const) {
       const html = await (await call(c, await cookies(c, 'norole'), '/lista-inventario')).text()

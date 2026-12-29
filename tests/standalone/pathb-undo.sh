@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Path B rollback check: on the Rhino replay (tests/stack, loaded by
-# tests/db/run.sh --load), runs the undo written in the header of each
-# migration since the product interface, newest first, inside a transaction
-# that is rolled back, and compares the Stock catalog after each with the one
-# from before it:
+# tests/db/run.sh --load), runs the documented undo of each migration since the
+# product interface, newest first, inside a transaction that is rolled back,
+# and compares the Stock catalog after each with the one from before it. The
+# undo is the one in the migration's header, or the file that the header names:
+#   20261228000002_stock_inventory_view_permission.sql  fixtures/catalog-rhino-before-20261228000002.txt
+#     the replay through 20261228000001 (237 facts); docs/platform/undo/20261228000002.sql
 #   20261228000001_stock_product_preview_discard.sql  fixtures/catalog-rhino-before-20261228000001.txt
 #     the replay through 20261227000001 (235 facts)
 #   20261227000001_stock_product_admin.sql      fixtures/catalog-rhino-before-20261227000001.txt
@@ -32,10 +34,19 @@ drops() { # drops <file> <how many>
   [ "$(grep -c . <<<"$lines")" = "$2" ] || { echo "[pathb-undo] FAIL: expected $2 DROP line(s) of the undo in the header of $1" >&2; return 1; }
   echo "$lines"
 }
+view_undo=docs/platform/undo/20261228000002.sql
+grep -qF -- "$view_undo" supabase/migrations/20261228000002_stock_inventory_view_permission.sql \
+  || { echo "[pathb-undo] FAIL: the header of 20261228000002 does not name $view_undo" >&2; exit 1; }
+[ "$(grep -cE '^(BEGIN|COMMIT);$' "$view_undo")" = 2 ] || { echo "[pathb-undo] FAIL: $view_undo is not one transaction" >&2; exit 1; }
 undo_discard="$(drops 20261228000001_stock_product_preview_discard.sql 1)"
 undo_admin="$(drops 20261227000001_stock_product_admin.sql 10)"
 {
   echo 'BEGIN;'
+  echo '\o /dev/null'
+  grep -vE '^(BEGIN|COMMIT);$' "$view_undo"
+  echo '\o'
+  cat supabase/module/checks/catalog.sql
+  echo "\\echo ---"
   echo "$undo_discard"
   cat supabase/module/checks/catalog.sql
   echo "\\echo ---"
@@ -57,8 +68,8 @@ SQL
   echo 'ROLLBACK;'
 } | PGOPTIONS='-c client_min_messages=warning' psql "$DB" -X -q -At -v ON_ERROR_STOP=1 -v scope=stock > "$out/all.txt"
 part() { awk -v n="$1" '$0 == "---" { i++; next } i == n' "$out/all.txt" > "$out/after-$2.txt"; }
-part 0 20261228000001; part 1 20261227000001; part 2 20261220000001
-for v in 20261228000001 20261227000001 20261220000001; do
+part 0 20261228000002; part 1 20261228000001; part 2 20261227000001; part 3 20261220000001
+for v in 20261228000002 20261228000001 20261227000001 20261220000001; do
   diff -u "tests/standalone/fixtures/catalog-rhino-before-$v.txt" "$out/after-$v.txt"
   echo "[pathb-undo] PASS: the documented undo gives back the catalog from before $v ($(wc -l < "$out/after-$v.txt" | tr -d ' ') facts); rolled back"
 done
