@@ -2,8 +2,12 @@ import { createClient } from '@/app/lib/supabase/server'
 import { getCurrentUser } from '@/app/lib/auth/user'
 import type { InventoryItem } from '@/types/inventory'
 import { hideOtherCounts } from '@/app/lib/inventory/counts'
-import { badRequest, databaseError, forbidden, notFound, unauthorized } from '@/app/lib/inventory/responses'
+import { badRequest, databaseError, forbidden, notFound, refuseInventory, unauthorized } from '@/app/lib/inventory/responses'
 import { NextRequest, NextResponse } from 'next/server'
+
+// A change is made on the row that the person saw, and the database neither
+// changes nor deletes a row that they may not see.
+const NEEDS_VIEW = 'Para cambiar, confirmar o eliminar un conteo tu cuenta también tiene que poder ver el inventario'
 
 export async function PATCH(
   request: NextRequest,
@@ -12,11 +16,14 @@ export async function PATCH(
   try {
     const { id } = await params;
     const supabase = await createClient()
-    const { email: currentUser, userId, permissions } = await getCurrentUser(supabase)
+    const user = await getCurrentUser(supabase)
+    const { email: currentUser, userId, permissions } = user
     const { canAdjust, canConfirm } = permissions
 
     if (!userId) return unauthorized()
     if (!canAdjust && !canConfirm) return forbidden()
+    const refused = refuseInventory(user, NEEDS_VIEW)
+    if (refused) return refused
 
     const body = await request.json()
     const { etiquetado, ubicacion, unidades, unidades_2, confirmado_por } = body
@@ -114,10 +121,12 @@ export async function DELETE(
   try {
     const { id } = await params;
     const supabase = await createClient()
-    const { userId, permissions } = await getCurrentUser(supabase)
+    const user = await getCurrentUser(supabase)
 
-    if (!userId) return unauthorized()
-    if (!permissions.canDelete) return forbidden()
+    if (!user.userId) return unauthorized()
+    if (!user.permissions.canDelete) return forbidden()
+    const refused = refuseInventory(user, NEEDS_VIEW)
+    if (refused) return refused
 
     // Without select() a delete that matches no row still looks successful
     const { data, error } = await supabase

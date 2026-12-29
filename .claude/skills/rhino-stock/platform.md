@@ -30,6 +30,7 @@ totals 9/28 and 8/26 permissions/grants; `module.json` → `provides.bySource`).
 | `register.sql` | Permissions + launcher entry through Access's API. Create-only; the only file allowed to change after install (install refreshes it) |
 | `checks/access-contract.sql` | Prerequisites; refuses with SQLSTATE 55000 and names the missing Access migration |
 | `checks/verify.sql`, `security.sql`, `catalog.sql` | Read-only checks |
+| `checks/activation.sql`, `inventory-viewers.sql` | The operator's read-only checks before activation, and who does not see the inventory (`docs/deployment/activation-readiness.md`) |
 | `expected/catalog-{rhino,standalone}.txt` | Catalog fingerprints `stock-db.sh drift` compares against |
 | `maintenance/preview-cleanup.sql` | Run once by an operator, never by the installer: schedules the clean-up of import previews with `pg_cron` |
 

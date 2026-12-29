@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import type { PickUpResponse, PickUpResult, ScanInResponse } from '@/types/pieces'
 import {
   describeAlert, describeEvent, describePickUp, describeScan, describeStatus, formatDate, formatDateTime,
+  withoutDetails, withoutPickUpDetails,
 } from './text.ts'
 
 test('dates are those of Mexico, not of the server', () => {
@@ -113,4 +114,44 @@ test('a pick-up says where the piece came from, or why it stayed', () => {
     { tone: 'alert', text: '⚠ No. 000123 está en la mano de juan@example.test' })
   assert.deepEqual(describePickUp({ scanId: 's', pieceId: 123, rack: 'mano', state: 'retrying', message: 'Sin conexión' }),
     { tone: 'error', text: 'No. 000123 No guardado. Sin conexión, se reintentará solo' })
+})
+
+test('without the permission to see the inventory, the answers say what happened and nothing about the piece', () => {
+  // As the database answers then: the result, and null in the rest.
+  const none = { piece: null, last: null }
+  const title = (result: ScanInResponse['result']) => describeAlert(123, { result, ...none })
+  assert.deepEqual(title('duplicate_same_rack'), { title: 'No. 000123 ya está en este rack', detail: null })
+  assert.deepEqual(title('duplicate_other_rack'), { title: 'No. 000123 ya está en otro rack', detail: null })
+  assert.deepEqual(title('already_out'), { title: 'No. 000123 ya salió del stock', detail: null })
+  assert.deepEqual(title('cancelled'), { title: 'La etiqueta No. 000123 está cancelada', detail: null })
+  assert.equal(describeScan({ ...scan, state: 'done', response: { result: 'added', ...none } }).text, '✓ No. 000123 en A14')
+  assert.equal(describeScan({ ...scan, state: 'done', response: { result: 'moved', ...none } }).text, '✓ No. 000123 movida a A14')
+
+  const pickUp = (result: PickUpResult) =>
+    describePickUp({
+      scanId: 's', pieceId: 123, rack: 'A14', state: 'done',
+      response: { pieces: [{ id: 123, result, etiquetado: null, rack: null, mano: null }] },
+    }).text
+  const results: PickUpResult[] = [
+    'picked_up', 'taken', 'in_your_hand', 'changed_rack', 'held_by_other', 'not_in_stock', 'already_out', 'cancelled', 'unknown',
+  ]
+  for (const result of results) {
+    assert.match(pickUp(result), /No\. 000123/, result)
+    assert.doesNotMatch(pickUp(result), /null|undefined|: está en| {2}/, result)
+  }
+})
+
+test('an answer that was whole loses the same when the permission is taken away', () => {
+  const done = { ...scan, state: 'done', response: { result: 'duplicate_other_rack', piece, last } } as const
+  assert.deepEqual(withoutDetails(done).response, { result: 'duplicate_other_rack', piece: null, last: null })
+  assert.equal(done.response.piece, piece, 'the queue keeps its own')
+  const waiting = { ...scan, state: 'saving' } as const
+  assert.equal(withoutDetails(waiting), waiting)
+  assert.deepEqual(
+    withoutPickUpDetails({
+      ...scan, state: 'done',
+      response: { pieces: [{ id: 123, result: 'taken', etiquetado: 'RQ00003GT', rack: 'A14', mano: 'ana@example.test' }] },
+    }).response,
+    { pieces: [{ id: 123, result: 'taken', etiquetado: null, rack: null, mano: null }] }
+  )
 })

@@ -99,7 +99,9 @@
       "public.set_stock_product_active(uuid, uuid, text, boolean)",
       "public.preview_stock_product_batch(jsonb)",
       "public.confirm_stock_product_batch(uuid, uuid, text)",
-      "public.discard_stock_product_preview(uuid)"
+      "public.discard_stock_product_preview(uuid)",
+      "public.stock_own_hand()",
+      "public.stock_labels_to_print(uuid, bigint)"
     ],
     "productInterface": [
       "private.stock_product(uuid)",
@@ -168,6 +170,8 @@
     "verify": "checks/verify.sql",
     "security": "checks/security.sql",
     "catalog": "checks/catalog.sql",
+    "activation": "checks/activation.sql",
+    "inventoryViewers": "checks/inventory-viewers.sql",
     "expectedCatalog": {
       "standalone": "expected/catalog-standalone.txt",
       "rhino": "expected/catalog-rhino.txt"

@@ -71,7 +71,6 @@ Classifications:
 | Item | Why it is a candidate | Why it stays now |
 |---|---|---|
 | `service_role` grants on Stock objects in the Rhino database (15 facts) | Supabase default privileges; Stock never uses `service_role` | Production compatibility; removing them is a production change (not in scope) |
-| Read policies on `current_user_hierarchy_level() >= 10` instead of `stock.view.inventory` | Equivalent only while every role holds `view` (Access hand-off, open point) | Behaviour change; needs a product decision |
 | Direct inserts into `permissions`/`role_permissions` in Rhino migrations | Superseded by Access's registration API | Applied history: never rewritten |
 | `public.enforce_product_stock_permissions` in `public` | Trigger functions belong in `private` | Rename = catalog change on production |
 | Legacy `inventory_*` index/constraint names | Naming | Catalog identity with production |

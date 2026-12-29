@@ -6,12 +6,13 @@ import { MAX_MOVE } from "@/app/lib/pieces/move";
 import { readStored, writeStored } from "./stored";
 import { postJson } from "@/app/lib/pieces/client";
 import type { HandPiece } from "@/app/lib/pieces/hand";
-import { describeNumber, describePickUp } from "@/app/lib/pieces/text";
+import { describeNumber, describePickUp, withoutPickUpDetails } from "@/app/lib/pieces/text";
 import { branding } from "@/app/lib/deployment";
 import { refusedCodeMessage } from "@/app/lib/pieces/scan-messages";
 import type { Area, Rack } from "@/app/lib/racks/areas";
 import { countPieces, type StockByRack } from "@/app/lib/racks/stock";
 import type { PickUpResponse, PutDownResponse } from "@/types/pieces";
+import { Inventory, useInventoryTrust } from "@/components/access/InventoryGuard";
 import { RackManager } from "@/components/racks/RackManager";
 import { ErrorMessage } from "./ErrorMessage";
 import { Scanner, playSound } from "./Scanner";
@@ -43,22 +44,29 @@ const toneClass = {
 export function MovePieces(props: MoveProps) {
   // Load this user's pending request before enabling any move.
   const ready = useSyncExternalStore(never, () => true, () => false);
-  return ready ? <MoveList key={props.userId} {...props} /> : null;
+  // Its messages name racks and people: a new list when the permission changes.
+  return ready ? <MoveList key={`${props.userId} ${props.stock !== null}`} {...props} /> : null;
 }
 
 interface MoveProps {
   userId: string;
-  /** The pieces in this person's hand now. */
-  hand: HandPiece[];
+  /** The pieces in this person's hand now. Null when the server may not tell even them. */
+  hand: HandPiece[] | null;
   areas: Area[];
-  stock: StockByRack;
+  /** Null for who may not see the inventory: pieces are picked up by scanning, never from the map. */
+  stock: StockByRack | null;
   elsewhere: { place: string; units: number }[];
   canManageRacks: boolean;
 }
 
-function MoveList({ userId, hand, areas, stock, elsewhere, canManageRacks }: MoveProps) {
+function MoveList({ userId, hand: known, areas, stock, elsewhere, canManageRacks }: MoveProps) {
   const router = useRouter();
-  const { scans, getQueue } = usePickUpQueue(userId);
+  const hand = known ?? [];
+  const queue = usePickUpQueue(userId);
+  const { getQueue } = queue;
+  // What the answers said of each piece is inventory too, also some time after.
+  const showsDetails = useInventoryTrust() && stock !== null;
+  const scans = showsDetails ? queue.scans : queue.scans.map(withoutPickUpDetails);
   const [selected, setSelected] = useState<ReadonlySet<number> | null>(null);
   const [pending, setPending] = useState(() => readStored<PutDown>(STORED, userId));
   const [notice, setNotice] = useState<string | null>(null);
@@ -180,7 +188,14 @@ function MoveList({ userId, hand, areas, stock, elsewhere, canManageRacks }: Mov
 
     const done = saved.value.pieces.filter(({ result }) => result === "put_down");
     const left = saved.value.pieces.filter(({ result }) => result !== "put_down");
-    if (done.length > 0) {
+    if (done.length > 0 && done.every(({ ubicacion }) => ubicacion === null)) {
+      // Who may not see the inventory is not told the rack of origin.
+      setNotice(
+        request.rack === null
+          ? `Regresaste ${countPieces(done.length)} a su rack de origen`
+          : `Dejaste ${countPieces(done.length)} en ${request.rack}`
+      );
+    } else if (done.length > 0) {
       const totals = new Map<string, number>();
       for (const { ubicacion } of done) {
         if (ubicacion) totals.set(ubicacion, (totals.get(ubicacion) ?? 0) + 1);
@@ -215,16 +230,18 @@ function MoveList({ userId, hand, areas, stock, elsewhere, canManageRacks }: Mov
         </p>
       )}
       {problems.length > 0 && (
-        <div
-          role="alert"
-          className="max-w-xl rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-800 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-200"
-        >
-          <ul className="space-y-1">
-            {problems.map((problem) => (
-              <li key={problem}>⚠ {problem}</li>
-            ))}
-          </ul>
-        </div>
+        <Inventory>
+          <div
+            role="alert"
+            className="max-w-xl rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-800 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-200"
+          >
+            <ul className="space-y-1">
+              {problems.map((problem) => (
+                <li key={problem}>⚠ {problem}</li>
+              ))}
+            </ul>
+          </div>
+        </Inventory>
       )}
       {error && (
         <div className="max-w-xl">
@@ -278,11 +295,15 @@ function MoveList({ userId, hand, areas, stock, elsewhere, canManageRacks }: Mov
                 />
                 <label htmlFor={`mano-${piece.id}`} className="min-w-0 flex-auto cursor-pointer">
                   <span className="block break-words font-medium text-gray-900 dark:text-white">
-                    {piece.etiquetado} {describeNumber(piece.id)}
+                    {showsDetails && piece.etiquetado} {describeNumber(piece.id)}
                   </span>
-                  <span className="block break-words text-sm text-gray-600 dark:text-gray-400">
-                    de {piece.fromRack ?? piece.fromHand ?? "un lugar sin registrar"}
-                  </span>
+                  {stock && (
+                    <Inventory>
+                      <span className="block break-words text-sm text-gray-600 dark:text-gray-400">
+                        de {piece.fromRack ?? piece.fromHand ?? "un lugar sin registrar"}
+                      </span>
+                    </Inventory>
+                  )}
                 </label>
               </li>
             ))}
@@ -299,7 +320,11 @@ function MoveList({ userId, hand, areas, stock, elsewhere, canManageRacks }: Mov
         </section>
       ) : (
         <p className="max-w-xl text-gray-700 dark:text-gray-200">
-          No tienes piezas en mano. Escanea las que levantes, o toca un rack para elegirlas.
+          {known === null
+            ? "Tu cuenta no tiene un rol, así que aquí no aparecen las piezas que tienes en mano. Pide a un administrador que te asigne uno. Para dejar una pieza, escanéala en Entrada."
+            : stock
+              ? "No tienes piezas en mano. Escanea las que levantes, o toca un rack para elegirlas."
+              : "No tienes piezas en mano. Escanea las que levantes."}
         </p>
       )}
 

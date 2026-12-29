@@ -16,6 +16,8 @@ interface CurrentUser {
    */
   role: RoleState
   permissions: StockPermissions
+  /** False when the permissions could not be read: all closed, and nobody refused anything. */
+  isChecked: boolean
 }
 
 export async function getCurrentUser(
@@ -24,7 +26,7 @@ export async function getCurrentUser(
   const { data: { user } } = await supabase.auth.getUser()
 
   if (!user) {
-    return { email: 'Unknown', userId: null, role: SIGNED_OUT, permissions: NO_STOCK_PERMISSIONS }
+    return { email: 'Unknown', userId: null, role: SIGNED_OUT, permissions: NO_STOCK_PERMISSIONS, isChecked: true }
   }
 
   const [roleLookup, permissions] = await Promise.all([
@@ -43,6 +45,7 @@ export async function getCurrentUser(
     email: user.email || 'Unknown',
     userId: user.id,
     role: roleFromLookup(roleLookup),
-    permissions,
+    permissions: permissions ?? NO_STOCK_PERMISSIONS,
+    isChecked: permissions !== null,
   }
 }

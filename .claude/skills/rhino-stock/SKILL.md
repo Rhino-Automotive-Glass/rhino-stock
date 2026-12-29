@@ -76,6 +76,7 @@ Permissions (`src/app/lib/auth/permissions.ts`, from Rhino Access `stock.*`):
 
 | Flag | Permission | Roles |
 | --- | --- | --- |
+| `canView` | `view.inventory` and a role — Inventario, `/p/<n>`, contents of racks, lists of labels; Movimientos with `canConfirm` | every role |
 | `canScan` | `scan.inventory` — Entrada, Mover, Salida | super_admin, admin, editor |
 | `canPrint` | `print.labels` — print, reprint, cancel, correct | super_admin, admin, editor |
 | `canManageRacks` | `manage.racks` | super_admin, admin |
@@ -93,7 +94,12 @@ in a log. "Cancelar" in the review is `POST /api/products/import/discard`, and s
 answers. An import without an answer is kept with its request id (`import/pending.ts`): a definite refusal of its first
 delivery forgets it; after a refusal of an uncertain one the app asks with discard, never by confirming again. The templates in `public/plantillas/` are written by `node scripts/import-templates.ts`.
 
-A user with no role is shown as "Sin rol asignado" (`src/app/lib/auth/role.ts`), a failed lookup as "Rol no disponible"; never as a viewer. The database already gives them nothing. An explicit `stock.view.inventory` denial does not hide the inventory from a role holder: an open owner decision (`tests/standalone/db/view-denial.sql`), do not change the policies without it.
+A user with no role is shown as "Sin rol asignado" (`src/app/lib/auth/role.ts`), a failed lookup as "Rol no disponible"; never as a viewer. The database already gives them nothing. Seeing the inventory (`canView`) needs a role and `stock.view.inventory`; an individual denial wins over every role and no other permission gives it back (`20261228000002`, `docs/platform/security-model.md`, "Seeing the inventory"). When you add a read:
+
+- SQL: a policy asks for both, an action's answer goes through `private.stock_scan_answer` / `stock_label_answer`; `security.sql` §10 fails otherwise.
+- Route: `refuseInventory(user)` (401, 503, 403) and `privateJson`. A failed lookup of permissions (`isChecked` false) is 503, never a refusal nor an empty list.
+- Page: `InventoryGuard` around it, `NoAccess` instead of it, and `Inventory` / `useInventoryTrust` for parts of a page that works without it. Never say "empty" or "0" to who may not see.
+- In a component, state copied from props outlives `router.refresh()`: give it a `key` with the permission.
 
 ## How changes are made
 
@@ -168,6 +174,7 @@ to make `verify` pass, and never define Access's shared ledger here. Details, co
 | `STOCK_TEST_TARGET=<file> npm run test:target` | Read-only suites on an installation someone else provisioned, after ownership checks | a target file (`docs/platform/phase-2b-handoff.md`) |
 | `npm run test:equivalence`, `test:prereq`, `test:later-migrations`, `test:pathb-undo` | Baseline = replay, refusals, upgrades, Path B rollback | same |
 | `npm run test:product-upgrade [-- customer-a\|customer-b]` | A Phase 2 installation takes `20261227000001` and `20261228000001`: failures, resume, ledgers, customized grants | same + git history |
+| `npm run test:view-upgrade [-- customer-a\|customer-b]` | A Phase 3 installation takes `20261228000002`: denied people before and after, failure and retry, ledgers | same + git history |
 | `npm run test:integrity [-- customer-a\|customer-b]` | 35 ledger and source-integrity cases, on disposable copies of the files | same |
 | `npm run test:access-ledger [-- customer-a\|customer-b]` | 17 cases: the shared ledger from Access's published contract, refusals, `ACCESS_LEDGER=off` | same |
 

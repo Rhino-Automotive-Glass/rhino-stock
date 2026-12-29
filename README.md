@@ -63,10 +63,10 @@ three times: the page hides what is missing, the API refuses it, and the databas
 
 | Permission | Allows | Roles |
 | --- | --- | --- |
-| `view` | See racks, labels, Inventario and piece pages (manual counts: only your own) | every role |
+| `view` | See what is in stock: contents of racks, lists of labels, Inventario and piece pages (manual counts: only your own). The other permissions do not include it | every role |
 | `create` | Add a manual count row | super_admin, admin, editor |
 | `adjust_inventory` | Change a manual row's product, place or count | super_admin, admin, editor, quality_assurance |
-| `approve` | Confirm a manual row, see both counts, open Movimientos | super_admin, admin, quality_assurance |
+| `approve` | Confirm a manual row, see both counts, open Movimientos (each also needs `view`) | super_admin, admin, quality_assurance |
 | `delete` | Delete a manual row | super_admin, admin |
 | `print` (labels) | Print, reprint, cancel and correct labels | super_admin, admin, editor |
 | `scan` | Scan pieces in, move them, scan them out | super_admin, admin, editor |
@@ -77,9 +77,10 @@ Someone with no role in Rhino Access is shown as **Sin rol asignado** (never as 
 pieces, history or counts: the database gives them no hierarchy level. A failed role lookup shows **Rol
 no disponible**. An individual permission granted in Access still works for them (for example
 `stock.scan.inventory`). Editing a confirmed manual row needs `approve` too, so editors cannot change it.
-A person with a role and an explicit per-user denial of `stock.view.inventory` still reads the
-inventory today (the read policies check the role level): an open policy decision, recorded in
-`tests/standalone/db/view-denial.sql` and `PHASE-2B-VERIFICATION.md`.
+Denying `stock.view.inventory` to a person in Access hides the inventory from them, whatever their role, in the next
+request and in pages already open. They can still scan, print and manage racks if they have those permissions, by number
+and without being told what a piece is or where it was
+([surfaces and permissions](docs/platform/security-model.md#seeing-the-inventory)).
 
 ## How it is built
 
@@ -243,6 +244,9 @@ objects have `stock` or `rack` in their names.
   `search_path` and run only for signed-in users.
 
 ### Releasing
+
+`20261228000002_stock_inventory_view_permission.sql` (reads ask for `stock.view.inventory`) was applied in production on 2026-12-28,
+before the app version that calls its two new functions was merged (`docs/platform/production-compatibility.md`).
 
 `20261227000001_stock_product_admin.sql` (product administration for standalone customers) and
 `20261228000001_stock_product_preview_discard.sql` (cancelling an import review) were applied in

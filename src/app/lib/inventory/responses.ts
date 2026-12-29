@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import type { StockPermissions } from '@/app/lib/auth/permissions'
 
 // Messages here are shown to the user as they are.
 export const unauthorized = () =>
@@ -15,6 +16,24 @@ export const badRequest = (message = 'Datos no válidos') =>
 
 export const conflict = (message: string) =>
   NextResponse.json({ error: message }, { status: 409 })
+
+/** The permissions could not be read. Not a refusal: the same request may work later. */
+export const unchecked = () =>
+  NextResponse.json({ error: 'No se pudo comprobar tu permiso. Intenta de nuevo.' }, { status: 503 })
+
+/** Inventory belongs to the person who asked for it, now: nothing may keep the answer. */
+export const privateJson = (body: unknown, status = 200) =>
+  NextResponse.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } })
+
+/** Why this request may not have inventory, or null when it may. The database checks it again. */
+export function refuseInventory(
+  { userId, isChecked, permissions }: { userId: string | null; isChecked: boolean; permissions: StockPermissions },
+  message = 'Tu cuenta no puede ver el inventario'
+) {
+  if (!userId) return unauthorized()
+  if (!isChecked) return unchecked()
+  return permissions.canView ? null : forbidden(message)
+}
 
 // A pending action belongs to the user who started it. The session can change
 // in another tab before a retry. Never use the request's ID as authentication.

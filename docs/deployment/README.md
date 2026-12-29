@@ -73,6 +73,11 @@ Examples, without secrets:
 
 `src/app/lib/deployment/examples.test.ts` checks that each example resolves.
 
+## Before people use it
+
+[Activation readiness](activation-readiness.md): the order, the operator's check of identity, address, product source and
+migrations, the clean-up of import reviews, and how to recover. Its section "Who will stop seeing the inventory" also applies to Rhino.
+
 ## What each installation gets
 
 | | Rhino (`rhino-legacy`) | Any other installation |

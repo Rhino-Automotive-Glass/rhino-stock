@@ -6,6 +6,7 @@ import { describeAlert, describeNumber } from "@/app/lib/pieces/text";
 import { branding } from "@/app/lib/deployment";
 import { refusedCodeMessage } from "@/app/lib/pieces/scan-messages";
 import type { PieceEvent, ScanOutResponse, StockPiece } from "@/types/pieces";
+import { useInventoryCheck, useInventoryTrust } from "@/components/access/InventoryGuard";
 import { ErrorMessage } from "./ErrorMessage";
 import { ScanAlert } from "./ScanAlert";
 import { Scanner, playSound } from "./Scanner";
@@ -30,26 +31,35 @@ const problemText: Record<NonNullable<Problem>, string> = {
 const STORED = "salida-sin-registrar";
 const UNCERTAIN = "Todavía no se sabe si la salida se guardó: vuelve a presionar Registrar salida.";
 
+/** A piece of the list. Only its number for who may not see the inventory. */
+type ListedPiece = Pick<StockPiece, "id"> & Partial<Pick<StockPiece, "etiquetado" | "status" | "ubicacion" | "holder">>;
+
 /** The list as it was when the page was left without saving it. */
 interface StoredList {
   reason: Reason | null;
-  pieces: StockPiece[];
+  pieces: ListedPiece[];
   scanId: string;
   isUncertain: boolean;
 }
 
 const never = () => () => {};
 
-export function ScanOut({ userId }: { userId: string }) {
+export function ScanOut({ userId, canView }: { userId: string; canView: boolean }) {
   // The list kept in the browser is unknown to the server, so it draws nothing.
   const isInBrowser = useSyncExternalStore(never, () => true, () => false);
-  return isInBrowser ? <ScanOutList key={userId} userId={userId} /> : null;
+  return isInBrowser ? <ScanOutList key={`${userId} ${canView}`} userId={userId} canView={canView} /> : null;
 }
 
-function ScanOutList({ userId }: { userId: string }) {
-  const [kept] = useState(() => readStored<StoredList>(STORED, userId));
+function ScanOutList({ userId, canView }: { userId: string; canView: boolean }) {
+  const [kept] = useState(() => {
+    const list = readStored<StoredList>(STORED, userId);
+    // The list may be from before the permission was taken away.
+    return list && !canView ? { ...list, pieces: list.pieces.map(({ id }) => ({ id })) } : list;
+  });
+  const showsDetails = useInventoryTrust() && canView;
+  const checkAccess = useInventoryCheck();
   const [reason, setReason] = useState<Reason | null>(kept?.reason ?? null);
-  const [pieces, setPieces] = useState<StockPiece[]>(kept?.pieces ?? []);
+  const [pieces, setPieces] = useState<ListedPiece[]>(kept?.pieces ?? []);
   // One per list: a retry of the same list is recognised by the server.
   const [scanId, setScanId] = useState(() => kept?.scanId ?? crypto.randomUUID());
   // A save got no answer, so it may have worked. Until an answer about this same
@@ -93,13 +103,18 @@ function ScanOutList({ userId }: { userId: string }) {
     if (checking.current.has(pieceId)) return;
 
     playSound("scannedOut");
+    // By number: the server checks each piece when the list is registered.
+    if (!canView) return setPieces((listed) => [{ id: pieceId }, ...listed]);
     checking.current.add(pieceId);
     setSearching(new Set(checking.current));
     const found = await getJson<{ piece: StockPiece; last: PieceEvent }>(`/api/pieces/${pieceId}`);
     checking.current.delete(pieceId);
     setSearching(new Set(checking.current));
 
-    if (!found.ok) return showAlert(`${describeNumber(pieceId)} no se agregó`, found.message);
+    if (!found.ok) {
+      if (!found.retry) checkAccess();
+      return showAlert(`${describeNumber(pieceId)} no se agregó`, found.message);
+    }
 
     const { piece, last } = found.value;
     if (piece.status !== "printed" && piece.status !== "in_rack" && piece.status !== "in_hand") {
@@ -198,13 +213,13 @@ function ScanOutList({ userId }: { userId: string }) {
                   <li key={piece.id} className="py-3 flex items-center justify-between gap-4">
                     <div className="min-w-0 text-gray-900 dark:text-white">
                       <span className="block break-words">
-                        {piece.etiquetado} {describeNumber(piece.id)}
+                        {showsDetails && piece.etiquetado} {describeNumber(piece.id)}
                       </span>
                       {problem ? (
                         <span className="block text-sm font-semibold text-red-700 dark:text-red-300">
                           {problemText[problem]}
                         </span>
-                      ) : piece.status === "printed" ? (
+                      ) : !showsDetails || !piece.status ? null : piece.status === "printed" ? (
                         <span className="block text-sm text-amber-700 dark:text-amber-300">
                           ⚠ Nunca se escaneó en un rack
                         </span>

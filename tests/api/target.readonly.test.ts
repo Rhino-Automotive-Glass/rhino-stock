@@ -49,7 +49,8 @@ test('signed in, the roles read what their permissions allow; without a role, no
   assert.equal((await (await signIn('viewer'))('/api/inventory/search?q=RS00170GT')).status, 403)
   const nobody = await signIn('norole')
   const response = await nobody('/api/pieces/1')
-  assert.equal(response.status, 404, 'a person without a role sees no piece')
+  assert.equal(response.status, 403, 'a person without a role sees no piece, nor whether there is one')
+  assert.equal((await (await nobody('/api/access')).json()).can_view, false)
 })
 
 test('typed piece numbers keep their meaning, leading zeros included', async () => {

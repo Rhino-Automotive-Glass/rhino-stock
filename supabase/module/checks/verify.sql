@@ -84,7 +84,11 @@ BEGIN
       'public.confirm_stock_product_batch(uuid,uuid,text)', 'private.stock_product_admin_limits()',
       'private.stock_product_admin_state()', 'private.stock_check_product_admin()',
       -- 20261228000001, the same.
-      'public.discard_stock_product_preview(uuid)']) f
+      'public.discard_stock_product_preview(uuid)',
+      -- 20261228000002: seeing the inventory needs stock.view.inventory.
+      'public.stock_own_hand()', 'public.stock_labels_to_print(uuid,bigint)',
+      'private.stock_can_view()', 'private.stock_scan_answer(jsonb)',
+      'private.stock_label_answer(public.stock_pieces,boolean)']) f
     WHERE to_regprocedure(f) IS NULL;
     IF missing IS NOT NULL THEN problems := problems || ('Missing functions: ' || missing); END IF;
 

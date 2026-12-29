@@ -78,6 +78,8 @@ sql -o /dev/null -f tests/db/label_corrections.sql
 sql -o /dev/null -f tests/db/move_pieces.sql
 sql -o /dev/null -f tests/db/integrity.sql
 sql -o /dev/null -f tests/db/movement_review.sql
+sql -o /dev/null -f tests/db/inventory_view.sql
+sql -o /dev/null -f tests/standalone/db/view-denial.sql
 sql -o /dev/null -f tests/standalone/db/products_rhino.sql
 sql -o /dev/null -f tests/db/product_admin_refused.sql
 

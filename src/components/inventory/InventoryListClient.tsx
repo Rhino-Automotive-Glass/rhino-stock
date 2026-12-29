@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { InventoryItem } from "@/types/inventory";
 import type { StockPermissions } from "@/app/lib/auth/permissions";
 import type { Area } from "@/app/lib/racks/areas";
+import { useInventoryCheck } from "@/components/access/InventoryGuard";
 import { InventoryTable } from "./InventoryTable";
 
 interface InventoryListClientProps {
@@ -16,6 +17,7 @@ interface InventoryListClientProps {
 
 export function InventoryListClient({ initialItems, areas, currentUserEmail, permissions }: InventoryListClientProps) {
   const router = useRouter();
+  const checkAccess = useInventoryCheck();
   const [items, setItems] = useState<InventoryItem[]>(initialItems);
 
   const handleUpdate = async (id: string, data: Partial<InventoryItem>) => {
@@ -35,6 +37,7 @@ export function InventoryListClient({ initialItems, areas, currentUserEmail, per
           throw new Error("El registro cambió. Cierra el editor y revisa los datos actuales antes de editar de nuevo.");
         }
       }
+      if (response.status === 403) checkAccess();
       throw new Error(error.error || "Error al actualizar el registro");
     }
 
@@ -52,6 +55,7 @@ export function InventoryListClient({ initialItems, areas, currentUserEmail, per
 
     if (!response.ok) {
       const error = await response.json();
+      if (response.status === 403) checkAccess();
       throw new Error(error.error || "Error al eliminar el registro");
     }
 

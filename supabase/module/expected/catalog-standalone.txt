@@ -158,27 +158,31 @@ execute scan_stock_piece_in(bigint,text,uuid,text) authenticated
 execute scan_stock_pieces_out(bigint[],text,uuid) authenticated
 execute search_stock_products(text,integer) authenticated
 execute set_stock_product_active(uuid,uuid,text,boolean) authenticated
+execute stock_labels_to_print(uuid,bigint) authenticated
 execute stock_manual_counts() authenticated
+execute stock_own_hand() authenticated
 execute stock_product_admin_capabilities() authenticated
 execute update_stock_product(uuid,uuid,text,text,text,boolean) authenticated
-function cancel_stock_label(bigint,uuid) returns=stock_pieces lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=f49c5d1129fd775a22f483bd4891c7df
+function cancel_stock_label(bigint,uuid) returns=stock_pieces lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=74b3d491348c22eebe30d37be8796455
 function confirm_stock_product_batch(uuid,uuid,text) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=4cab65bef9800bd7f42c2f2f0371738e
-function correct_stock_piece_product(bigint,uuid,uuid) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=d2d764688948d1fdade1b2a49fd70901
+function correct_stock_piece_product(bigint,uuid,uuid) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=3bce2c192c2e75cacd07b7468af522b6
 function create_stock_product(uuid,text,text,text,boolean) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=4f743f800c60f697c02496775256f53c
 function discard_stock_product_preview(uuid) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=a5e375223769bb8df6979fa8193dd0fa
 function enforce_product_stock_permissions() returns=trigger lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=67b5fdfa9740c2ff82fd22910a29835e
 function list_stock_products(text,text,text,integer) returns=jsonb lang=plpgsql secdef=t volatile=s config=search_path="" body_md5=e9d38bee2aa16df274db7d76849581b1
-function pick_up_stock_pieces(bigint[],uuid,boolean,bigint) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=9484b2ad482d3172153f3bfc670f4033
+function pick_up_stock_pieces(bigint[],uuid,boolean,bigint) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=0a8bc7f0027457e07a4b538693ec7a6a
 function preview_stock_product_batch(jsonb) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=f8ea953b83c763d28360ff0076a56004
-function print_stock_labels(uuid,integer,uuid) returns=SETOF stock_pieces lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=caaf86e8dd0c5da3e7a5ee08bda8fd77
+function print_stock_labels(uuid,integer,uuid) returns=SETOF stock_pieces lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=3ab784bec5e145e89dbbc39388ea2f23
 function private.check_stock_counter() returns=trigger lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=95f3e31a13b3ac736c98306a1e33ec94
 function private.rename_counted_rack() returns=trigger lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=9f17479224767004b757a7b97245350d
 function private.sign_stock_place() returns=trigger lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=1081646db6aba92985ab9fe0aa6ca44a
 function private.snapshot_stock_places() returns=trigger lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=79e91d546ba4c7a03ef0f73d93b977dd
 function private.stock_actor(text,text) returns=text lang=plpgsql secdef=f volatile=s config=search_path="" body_md5=b382221a6f75d48475e2d971dd5fdf30
+function private.stock_can_view() returns=boolean lang=sql secdef=f volatile=s config=search_path="" body_md5=255511e1bda71f22cf19e1209bb33639
 function private.stock_check_product_admin() returns=void lang=plpgsql secdef=f volatile=s config=search_path="" body_md5=1e8049713150488682cf9e9ec90ae369
 function private.stock_check_product_reader() returns=void lang=plpgsql secdef=f volatile=s config=search_path="" body_md5=d26ef4c176d5793253a3504c4c268394
 function private.stock_keep_referenced_product() returns=trigger lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=29f7d4c04b29a1993a1d406aa7292a74
+function private.stock_label_answer(stock_pieces,boolean) returns=stock_pieces lang=plpgsql secdef=f volatile=s config=search_path="" body_md5=ee490a982a7eda56da926915c4406986
 function private.stock_like_prefix(text) returns=text lang=sql secdef=f volatile=i config=search_path="" body_md5=5409eb1754c8c0fd883b2967d85fc516
 function private.stock_product(uuid) returns=TABLE(id uuid, sku text, name text, active boolean, barcode text, metadata jsonb) lang=sql secdef=f volatile=s config=search_path="" body_md5=a0e81f5a3075faf9ef11e9aa9c153427
 function private.stock_product_admin_confirm(uuid,uuid,text) returns=jsonb lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=672bbd8a91e5f99d0b8c25a0c22e0e6e
@@ -198,14 +202,17 @@ function private.stock_product_search(text,integer) returns=TABLE(id uuid, sku t
 function private.stock_product_version(stock_products) returns=text lang=sql secdef=f volatile=s config=search_path="" body_md5=c70a89af9bc702b1d0b4066fbf9a20fa
 function private.stock_purge_product_previews(integer) returns=integer lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=60bc4cdf58c0d3ca51b86c34a7763892
 function private.stock_put_product(text,text,boolean,text,jsonb,uuid) returns=uuid lang=plpgsql secdef=f volatile=v config=search_path="" body_md5=474be6196cefa5a51c835a1d1fe680cf
-function put_down_stock_pieces(bigint[],text,uuid) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=fba73544a83981dd78bf80540aee332a
-function register_stock_piece(uuid,text,uuid,uuid) returns=stock_pieces lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=b38a267d71ac983a9729703b909cc5da
-function reprint_stock_label(bigint,uuid) returns=stock_pieces lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=f3f3bf4206184eab42bd14380cc3fb64
-function scan_stock_piece_in(bigint,text,uuid,text) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=1e393d7bd9a745658f9e4c9bd8962edc
-function scan_stock_pieces_out(bigint[],text,uuid) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=899c416e2f589c97d749e56ef2d6734c
+function private.stock_scan_answer(jsonb) returns=jsonb lang=plpgsql secdef=f volatile=s config=search_path="" body_md5=a034c6e9d8fdc42a6e6e4687fbc97dd1
+function put_down_stock_pieces(bigint[],text,uuid) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=34341e9bb9214dd4b2197ba99e9312f4
+function register_stock_piece(uuid,text,uuid,uuid) returns=stock_pieces lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=12a90ee8f750430a45a0af730f3d88dc
+function reprint_stock_label(bigint,uuid) returns=stock_pieces lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=87d48e7c68b3f811922c8258f627cc41
+function scan_stock_piece_in(bigint,text,uuid,text) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=594403b7da0c72f632591a34856d3869
+function scan_stock_pieces_out(bigint[],text,uuid) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=0282e444b80d3a3d9206fc1555483e0c
 function search_stock_products(text,integer) returns=TABLE(id uuid, code text, description text, verified boolean) lang=plpgsql secdef=t volatile=s config=search_path="" body_md5=c917595c42cf166362ada005e2e6b712
 function set_stock_product_active(uuid,uuid,text,boolean) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=3932be778c825b7fb5957a62e3aabe5e
-function stock_manual_counts() returns=TABLE(id uuid, etiquetado text, ubicacion text, unidades integer, unidades_2 integer, etiquetado_por text, ubicado_por text, contado_por text, contado_por_2 text, confirmado_por text, created_at timestamp with time zone, updated_at timestamp with time zone) lang=sql secdef=t volatile=s config=search_path="" body_md5=ea3875ba47855817192b26d481f78558
+function stock_labels_to_print(uuid,bigint) returns=TABLE(id bigint, etiquetado text, created_at timestamp with time zone, batch_id uuid) lang=plpgsql secdef=t volatile=s config=search_path="" body_md5=d95fa0024ded905a8f2cfb3455b4ccb6
+function stock_manual_counts() returns=TABLE(id uuid, etiquetado text, ubicacion text, unidades integer, unidades_2 integer, etiquetado_por text, ubicado_por text, contado_por text, contado_por_2 text, confirmado_por text, created_at timestamp with time zone, updated_at timestamp with time zone) lang=sql secdef=t volatile=s config=search_path="" body_md5=909b9717f48840492e1c489184fe97d5
+function stock_own_hand() returns=TABLE(id bigint) lang=plpgsql secdef=t volatile=s config=search_path="" body_md5=ea8bdca253eb08758452e426e296aecc
 function stock_product_admin_capabilities() returns=jsonb lang=plpgsql secdef=t volatile=s config=search_path="" body_md5=61a705be134c6aa7d17cab8f66f6e7ed
 function update_stock_product(uuid,uuid,text,text,text,boolean) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=a39f28afb95104dcb137220332408d07
 grant public.product_stock authenticated DELETE
@@ -269,13 +276,13 @@ index public.stock_racks CREATE UNIQUE INDEX stock_racks_pkey ON public.stock_ra
 policy public.product_stock Stock adjust or approve permission can update cmd=w permissive=t roles=authenticated using=(( SELECT user_has_permission('stock'::text, 'adjust_inventory'::text, 'inventory'::text) AS user_has_permission) OR ( SELECT user_has_permission('stock'::text, 'approve'::text, 'inventory'::text) AS user_has_permission)) check=(( SELECT user_has_permission('stock'::text, 'adjust_inventory'::text, 'inventory'::text) AS user_has_permission) OR ( SELECT user_has_permission('stock'::text, 'approve'::text, 'inventory'::text) AS user_has_permission))
 policy public.product_stock Stock create permission can insert cmd=a permissive=t roles=authenticated using=- check=( SELECT user_has_permission('stock'::text, 'create'::text, 'inventory'::text) AS user_has_permission)
 policy public.product_stock Stock delete permission can delete cmd=d permissive=t roles=authenticated using=( SELECT user_has_permission('stock'::text, 'delete'::text, 'inventory'::text) AS user_has_permission) check=-
-policy public.product_stock Users with a role can view stock cmd=r permissive=t roles=authenticated using=(( SELECT current_user_hierarchy_level() AS current_user_hierarchy_level) >= 10) check=-
+policy public.product_stock Stock view permission can read stock cmd=r permissive=t roles=authenticated using=((( SELECT current_user_hierarchy_level() AS current_user_hierarchy_level) >= 10) AND ( SELECT user_has_permission('stock'::text, 'view'::text, 'inventory'::text) AS user_has_permission)) check=-
 policy public.stock_areas Rack permission can change areas cmd=* permissive=t roles=authenticated using=( SELECT user_has_permission('stock'::text, 'manage'::text, 'racks'::text) AS user_has_permission) check=( SELECT user_has_permission('stock'::text, 'manage'::text, 'racks'::text) AS user_has_permission)
-policy public.stock_areas Users with a role or who scan can view areas cmd=r permissive=t roles=authenticated using=((( SELECT current_user_hierarchy_level() AS current_user_hierarchy_level) >= 10) OR ( SELECT user_has_permission('stock'::text, 'scan'::text, 'inventory'::text) AS user_has_permission)) check=-
-policy public.stock_piece_events Users with a role can view piece history cmd=r permissive=t roles=authenticated using=(( SELECT current_user_hierarchy_level() AS current_user_hierarchy_level) >= 10) check=-
-policy public.stock_pieces Users with a role can view pieces cmd=r permissive=t roles=authenticated using=(( SELECT current_user_hierarchy_level() AS current_user_hierarchy_level) >= 10) check=-
+policy public.stock_areas Stock view or scan permission can read areas cmd=r permissive=t roles=authenticated using=(((( SELECT current_user_hierarchy_level() AS current_user_hierarchy_level) >= 10) AND ( SELECT user_has_permission('stock'::text, 'view'::text, 'inventory'::text) AS user_has_permission)) OR ( SELECT user_has_permission('stock'::text, 'scan'::text, 'inventory'::text) AS user_has_permission)) check=-
+policy public.stock_piece_events Stock view permission can read piece history cmd=r permissive=t roles=authenticated using=((( SELECT current_user_hierarchy_level() AS current_user_hierarchy_level) >= 10) AND ( SELECT user_has_permission('stock'::text, 'view'::text, 'inventory'::text) AS user_has_permission)) check=-
+policy public.stock_pieces Stock view permission can read pieces cmd=r permissive=t roles=authenticated using=((( SELECT current_user_hierarchy_level() AS current_user_hierarchy_level) >= 10) AND ( SELECT user_has_permission('stock'::text, 'view'::text, 'inventory'::text) AS user_has_permission)) check=-
 policy public.stock_racks Rack permission can change racks cmd=* permissive=t roles=authenticated using=( SELECT user_has_permission('stock'::text, 'manage'::text, 'racks'::text) AS user_has_permission) check=( SELECT user_has_permission('stock'::text, 'manage'::text, 'racks'::text) AS user_has_permission)
-policy public.stock_racks Users with a role or who scan can view racks cmd=r permissive=t roles=authenticated using=((( SELECT current_user_hierarchy_level() AS current_user_hierarchy_level) >= 10) OR ( SELECT user_has_permission('stock'::text, 'scan'::text, 'inventory'::text) AS user_has_permission)) check=-
+policy public.stock_racks Stock view or scan permission can read racks cmd=r permissive=t roles=authenticated using=(((( SELECT current_user_hierarchy_level() AS current_user_hierarchy_level) >= 10) AND ( SELECT user_has_permission('stock'::text, 'view'::text, 'inventory'::text) AS user_has_permission)) OR ( SELECT user_has_permission('stock'::text, 'scan'::text, 'inventory'::text) AS user_has_permission)) check=-
 relation private.stock_module_state kind=r rls=t force=f
 relation private.stock_product_changes kind=r rls=t force=f
 relation private.stock_product_changes_id_seq kind=S rls=f force=f

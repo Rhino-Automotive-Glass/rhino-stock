@@ -3,12 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { postJson } from "@/app/lib/pieces/client";
 import { formatPieceNumber } from "@/app/lib/pieces/labels";
 import { formatDate } from "@/app/lib/pieces/text";
 import type { StockPiece } from "@/types/pieces";
+import { useInventoryTrust } from "@/components/access/InventoryGuard";
+import { CancelLabel } from "./CancelLabel";
 import { CorrectionPanel } from "./CorrectionPanel";
-import { ErrorMessage } from "./ErrorMessage";
 import { ReprintButton } from "./ReprintButton";
 
 export type ListedLabel = Pick<
@@ -23,27 +23,18 @@ export function LabelDialog({ label, onClose }: { label: ListedLabel; onClose: (
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [isCorrecting, setIsCorrecting] = useState(false);
-  const [isWorking, setIsWorking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const number = `No. ${formatPieceNumber(label.id)}`;
   const isFree = label.status === "printed";
+  const isTrusted = useInventoryTrust();
 
+  // Closed while the page is hidden: an invisible window would still hold the
+  // focus, over the message that says what to do. It comes back as it was.
   useEffect(() => {
+    if (!isTrusted) return;
     const element = dialog.current!;
     if (!element.open) element.showModal();
     return () => element.close();
-  }, []);
-
-  const handleCancel = async () => {
-    if (!confirm(`¿Cancelar la etiqueta ${number}? Ya no se podrá usar.`)) return;
-    setIsWorking(true);
-    setError(null);
-    const saved = await postJson(`/api/labels/${label.id}/cancel`, { scan_id: crypto.randomUUID() });
-    setIsWorking(false);
-    if (!saved.ok) return setError(saved.message);
-    router.refresh();
-    onClose();
-  };
+  }, [isTrusted]);
 
   return (
     <dialog
@@ -72,8 +63,6 @@ export function LabelDialog({ label, onClose }: { label: ListedLabel; onClose: (
           </p>
         </div>
 
-        {error && <ErrorMessage>{error}</ErrorMessage>}
-
         {isCorrecting ? (
           <CorrectionPanel piece={label} />
         ) : (
@@ -83,14 +72,13 @@ export function LabelDialog({ label, onClose }: { label: ListedLabel; onClose: (
               Corregir producto
             </button>
             {isFree && (
-              <button
-                type="button"
-                onClick={handleCancel}
-                disabled={isWorking}
-                className="btn btn-md border border-gray-300 text-red-600 dark:border-gray-600 dark:text-red-400"
-              >
-                Cancelar etiqueta
-              </button>
+              <CancelLabel
+                pieceId={label.id}
+                onCancelled={() => {
+                  router.refresh();
+                  onClose();
+                }}
+              />
             )}
           </div>
         )}

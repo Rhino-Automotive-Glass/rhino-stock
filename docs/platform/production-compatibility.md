@@ -72,6 +72,33 @@ the `DROP FUNCTION` line in its header, before those of `20261227000001`. Both w
 `supabase db query --yes --file`; the catalog, read-only, was 218 facts before, 235 after the first and 237 after the second,
 each identical to the replay. [Phase 3 fixes](phase-3-fixes-handoff.md) has the hashes and the order.
 
+## Seeing the inventory (`20261228000002`, applied on 2026-12-28)
+
+Phase 4A. The read policies start to respect `stock.view.inventory` ([what changes](security-model.md#seeing-the-inventory)).
+It touches Stock objects only, no row and no permission. On the Rhino database: 237 → 244 catalog facts. It had to be live
+before the app of Phase 4A merged, because merging deploys at once and that app calls `stock_own_hand()` and
+`stock_labels_to_print()` for people without the permission.
+
+**Applied at the owner's request** with `supabase db query --yes --file`. Before it, read-only: 237 facts, identical to the replay, and
+nobody with a role lacked the permission, so nobody stopped seeing the inventory. After it: 244 facts, and against
+`expected/catalog-rhino.txt` only the 36 differences that the replay has too; `anon` can execute neither new function; the same
+number of pieces, events, counts, racks and areas. The order that was followed:
+
+1. Read-only: production must match `tests/standalone/fixtures/catalog-rhino-before-20261228000002.txt` (237 facts; step 1 of
+   "Order" above). 235 means that `20261228000001` is missing and 218 that both of Phase 3 are: apply those first, in order.
+2. Read-only: `supabase/module/checks/inventory-viewers.sql`. Whoever it lists stops seeing the inventory with this
+   migration. Decide each one in Access before applying it.
+3. The owner applies the file by hand. It is one transaction: if it fails, nothing changed.
+4. Read-only: 244 facts, the same as the replay, and
+   `SELECT to_regprocedure('public.stock_labels_to_print(uuid,bigint)') IS NOT NULL`.
+5. Only then merge. The app of Phase 3 works between steps 3 and 5: its own API and browser suites pass on a database
+   that already has the migration (`PHASE-4A-VERIFICATION.md`).
+
+The date is recorded here and not in the migration, whose text does not change once a database has it.
+
+Undo: `docs/platform/undo/20261228000002.sql`, whole, after going back to the app of Phase 3. It gives back the 237 facts
+(`npm run test:pathb-undo` runs that same file), and opens the inventory again to people with a denial.
+
 ## Compatibility tests
 
 | Test | Proves |
@@ -79,7 +106,7 @@ each identical to the replay. [Phase 3 fixes](phase-3-fixes-handoff.md) has the 
 | `npm run test:db` (replay incl. `20261220000001` + `tests/standalone/db/products_rhino.sql` + Rhino Code's security invariants) | migration applies on the Rhino schema; Rhino adapter; all existing DB rules |
 | `npm run test:api`, `npm run test:e2e` (on the replay) | every route and screen, the search now real (no stub) |
 | `npm run test:equivalence` | the Rhino replay and a Path A install with the `rhino` source have the same Stock catalog (allowlist: module ledger, legacy `service_role` grants) |
-| `npm run test:pathb-undo` | rollback restores the catalog from before each of the three migrations |
+| `npm run test:pathb-undo` | rollback restores the catalog from before each of the four migrations |
 
 All Path B tests use `tests/stack`, a local disposable copy built from Rhino Code's schema file and
 synthetic data; no production data is copied anywhere.

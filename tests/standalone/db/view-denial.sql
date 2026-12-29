@@ -1,15 +1,13 @@
--- What an explicit denial of stock.view.inventory does today, recorded as it
--- is (an open policy decision, not a fix): Access resolves the denial, so the
--- permission is false for that person, but Stock's read policies check only
--- the role hierarchy (current_user_hierarchy_level() >= 10). A person with a
--- role and that denial therefore still reads this customer's inventory, pieces
--- and piece history. Nothing crosses to another customer: each installation
--- is its own database. A person without a role reads nothing.
+-- An explicit denial of stock.view.inventory hides the inventory
+-- (20261228000002_stock_inventory_view_permission.sql). Until then the read
+-- policies checked only the role hierarchy, so a person with a role and that
+-- denial still read this customer's inventory: these three assertions were
+-- recorded here as CURRENT POLICY, with the opposite result.
 --
--- If the owner decides that the denial must hide the inventory, the read
--- policies change in a new reviewed migration, and the assertions marked
--- CURRENT POLICY below flip. Runs on a seeded installation
--- (tests/standalone/env.sh test-db). Rolls back.
+-- The smallest statement of the rule. Every surface, role and action is in
+-- tests/db/inventory_view.sql. Runs on a seeded installation
+-- (tests/standalone/env.sh test-db) and on the Rhino replay
+-- (tests/db/run.sh). Rolls back.
 BEGIN;
 
 \ir ../../db/helpers.sql
@@ -31,13 +29,10 @@ BEGIN
   PERFORM pg_temp.eq('Access resolves the denial: no stock.view.inventory',
     public.user_has_permission('stock', 'view', 'inventory'), false);
   PERFORM pg_temp.eq('the viewer still has a role', public.current_user_hierarchy_level() >= 10, true);
-  -- CURRENT POLICY: the hierarchy decides, not the denied permission.
-  PERFORM pg_temp.eq('CURRENT POLICY: a denied viewer still reads pieces',
-    (SELECT count(*) > 0 FROM public.stock_pieces), true);
-  PERFORM pg_temp.eq('CURRENT POLICY: a denied viewer still reads piece history',
-    (SELECT count(*) > 0 FROM public.stock_piece_events), true);
-  PERFORM pg_temp.eq('CURRENT POLICY: a denied viewer still reads manual counts',
-    (SELECT count(*) > 0 FROM public.product_stock), true);
+  -- The role is not enough: the denied permission decides.
+  PERFORM pg_temp.eq('a denied viewer reads no pieces', (SELECT count(*) FROM public.stock_pieces), 0::bigint);
+  PERFORM pg_temp.eq('a denied viewer reads no piece history', (SELECT count(*) FROM public.stock_piece_events), 0::bigint);
+  PERFORM pg_temp.eq('a denied viewer reads no manual counts', (SELECT count(*) FROM public.product_stock), 0::bigint);
   PERFORM pg_temp.fails('a denied viewer still cannot print',
     format('SELECT public.print_stock_labels(%L, 1, gen_random_uuid())', product), '42501');
 
