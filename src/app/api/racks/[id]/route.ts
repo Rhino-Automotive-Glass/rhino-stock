@@ -2,7 +2,7 @@ import { allPages } from '@/app/lib/supabase/pages'
 import { loadManualCounts } from '@/app/lib/inventory/load'
 import { getCurrentUser } from '@/app/lib/auth/user'
 import { hideOtherCounts } from '@/app/lib/inventory/counts'
-import { badRequest, conflict, databaseError, forbidden, notFound, unauthorized } from '@/app/lib/inventory/responses'
+import { badRequest, conflict, databaseError, forbidden, notFound, privateJson, refuseInventory } from '@/app/lib/inventory/responses'
 import { listRackContent } from '@/app/lib/racks/stock'
 import { createClient } from '@/app/lib/supabase/server'
 import type { InventoryItem } from '@/types/inventory'
@@ -15,14 +15,17 @@ interface Context {
 }
 
 // What is in the rack: each product with its label numbers, and the manual count
-// rows, blind as everywhere else. For whoever scans into racks or manages them.
+// rows, blind as everywhere else. For whoever scans into racks or manages them,
+// and may see the inventory: neither of those two gives it.
 export async function GET(_request: NextRequest, { params }: Context) {
   const failure = 'Error al leer el rack'
   try {
     const supabase = await createClient()
-    const { userId, email, permissions } = await getCurrentUser(supabase)
+    const user = await getCurrentUser(supabase)
+    const { email, permissions } = user
 
-    if (!userId) return unauthorized()
+    const refused = refuseInventory(user, 'Tu cuenta no puede ver lo que hay en los racks')
+    if (refused) return refused
     if (!permissions.canScan && !permissions.canManageRacks) return forbidden()
 
     const id = parseId((await params).id)
@@ -45,7 +48,7 @@ export async function GET(_request: NextRequest, { params }: Context) {
     if (typed.error) return databaseError(typed.error, failure)
 
     const counted = typed.data.map((row: InventoryItem) => hideOtherCounts(row, email, permissions.canConfirm))
-    return NextResponse.json({
+    return privateJson({
       name: rack.name,
       area: (rack.area as unknown as { name: string }).name,
       products: listRackContent(rack.name, pieces.data, counted),

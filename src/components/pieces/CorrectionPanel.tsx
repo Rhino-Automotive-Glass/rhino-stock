@@ -7,11 +7,16 @@ import type { StockPiece } from "@/types/pieces";
 import { CorrectProduct } from "./CorrectProduct";
 import { ErrorMessage } from "./ErrorMessage";
 
+/** The label to correct. Without its product for who may not see the inventory. */
+export type LabelToCorrect = Pick<StockPiece, "id"> & {
+  [field in "etiquetado" | "product_code_id"]: string | null;
+};
+
 /**
  * Corrects the product, then opens the label to print it again: the sticker
  * still shows the old product.
  */
-export function CorrectionPanel({ piece }: { piece: Pick<StockPiece, "id" | "etiquetado" | "product_code_id"> }) {
+export function CorrectionPanel({ piece }: { piece: LabelToCorrect }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
 
@@ -28,7 +33,8 @@ export function CorrectionPanel({ piece }: { piece: Pick<StockPiece, "id" | "eti
   return (
     <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-400/40 dark:bg-amber-400/10">
       <p className="text-sm text-amber-900 dark:text-amber-200">
-        La etiqueta impresa dice {piece.etiquetado}. Al corregirla se abrirá para reimprimirla.
+        {piece.etiquetado !== null && `La etiqueta impresa dice ${piece.etiquetado}. `}Al corregirla se abrirá para
+        reimprimirla.
       </p>
       {error && <ErrorMessage>{error}</ErrorMessage>}
       <CorrectProduct piece={piece} onCorrected={handleCorrected} />
@@ -37,7 +43,7 @@ export function CorrectionPanel({ piece }: { piece: Pick<StockPiece, "id" | "eti
 }
 
 /** "Corregir producto", which opens the panel. */
-export function PieceCorrection({ piece }: { piece: Pick<StockPiece, "id" | "etiquetado" | "product_code_id"> }) {
+export function PieceCorrection({ piece }: { piece: LabelToCorrect }) {
   const [isOpen, setIsOpen] = useState(false);
   return isOpen ? (
     <div className="w-full">

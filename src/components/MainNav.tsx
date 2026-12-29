@@ -27,7 +27,7 @@ const SECTIONS: {
     href: "/lista-inventario",
     label: "Inventario",
     icon: "M4 6h16M4 10h16M4 14h16M4 18h16",
-    isAllowed: () => true,
+    isAllowed: ({ canView }) => canView,
   },
   {
     href: "/productos",
@@ -39,7 +39,7 @@ const SECTIONS: {
     href: "/movimientos",
     label: "Movimientos",
     icon: "M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3",
-    isAllowed: ({ canConfirm }) => canConfirm,
+    isAllowed: ({ canView, canConfirm }) => canView && canConfirm,
   },
 ];
 
@@ -49,11 +49,13 @@ const isCurrentSection = (href: string, pathname: string) =>
 /** The sections of the app this person can use, below the header of every page. */
 export function MainNav({ permissions }: { permissions: StockPermissions }) {
   const pathname = usePathname();
+  const sections = SECTIONS.filter(({ isAllowed }) => isAllowed(permissions));
+  if (sections.length === 0) return null;
 
   return (
     <nav aria-label="Principal" className="border-b border-gray-200 dark:border-gray-700 print:hidden">
       <div className="max-w-[1600px] mx-auto px-2 sm:px-6 lg:px-8 py-2 flex sm:gap-1">
-        {SECTIONS.filter(({ isAllowed }) => isAllowed(permissions)).map(({ href, label, icon }) => {
+        {sections.map(({ href, label, icon }) => {
           const isCurrent = isCurrentSection(href, pathname);
           return (
             <Link

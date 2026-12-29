@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getJson } from "@/app/lib/pieces/client";
-import { describeAlert, describeNumber, describeScan } from "@/app/lib/pieces/text";
+import { describeAlert, describeNumber, describeScan, withoutDetails } from "@/app/lib/pieces/text";
 import { branding } from "@/app/lib/deployment";
 import { refusedCodeMessage } from "@/app/lib/pieces/scan-messages";
 import type { Area } from "@/app/lib/racks/areas";
 import type { StockByRack } from "@/app/lib/racks/stock";
 import type { StockPiece } from "@/types/pieces";
+import { useInventoryCheck, useInventoryTrust } from "@/components/access/InventoryGuard";
 import { RackDialog } from "@/components/racks/RackDialog";
 import { RackManager } from "@/components/racks/RackManager";
 import { CorrectProduct } from "./CorrectProduct";
@@ -53,8 +54,11 @@ export function ScanIn({
   userId,
 }: {
   areas: Area[];
-  /** What each rack holds, for the map. */
-  stock: StockByRack;
+  /**
+   * What each rack holds, for the map. Null for who may not see the inventory:
+   * they add pieces by number, and are told only what happened with each.
+   */
+  stock: StockByRack | null;
   /** Counted units in places that are not racks of the list. */
   elsewhere: { place: string; units: number }[];
   /** Chosen already, coming back from printing a label. Always a listed rack. */
@@ -74,7 +78,13 @@ export function ScanIn({
   const rackId = areas.flatMap(({ racks }) => racks).find(({ name }) => name === rack)?.id;
   // A refused code (not a label, or another installation's) waiting to be acknowledged.
   const [sawUnknownCode, setSawUnknownCode] = useState<"unknown" | "foreign" | null>(null);
-  const { scans, getQueue } = useScanQueue(userId);
+  const canView = stock !== null;
+  const queue = useScanQueue(userId);
+  const { getQueue } = queue;
+  // What the answers said of each piece is inventory too, also some time after.
+  const showsDetails = useInventoryTrust() && canView;
+  const checkAccess = useInventoryCheck();
+  const scans = showsDetails ? queue.scans : queue.scans.map(withoutDetails);
   // Oldest first: two labels can be in the white frame together.
   const [questions, setQuestions] = useState<Question[]>([]);
   const [openDialog, setOpenDialog] = useState<string | null>(null);
@@ -143,9 +153,12 @@ export function ScanIn({
       return getQueue().add(pieceId, rack);
     }
 
-    setQuestions((asked) => [...asked, { pieceId, rack, etiquetado: null, productCodeId: null, isReady: false }]);
+    // There is nothing to look up without the permission: the question has the number only.
+    setQuestions((asked) => [...asked, { pieceId, rack, etiquetado: null, productCodeId: null, isReady: !canView }]);
+    if (!canView) return;
     const found = await getJson<{ piece: StockPiece }>(`/api/pieces/${pieceId}`, fetch, LOOKUP_MS);
     const piece = found.ok ? found.value.piece : null;
+    if (!found.ok && !found.retry) checkAccess();
 
     // Only a label that was never scanned can be added. For any other, sending
     // the scan changes nothing: it gets the alert that says where the piece is.
@@ -189,7 +202,7 @@ export function ScanIn({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-lg font-semibold text-gray-900 dark:text-white">Rack: {rack}</p>
             <div className="flex gap-2">
-              {rackId !== undefined && (
+              {canView && rackId !== undefined && (
                 <button
                   type="button"
                   aria-label={`Ver lo que hay en ${rack}`}
@@ -211,8 +224,8 @@ export function ScanIn({
               </button>
             </div>
           </div>
-          {isLookingIn && rackId !== undefined && (
-            <RackDialog rackId={rackId} name={rack} onClose={() => setIsLookingIn(false)} />
+          {canView && isLookingIn && rackId !== undefined && (
+            <RackDialog rackId={rackId} name={rack} canView={canView} onClose={() => setIsLookingIn(false)} />
           )}
           {canPrint && <NewPiece key={`${userId}:${rack}`} rack={rack} userId={userId} />}
         </div>
@@ -297,15 +310,15 @@ export function ScanIn({
           key={`${dialog}-correcting`}
           isQuestion
           title={`¿Qué producto es ${describeNumber(question.pieceId)}?`}
-          detail={`${question.etiquetado ? `La etiqueta dice ${question.etiquetado}. ` : ""}Elige el producto correcto: se corrige y se agrega a ${question.rack}.`}
+          detail={`${showsDetails && question.etiquetado ? `La etiqueta dice ${question.etiquetado}. ` : ""}Elige el producto correcto: se corrige y se agrega a ${question.rack}.`}
           closeLabel="Cancelar"
           onClose={() => closeQuestion(question.pieceId)}
         >
           <CorrectProduct
             piece={{
               id: question.pieceId,
-              etiquetado: question.etiquetado ?? "",
-              product_code_id: question.productCodeId ?? "",
+              etiquetado: question.etiquetado,
+              product_code_id: question.productCodeId,
             }}
             submitLabel={() => `Corregir y agregar a ${question.rack}`}
             onCorrected={() => {
@@ -319,7 +332,7 @@ export function ScanIn({
         <ScanAlert
           key={dialog}
           isQuestion
-          title={`¿Agregar ${question.etiquetado ? `${question.etiquetado} ` : ""}${describeNumber(question.pieceId)} al rack ${question.rack}?`}
+          title={`¿Agregar ${showsDetails && question.etiquetado ? `${question.etiquetado} ` : ""}${describeNumber(question.pieceId)} al rack ${question.rack}?`}
           action={{
             label: "Sí",
             onClick: () => {

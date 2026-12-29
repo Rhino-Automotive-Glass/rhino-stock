@@ -36,7 +36,7 @@ export function PageShell({
           <div className="flex items-center gap-3">
             {permissions.canScan && (
               <Suspense fallback={null}>
-                <InHandLink />
+                <InHandLink canView={permissions.canView} />
               </Suspense>
             )}
             <UserMenu />

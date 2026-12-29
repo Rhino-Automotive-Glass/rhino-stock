@@ -57,9 +57,16 @@ export function describeEvent({
   }
 }
 
+/** "RQ00003GT No. 000123", or only the number when the product is not known. */
+const named = (etiquetado: string | null | undefined, number: string) => (etiquetado ? `${etiquetado} ${number}` : number)
+
 export const describeNumber = (pieceId: number) => `No. ${formatPieceNumber(pieceId)}`
 
-/** The alert for a scan that did not add the piece, or null if it did. */
+/**
+ * The alert for a scan that did not add the piece, or null if it did. Who may
+ * not see the inventory gets no `piece` nor `last`: the text then says what
+ * happened, and not which piece, where it is or who had it.
+ */
 export function describeAlert(
   pieceId: number,
   { result, piece, last }: ScanInResponse
@@ -72,9 +79,15 @@ export function describeAlert(
   switch (result) {
     case 'duplicate_same_rack':
     case 'duplicate_other_rack':
-      return { title: `${number} ya está en ${piece?.ubicacion}`, detail }
+      return {
+        title: `${number} ya está en ${piece ? piece.ubicacion : result === 'duplicate_same_rack' ? 'este rack' : 'otro rack'}`,
+        detail,
+      }
     case 'already_out':
-      return { title: `${number} ya salió del stock (${piece?.status === 'broken' ? 'rota' : 'vendida'})`, detail }
+      return {
+        title: `${number} ya salió del stock${piece ? ` (${piece.status === 'broken' ? 'rota' : 'vendida'})` : ''}`,
+        detail,
+      }
     case 'cancelled':
       return { title: `La etiqueta ${number} está cancelada`, detail }
     case 'unknown':
@@ -100,7 +113,7 @@ export function describeScan(scan: QueuedScan): { tone: 'ok' | 'alert' | 'error'
     const verb = { added: 'en', moved: 'movida a', returned: 'regresó al stock en', put_down: 'dejada en' }[
       scan.response.result as string
     ]
-    return { tone: 'ok', text: `✓ ${scan.response.piece?.etiquetado} ${number} ${verb} ${scan.rack}` }
+    return { tone: 'ok', text: `✓ ${named(scan.response.piece?.etiquetado, number)} ${verb} ${scan.rack}` }
   }
 
   return describeUnsaved(scan)
@@ -117,19 +130,36 @@ function describeUnsaved(scan: Pick<QueuedScan<unknown>, 'pieceId' | 'state' | '
   return { tone: 'error', text: `${number} No guardado. ${scan.message}${retry}` }
 }
 
+/**
+ * A scan as it was answered to somebody who may not see the inventory. The list
+ * of scans stays in the open app, so what it says of a piece has to go when the
+ * permission does.
+ */
+export const withoutDetails = (scan: QueuedScan): QueuedScan =>
+  scan.response ? { ...scan, response: { ...scan.response, piece: null, last: null } } : scan
+
+/** The same for a pick-up. */
+export const withoutPickUpDetails = (scan: QueuedScan<PickUpResponse>): QueuedScan<PickUpResponse> =>
+  scan.response
+    ? {
+        ...scan,
+        response: { pieces: scan.response.pieces.map((piece) => ({ ...piece, etiquetado: null, rack: null, mano: null })) },
+      }
+    : scan
+
 /** One line of the list of pick-ups. */
 export function describePickUp(scan: QueuedScan<PickUpResponse>): Line {
   const answer = scan.state === 'done' ? scan.response?.pieces[0] : undefined
   if (!answer) return describeUnsaved(scan)
 
   const number = describeNumber(scan.pieceId)
-  const piece = `${answer.etiquetado} ${number}`
+  const piece = named(answer.etiquetado, number)
   switch (answer.result) {
-    case 'picked_up': return { tone: 'ok', text: `✓ ${piece} levantada de ${answer.rack}` }
-    case 'taken': return { tone: 'ok', text: `✓ ${piece} tomada de ${answer.mano}` }
+    case 'picked_up': return { tone: 'ok', text: `✓ ${piece} levantada${answer.rack ? ` de ${answer.rack}` : ''}` }
+    case 'taken': return { tone: 'ok', text: `✓ ${piece} tomada de ${answer.mano ?? 'otra mano'}` }
     case 'in_your_hand': return { tone: 'ok', text: `${piece} ya estaba en tu mano` }
-    case 'changed_rack': return { tone: 'alert', text: `⚠ ${number} cambió de rack: está en ${answer.rack}` }
-    case 'held_by_other': return { tone: 'alert', text: `⚠ ${number} está en la mano de ${answer.mano}` }
+    case 'changed_rack': return { tone: 'alert', text: `⚠ ${number} cambió de rack${answer.rack ? `: está en ${answer.rack}` : ''}` }
+    case 'held_by_other': return { tone: 'alert', text: `⚠ ${number} está en ${answer.mano ? `la mano de ${answer.mano}` : 'otra mano'}` }
     case 'not_in_stock': return { tone: 'alert', text: `⚠ ${number} todavía no está en un rack: regístrala en Entrada` }
     case 'already_out': return { tone: 'alert', text: `⚠ ${number} ya salió del stock` }
     case 'cancelled': return { tone: 'alert', text: `⚠ La etiqueta ${number} está cancelada` }

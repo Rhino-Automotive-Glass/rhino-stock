@@ -3,13 +3,16 @@ import { createClient } from '@/app/lib/supabase/server'
 import { getCurrentUser } from '@/app/lib/auth/user'
 import type { InventoryItem } from '@/types/inventory'
 import { hideOtherCounts } from '@/app/lib/inventory/counts'
-import { databaseError, forbidden, unauthorized } from '@/app/lib/inventory/responses'
+import { databaseError, forbidden, privateJson, refuseInventory, unauthorized } from '@/app/lib/inventory/responses'
 import { NextRequest, NextResponse } from 'next/server'
 
 export async function GET() {
   try {
     const supabase = await createClient()
-    const { email, permissions } = await getCurrentUser(supabase)
+    const user = await getCurrentUser(supabase)
+    const { email, permissions } = user
+    const refused = refuseInventory(user)
+    if (refused) return refused
 
     const { data, error } = await loadManualCounts(supabase)
 
@@ -17,7 +20,7 @@ export async function GET() {
       return databaseError(error, 'Error al consultar el inventario')
     }
 
-    return NextResponse.json(
+    return privateJson(
       (data || []).map((item: InventoryItem) => hideOtherCounts(item, email, permissions.canConfirm))
     )
   } catch {
@@ -44,18 +47,24 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const { data, error } = await supabase
-      .from('product_stock')
-      .insert({
-        etiquetado,
-        ubicacion,
-        unidades,
-        etiquetado_por: currentUser,
-        ubicado_por: currentUser,
-        contado_por: currentUser,
-      })
-      .select('id')
-      .single()
+    const counted = {
+      etiquetado,
+      ubicacion,
+      unidades,
+      etiquetado_por: currentUser,
+      ubicado_por: currentUser,
+      contado_por: currentUser,
+    }
+
+    // Adding a count does not need seeing the others, and the database does not
+    // give the new row back to who may not see it.
+    if (!permissions.canView) {
+      const { error } = await supabase.from('product_stock').insert(counted)
+      if (error) return databaseError(error, 'Error al guardar el registro')
+      return privateJson({ success: true }, 201)
+    }
+
+    const { data, error } = await supabase.from('product_stock').insert(counted).select('id').single()
 
     if (error) {
       return databaseError(error, 'Error al guardar el registro')

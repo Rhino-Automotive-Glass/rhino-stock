@@ -1,7 +1,14 @@
 import type { createClient } from '@/app/lib/supabase/server'
+import { readStockGrants } from '@/app/lib/auth/inventory-access'
 import { getProductAccess } from '@/app/lib/products/access'
 
 export interface StockPermissions {
+  /**
+   * See the inventory: pieces, where they are, their history, totals, manual
+   * counts (stock.view.inventory, and a role in Access). No other permission
+   * gives it: each action below works without it, by number.
+   */
+  canView: boolean
   /** Register a new row (stock.create). */
   canCreate: boolean
   /** Change label, location or a count (stock.adjust_inventory). Confirmed rows also need canConfirm. */
@@ -25,6 +32,7 @@ export interface StockPermissions {
 }
 
 export const NO_STOCK_PERMISSIONS: StockPermissions = {
+  canView: false,
   canCreate: false,
   canAdjust: false,
   canConfirm: false,
@@ -36,25 +44,24 @@ export const NO_STOCK_PERMISSIONS: StockPermissions = {
 }
 
 // Role grants and per-user overrides are managed in Rhino Access. The database
-// returns the result of both, with a per-user denial winning. Any failure means
-// no permissions.
+// returns the result of both, with a per-user denial winning. Null when it could
+// not be read: nothing is allowed then, but it is not a refusal either.
 export async function getStockPermissions(
   supabase: Awaited<ReturnType<typeof createClient>>
-): Promise<StockPermissions> {
-  const { data, error } = await supabase.rpc('get_my_permissions')
-
-  if (error || !data) {
-    console.error('Error reading stock permissions:', error)
-    return NO_STOCK_PERMISSIONS
+): Promise<StockPermissions | null> {
+  const [permissions, level] = await Promise.all([
+    supabase.rpc('get_my_permissions'),
+    supabase.rpc('current_user_hierarchy_level'),
+  ])
+  const grants = readStockGrants(permissions, level)
+  if (!grants) {
+    console.error('Error reading stock permissions:', permissions.error ?? level.error ?? 'unexpected answer')
+    return null
   }
-
-  const granted = new Set(
-    (data as { app: string; action: string; resource: string | null }[])
-      .filter(({ app }) => app === 'stock')
-      .map(({ action, resource }) => `${action}.${resource}`)
-  )
+  const { granted, canView } = grants
 
   return {
+    canView,
     canCreate: granted.has('create.inventory'),
     canAdjust: granted.has('adjust_inventory.inventory'),
     canConfirm: granted.has('approve.inventory'),

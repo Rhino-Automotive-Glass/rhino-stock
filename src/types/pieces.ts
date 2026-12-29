@@ -47,6 +47,10 @@ export type ScanInResult =
   /** The rack was renamed or deleted while somebody was scanning into it. */
   | 'unknown_rack'
 
+/**
+ * The answers below are whole for who may see the inventory. For anybody else
+ * the database leaves only `id`, `result` and `problem`, and null in the rest.
+ */
 export interface ScanInResponse {
   result: ScanInResult
   piece: StockPiece | null

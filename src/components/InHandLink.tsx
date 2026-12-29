@@ -5,18 +5,20 @@ import { createClient } from "@/app/lib/supabase/server";
  * "En mano: N" in the header, on every page, while the person signed in holds
  * pieces: a reminder to put them down, and the way back to Mover.
  */
-export async function InHandLink() {
+export async function InHandLink({ canView }: { canView: boolean }) {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user?.email) return null;
 
-  const { count, error } = await supabase
-    .from("stock_pieces")
-    .select("id", { count: "exact", head: true })
-    .eq("status", "in_hand")
-    .eq("holder", user.email);
+  const { count, error } = canView
+    ? await supabase
+        .from("stock_pieces")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "in_hand")
+        .eq("holder", user.email)
+    : await supabase.rpc("stock_own_hand", undefined, { count: "exact", head: true });
   if (error || !count) return null;
 
   return (

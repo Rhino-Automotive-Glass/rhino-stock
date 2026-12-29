@@ -3,7 +3,7 @@
 import { useCallback, useId, useRef, useState } from "react";
 import { EtiquetadoSearch } from "@/components/inventory/EtiquetadoSearch";
 import { postJson } from "@/app/lib/pieces/client";
-import type { StockPiece } from "@/types/pieces";
+import type { LabelToCorrect } from "./CorrectionPanel";
 import { ErrorMessage } from "./ErrorMessage";
 
 /**
@@ -15,9 +15,9 @@ export function CorrectProduct({
   submitLabel = (code) => `Corregir a ${code}`,
   onCorrected,
 }: {
-  piece: Pick<StockPiece, "id" | "etiquetado" | "product_code_id">;
+  piece: LabelToCorrect;
   submitLabel?: (code: string) => string;
-  onCorrected: (piece: StockPiece) => void | Promise<void>;
+  onCorrected: () => void | Promise<void>;
 }) {
   const inputId = useId();
   const [code, setCode] = useState("");
@@ -42,7 +42,7 @@ export function CorrectProduct({
 
     setIsSaving(true);
     setError(null);
-    const saved = await postJson<{ piece: StockPiece }>(`/api/labels/${piece.id}/correct`, {
+    const saved = await postJson(`/api/labels/${piece.id}/correct`, {
       product_code_id: product.id,
       scan_id: request.current.id,
     });
@@ -51,7 +51,7 @@ export function CorrectProduct({
       setError(saved.message);
       return;
     }
-    await onCorrected(saved.value.piece);
+    await onCorrected();
     setIsSaving(false);
   };
 

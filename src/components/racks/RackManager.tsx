@@ -14,6 +14,7 @@ import {
   type RackStock,
   type StockByRack,
 } from "@/app/lib/racks/stock";
+import { Inventory } from "@/components/access/InventoryGuard";
 import { ErrorMessage } from "@/components/pieces/ErrorMessage";
 import { RackDialog, type RackMoving } from "./RackDialog";
 import { RackDrawing } from "./RackDrawing";
@@ -65,7 +66,11 @@ export function RackManager({
   moving,
 }: {
   areas: Area[];
-  stock: StockByRack;
+  /**
+   * Null for who may not see the inventory: the map has the areas and racks,
+   * and never says or suggests what is in them, nor that they are empty.
+   */
+  stock: StockByRack | null;
   elsewhere: { place: string; units: number }[];
   /** Rename, add and delete areas and racks; also shows the manual count, which it was given. */
   canManage: boolean;
@@ -83,12 +88,13 @@ export function RackManager({
   const stopEditing = () => setEditing(null);
   // An area with no racks is only there to add some.
   const areas = canManage ? allAreas : allAreas.filter(({ racks }) => racks.length > 0);
-  const stockOf = (rack: Rack) => stock[rack.name] ?? EMPTY;
+  const stockOf = (rack: Rack) => stock?.[rack.name] ?? EMPTY;
 
   const rackCount = areas.reduce((sum, area) => sum + area.racks.length, 0);
-  const pieceCount = Object.values(stock).reduce((sum, rack) => sum + totalOf(rack), 0);
+  const pieceCount = Object.values(stock ?? {}).reduce((sum, rack) => sum + totalOf(rack), 0);
   const elsewhereCount = elsewhere.reduce((sum, { units }) => sum + units, 0);
-  const found = searchStock(stock, query);
+  const found = stock && searchStock(stock, query);
+  const rackTotal = `${plural(rackCount, "rack", "racks")} ${stock ? "de" : "en"} ${plural(areas.length, "área", "áreas")}`;
 
   if (!canManage && areas.length === 0) {
     return (
@@ -102,45 +108,59 @@ export function RackManager({
     <div className="space-y-6">
       <div className="space-y-2 text-gray-700 dark:text-gray-200">
         <p>
-          {countPieces(pieceCount)} en {plural(rackCount, "rack", "racks")} de {plural(areas.length, "área", "áreas")}.
-          {onChoose && rackCount > 0 && " Toca un rack para ver lo que tiene y agregar piezas."}
-          {moving && rackCount > 0 && " Toca un rack para levantar piezas de él, o para dejar ahí las que tienes en mano."}
+          {stock ? (
+            <Inventory as="span">
+              {countPieces(pieceCount)} en {rackTotal}.
+            </Inventory>
+          ) : (
+            `${rackTotal}. Tu cuenta no puede ver lo que tienen.`
+          )}
+          {onChoose && rackCount > 0 && (stock ? " Toca un rack para ver lo que tiene y agregar piezas." : " Toca un rack para agregar piezas.")}
+          {moving && rackCount > 0 && (stock
+            ? " Toca un rack para levantar piezas de él, o para dejar ahí las que tienes en mano."
+            : " Para levantar una pieza, escanéala. Toca un rack para dejar ahí las que tienes en mano.")}
         </p>
         {elsewhereCount > 0 && (
-          <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700/60 dark:bg-amber-900/20 dark:text-amber-100">
-            {countPieces(elsewhereCount)} del conteo manual {elsewhereCount === 1 ? "está" : "están"} en lugares que no
-            son racks de la lista: {elsewhere.map(({ place, units }) => `${place} (${units})`).join(", ")}.
-          </p>
+          <Inventory>
+            <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700/60 dark:bg-amber-900/20 dark:text-amber-100">
+              {countPieces(elsewhereCount)} del conteo manual {elsewhereCount === 1 ? "está" : "están"} en lugares que no
+              son racks de la lista: {elsewhere.map(({ place, units }) => `${place} (${units})`).join(", ")}.
+            </p>
+          </Inventory>
         )}
       </div>
 
-      <div className="sticky top-0 z-10 -mx-4 px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 bg-background/90 backdrop-blur border-b border-gray-200 dark:border-gray-700">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div className="relative w-full md:max-w-sm">
-            <label htmlFor="rack-search" className="sr-only">
-              Buscar un producto
-            </label>
-            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
-            <input
-              id="rack-search"
-              type="search"
-              autoComplete="off"
-              autoCapitalize="characters"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Buscar un producto, ej: FW04491"
-              className="input-base"
-              style={{ paddingLeft: "2.5rem" }}
-            />
+      {stock && (
+        <div className="sticky top-0 z-10 -mx-4 px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 bg-background/90 backdrop-blur border-b border-gray-200 dark:border-gray-700">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div className="relative w-full md:max-w-sm">
+              <label htmlFor="rack-search" className="sr-only">
+                Buscar un producto
+              </label>
+              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
+              <input
+                id="rack-search"
+                type="search"
+                autoComplete="off"
+                autoCapitalize="characters"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Buscar un producto, ej: FW04491"
+                className="input-base"
+                style={{ paddingLeft: "2.5rem" }}
+              />
+            </div>
+            <Legend isSearching={found !== null} withCount={canManage} />
           </div>
-          <Legend isSearching={found !== null} withCount={canManage} />
+          {found && (
+            <Inventory>
+              <p role="status" className="mt-2 text-sm font-medium text-amber-700 dark:text-amber-300">
+                {describeSearch(found)}
+              </p>
+            </Inventory>
+          )}
         </div>
-        {found && (
-          <p role="status" className="mt-2 text-sm font-medium text-amber-700 dark:text-amber-300">
-            {describeSearch(found)}
-          </p>
-        )}
-      </div>
+      )}
 
       {areas.map((area) => {
         const areaPieces = area.racks.reduce((sum, rack) => sum + totalOf(stockOf(rack)), 0);
@@ -157,7 +177,13 @@ export function RackManager({
                   <h3 className="break-words text-lg font-semibold text-gray-900 dark:text-white">Área {area.name}</h3>
                   {area.racks.length > 0 && (
                     <p className="text-sm tabular-nums text-gray-500 dark:text-gray-400">
-                      {countPieces(areaPieces)} en {plural(area.racks.length, "rack", "racks")}
+                      {stock ? (
+                        <Inventory as="span">
+                          {countPieces(areaPieces)} en {plural(area.racks.length, "rack", "racks")}
+                        </Inventory>
+                      ) : (
+                        plural(area.racks.length, "rack", "racks")
+                      )}
                     </p>
                   )}
                 </div>
@@ -201,16 +227,17 @@ export function RackManager({
                           rack={rack}
                           areaId={area.id}
                           areas={areas}
-                          isEmpty={inRack.withQr === 0 && inRack.rows === 0}
+                          isEmpty={stock ? inRack.withQr === 0 && inRack.rows === 0 : null}
                           onDone={stopEditing}
                         />
                       ) : (
                         <RackCard
                           rack={rack}
-                          stock={inRack}
+                          stock={stock && inRack}
                           query={query}
                           onEdit={canManage ? () => setEditing(`rack-${rack.id}`) : undefined}
-                          onOpen={() => setLookingIn(rack)}
+                          // Without the contents, the window is only for its buttons.
+                          onOpen={stock || onChoose || moving ? () => setLookingIn(rack) : undefined}
                         />
                       )}
                     </li>
@@ -251,6 +278,7 @@ export function RackManager({
         <RackDialog
           rackId={lookingIn.id}
           name={lookingIn.name}
+          canView={stock !== null}
           onClose={() => setLookingIn(null)}
           onChoose={
             onChoose &&
@@ -326,14 +354,16 @@ function RackCard({
   onOpen,
 }: {
   rack: Rack;
-  stock: RackStock;
+  /** Null for who may not see the inventory. */
+  stock: RackStock | null;
   query: string;
   /** Absent for who cannot change racks. */
   onEdit?: () => void;
-  onOpen: () => void;
+  onOpen?: () => void;
 }) {
-  const shown = stock.products.slice(0, MOST_PRODUCTS);
-  const more = stock.products.length - shown.length;
+  const products = stock?.products ?? [];
+  const shown = products.slice(0, MOST_PRODUCTS);
+  const more = products.length - shown.length;
   const isSearching = query.trim() !== "";
 
   // The whole card opens the rack: its labels, and adding pieces to it.
@@ -343,7 +373,11 @@ function RackCard({
         <RackIcon className="mt-0.5 h-5 w-5 flex-none text-gray-400 dark:text-gray-500" />
         <div className="min-w-0 flex-auto">
           <span className="block break-words font-semibold text-gray-900 dark:text-white">{rack.name}</span>
-          <RackTotals stock={stock} />
+          {stock && (
+            <Inventory>
+              <RackTotals stock={stock} />
+            </Inventory>
+          )}
         </div>
         {onEdit && (
           <button
@@ -358,45 +392,53 @@ function RackCard({
         )}
       </div>
 
-      <RackDrawing name={rack.name} stock={stock} query={query} />
-
-      {shown.length > 0 && (
-        <dl className="space-y-1 text-sm">
-          {shown.map(({ etiquetado, withQr, counted, disagree }) => (
-            <div
-              key={etiquetado}
-              className={[
-                "flex items-baseline justify-between gap-3",
-                isSearching && matchesProduct(etiquetado, query)
-                  ? "font-semibold text-amber-700 dark:text-amber-300"
-                  : "text-gray-700 dark:text-gray-300",
-              ].join(" ")}
-            >
-              <dt className="min-w-0 truncate">{etiquetado}</dt>
-              <dd className="flex-none tabular-nums">
-                {withQr + counted}
-                {disagree && (
-                  <span title="Los dos conteos no coinciden" className="ml-1 text-amber-600 dark:text-amber-400">
-                    *<span className="sr-only"> (los dos conteos no coinciden)</span>
-                  </span>
-                )}
-              </dd>
-            </div>
-          ))}
-          {more > 0 && (
-            <p className="text-gray-500 dark:text-gray-400">
-              y {plural(more, "producto más", "productos más")}
-            </p>
-          )}
-        </dl>
+      {stock && (
+        <Inventory>
+          <RackDrawing name={rack.name} stock={stock} query={query} />
+        </Inventory>
       )}
 
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={`Ver lo que hay en ${rack.name}`}
-        className="absolute -inset-2.5 sm:-inset-3 rounded-lg hover:bg-sky-500/5 hover:ring-2 hover:ring-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-      />
+      {shown.length > 0 && (
+        <Inventory>
+          <dl className="space-y-1 text-sm">
+            {shown.map(({ etiquetado, withQr, counted, disagree }) => (
+              <div
+                key={etiquetado}
+                className={[
+                  "flex items-baseline justify-between gap-3",
+                  isSearching && matchesProduct(etiquetado, query)
+                    ? "font-semibold text-amber-700 dark:text-amber-300"
+                    : "text-gray-700 dark:text-gray-300",
+                ].join(" ")}
+              >
+                <dt className="min-w-0 truncate">{etiquetado}</dt>
+                <dd className="flex-none tabular-nums">
+                  {withQr + counted}
+                  {disagree && (
+                    <span title="Los dos conteos no coinciden" className="ml-1 text-amber-600 dark:text-amber-400">
+                      *<span className="sr-only"> (los dos conteos no coinciden)</span>
+                    </span>
+                  )}
+                </dd>
+              </div>
+            ))}
+            {more > 0 && (
+              <p className="text-gray-500 dark:text-gray-400">
+                y {plural(more, "producto más", "productos más")}
+              </p>
+            )}
+          </dl>
+        </Inventory>
+      )}
+
+      {onOpen && (
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={stock ? `Ver lo que hay en ${rack.name}` : `Elegir ${rack.name}`}
+          className="absolute -inset-2.5 sm:-inset-3 rounded-lg hover:bg-sky-500/5 hover:ring-2 hover:ring-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+        />
+      )}
     </div>
   );
 }
@@ -500,7 +542,8 @@ function RackForm({
   rack: Rack;
   areaId: number;
   areas: Area[];
-  isEmpty: boolean;
+  /** Null when this person may not know. */
+  isEmpty: boolean | null;
   onDone: () => void;
 }) {
   const id = useId();
@@ -536,7 +579,9 @@ function RackForm({
       </div>
       {!isEmpty && (
         <p className="text-sm text-gray-600 dark:text-gray-400">
-          Lo que hay en este rack toma el nombre nuevo. Para eliminarlo, primero tiene que estar vacío.
+          {isEmpty === null
+            ? "Lo que haya en este rack toma el nombre nuevo. Para eliminarlo hay que ver que está vacío, y tu cuenta no puede ver el inventario."
+            : "Lo que hay en este rack toma el nombre nuevo. Para eliminarlo, primero tiene que estar vacío."}
         </p>
       )}
       {error && <ErrorMessage>{error}</ErrorMessage>}

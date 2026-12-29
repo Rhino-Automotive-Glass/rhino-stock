@@ -5,6 +5,9 @@ import { installation } from "@/app/lib/deployment";
 import { formatDate } from "@/app/lib/pieces/text";
 import type { StockPiece } from "@/types/pieces";
 
+/** What a sticker says, and the order it was printed in. */
+export type PrintedLabel = Pick<StockPiece, "id" | "etiquetado" | "created_at" | "batch_id">;
+
 const GAP_MM = 2;
 const TEXT_MM = LABEL.widthMm - LABEL.qrMm - 3 * GAP_MM;
 
@@ -30,7 +33,7 @@ const styles = `
   }
 `;
 
-export async function LabelSheet({ pieces }: { pieces: StockPiece[] }) {
+export async function LabelSheet({ pieces }: { pieces: PrintedLabel[] }) {
   // This installation's Stock origin (for Rhino, the address on every label
   // printed so far). Same size, same error correction as always.
   const codes = await Promise.all(
