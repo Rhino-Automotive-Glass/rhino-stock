@@ -30,9 +30,9 @@ totals 9/28 and 8/26 permissions/grants; `module.json` → `provides.bySource`).
 | `register.sql` | Permissions + launcher entry through Access's API. Create-only; the only file allowed to change after install (install refreshes it) |
 | `checks/access-contract.sql` | Prerequisites; refuses with SQLSTATE 55000 and names the missing Access migration |
 | `checks/verify.sql`, `security.sql`, `catalog.sql` | Read-only checks |
-| `checks/activation.sql`, `inventory-viewers.sql` | The operator's read-only checks before activation, and who does not see the inventory (`docs/deployment/activation-readiness.md`) |
+| `checks/activation.sql`, `inventory-viewers.sql` | The operator's read-only checks before activation, and who does not see the inventory (`docs/deployment/activation-readiness.md`). With standalone products, `STOP` until the one published `pg_cron` job succeeded in the last 20 minutes |
 | `expected/catalog-{rhino,standalone}.txt` | Catalog fingerprints `stock-db.sh drift` compares against |
-| `maintenance/preview-cleanup.sql` | Run once by an operator, never by the installer: schedules the clean-up of import previews with `pg_cron` |
+| `maintenance/preview-cleanup.sql` | Run once by an operator, never by the installer: schedules the clean-up of import previews with `pg_cron`. Run again it leaves one job, but does not turn on one that is off: `cron.unschedule` first |
 
 Installer (`DB_URL=… STOCK_PRODUCT_SOURCE=standalone|rhino [STOCK_APP_URL=…] bash scripts/stock-db.sh <cmd>`):
 `plan`, `check`, `install`, `status`, `verify [--database-only] [--expect-empty]`, `security`,
@@ -99,6 +99,11 @@ the app on its own port (3201, 3202) against it; `target` writes the file for `S
 environment has its own JWT signing key, so a session from one is invalid in the other. A rebuild takes
 about 15 s. Sibling repo locations: `ACCESS_REPO` (default `../rhino-access`), `RHINO_SCHEMA`.
 
+These environments may already be running with somebody's data, and the suites erase their target. To test beside them, use a clone (with
+clones of the sibling repos next to it, and no `.env*` file) and change only `project_id` and the ports in the three `config.toml` files:
+the project of a customer must still start with `rhino-stock-1b-`, and the app ports 3201 and 3202 stay. Afterwards
+`supabase stop --no-backup --workdir <dir>` for each of yours, and no other.
+
 ## Platform (Phase 1C) and later phases
 
 - `../brilliant-platform-database` is the provisioner that will install Access + Stock for customers.
@@ -107,6 +112,9 @@ about 15 s. Sibling repo locations: `ACCESS_REPO` (default `../rhino-access`), `
 - Changing anything under `supabase/module/` or a migration changes Stock's fingerprints: list the
   files and new checksums in the hand-off (§9) so Platform's owner can update the lock. Never edit
   Platform's lock from here.
-- Still open for Phase 1C (hand-off, end): hosted-target validator, one security check across modules,
-  product loading, per-customer app config. Phase 2 (`phase-2-dependencies.md`): per-customer QR base
-  URL and cookie domain; Rhino's QR address never changes. Phase 3: `phase-3-dependencies.md`.
+  Tests are pinned only in part: `tests/standalone/*.sh` are not, `tests/standalone/{db,fixtures}` are.
+- Done on Stock's side, each with its hand-off in `docs/platform/`: settings, QR origin and cookies per
+  installation (2B), product administration and import (3A to 3C), the inventory permission (4A), activation
+  that waits for the clean-up (5, `phase-5-stock-activation-handoff.md`). Rhino's QR address never changes.
+- Still open: installing on a hosted project (Platform's executor; `stock-db.sh` stays local-only), `pg_cron` on one,
+  and a printed label of another customer read by a real phone.
