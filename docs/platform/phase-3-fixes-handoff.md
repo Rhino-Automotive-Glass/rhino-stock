@@ -139,8 +139,10 @@ imports.
 psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f supabase/module/maintenance/preview-cleanup.sql
 ```
 
+Before Stock is shown to people, its first run must have succeeded: [Activation readiness](../deployment/activation-readiness.md#the-clean-up-of-import-reviews).
+
 It enables the extension `pg_cron` when it is not there, which is why the installer does not do it. Running it again leaves one
-job. It refuses, without changing anything, where there is nothing to clean (Rhino products, or the migration missing).
+job, and does not turn on one that is off (remove it first). It refuses, without changing anything, where there is nothing to clean (Rhino products, or the migration missing).
 Without `pg_cron`, any scheduler that connects as the owner can run this instead:
 
 ```bash

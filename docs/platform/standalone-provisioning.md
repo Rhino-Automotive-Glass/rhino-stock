@@ -177,13 +177,15 @@ Each has its own Supabase project, Docker volume and ES256 JWT signing key
 ### After installing: is it ready?
 
 `supabase/module/checks/activation.sql` compares the installation with what the operator says it should be:
-[Activation readiness](../deployment/activation-readiness.md).
+[Activation readiness](../deployment/activation-readiness.md). With standalone products it says `STOP` until the scheduled task below has
+succeeded in the last 20 minutes.
 
 ### After installing: one scheduled task (standalone only)
 
 `supabase/module/maintenance/preview-cleanup.sql` schedules the deletion of expired import reviews every 10 minutes.
 The operator runs it once, as the database owner, after `verify`. The installer does not, because it enables the
-extension `pg_cron`. Without it everything works, and expired reviews stay stored until somebody reviews another file.
+extension `pg_cron`. Without it everything works, and expired reviews stay stored until somebody reviews another file; but a new
+installation is not activated before its first run succeeds, at most 10 minutes after scheduling it.
 Trigger, permissions, checks and recovery: [Phase 3 fixes, "Cleanup"](phase-3-fixes-handoff.md#5-cleanup).
 
 ### The shared ledger in these environments
