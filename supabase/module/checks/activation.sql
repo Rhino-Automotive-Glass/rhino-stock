@@ -17,7 +17,15 @@
 --   origin     NEXT_PUBLIC_STOCK_URL of the app that will use this database
 --   migration  the last file in supabase/migrations of the app's release
 --   cleanup    optional: "elsewhere" when another scheduler than pg_cron runs
---              the clean-up of import reviews
+--              the clean-up of import reviews. Nothing here can see its runs:
+--              the operator keeps that scheduler's own evidence. Only an
+--              operator says it; this check never assumes it
+--
+-- With standalone products, the clean-up must have worked before anybody is let
+-- in: the one job of maintenance/preview-cleanup.sql, whose last finished run
+-- succeeded in the last 20 minutes. Just after scheduling it the answer is STOP:
+-- wait for its first run, at most 10 minutes, and check again. This file never
+-- schedules, repairs, runs or turns on anything.
 --
 -- One line for each check: ok, note (nothing to repair, but know it), or stop.
 -- Any stop ends in an error. What each one means and how to recover:
@@ -43,7 +51,10 @@ DECLARE
   stops text[] := '{}';
   state record;
   app record;
+  jobs record;
   job record;
+  run record;
+  fault text;
   found text;
   behind text;
   people integer := 0;
@@ -125,28 +136,60 @@ BEGIN
   RAISE NOTICE 'note people: % with a role, % of them see the inventory (checks/inventory-viewers.sql lists the others)', people, viewers;
 
   -- Abandoned files of products, which only a standalone installation has.
-  IF state.product_source = 'standalone' AND to_regclass('private.stock_product_previews') IS NOT NULL THEN
+  IF state.product_source = 'standalone'
+     AND (to_regclass('private.stock_product_previews') IS NULL OR to_regprocedure('private.stock_purge_product_previews(integer)') IS NULL) THEN
+    stops := stops || 'clean-up: what it needs is not in this database. Verify the installation (checks/verify.sql)'::text;
+  ELSIF state.product_source = 'standalone' THEN
     IF want_cleanup = 'elsewhere' THEN
-      RAISE NOTICE 'note clean-up: another scheduler runs it; check it there';
-    ELSIF to_regclass('cron.job') IS NULL THEN
-      stops := stops || 'clean-up: pg_cron is not enabled, so nothing deletes abandoned imports. Run maintenance/preview-cleanup.sql'::text;
+      RAISE NOTICE 'note clean-up: another scheduler runs it, as you said. Its runs are NOT checked here: keep its own evidence that it succeeded in this database in the last 20 minutes';
     ELSE
-      EXECUTE $q$
-        SELECT count(*) AS jobs, bool_and(active AND schedule = '*/10 * * * *' AND database = current_database()
-                 AND command = 'SELECT private.stock_purge_product_previews()') AS is_right,
-               (SELECT d.status || ' at ' || to_char(d.start_time AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI "UTC"') FROM cron.job_run_details d
-                 WHERE d.jobid = min(j.jobid) AND d.status NOT IN ('starting', 'running') ORDER BY d.runid DESC LIMIT 1) AS last_run,
-               (SELECT d.status = 'failed' FROM cron.job_run_details d
-                 WHERE d.jobid = min(j.jobid) AND d.status NOT IN ('starting', 'running') ORDER BY d.runid DESC LIMIT 1) AS has_failed
-        FROM cron.job j WHERE jobname = 'stock-preview-cleanup'$q$ INTO job;
-      IF job.jobs = 0 THEN
-        stops := stops || 'clean-up: the job stock-preview-cleanup is missing. Run maintenance/preview-cleanup.sql'::text;
-      ELSIF job.jobs > 1 OR NOT job.is_right THEN
-        stops := stops || 'clean-up: the job stock-preview-cleanup is not the one of maintenance/preview-cleanup.sql, or is off. Run that file again'::text;
-      ELSIF job.has_failed THEN
-        stops := stops || format('clean-up: the last run failed (%s): SELECT status, return_message FROM cron.job_run_details ORDER BY runid DESC LIMIT 5', job.last_run);
+      -- What the job says of itself is not repeated in any answer: only what is wrong.
+      BEGIN
+        IF NOT EXISTS (SELECT FROM pg_catalog.pg_extension WHERE extname = 'pg_cron') THEN
+          fault := 'pg_cron is not enabled, so nothing deletes abandoned imports. Run maintenance/preview-cleanup.sql';
+        ELSIF row_security_active('cron.job') OR row_security_active('cron.job_run_details') THEN
+          RAISE insufficient_privilege; -- only this role's own jobs would be seen
+        ELSE
+          SELECT count(*) AS total, count(*) FILTER (WHERE jobname = 'stock-preview-cleanup') AS named INTO jobs
+          FROM cron.job WHERE jobname = 'stock-preview-cleanup' OR command ILIKE '%stock_purge_product_previews%';
+          IF jobs.named = 0 THEN
+            fault := 'the job stock-preview-cleanup is missing. Run maintenance/preview-cleanup.sql';
+          ELSIF jobs.total > 1 THEN
+            fault := format('%s jobs have its name or do its work, and it must be one. Remove them with cron.unschedule and run maintenance/preview-cleanup.sql', jobs.total);
+          ELSE
+            SELECT * INTO job FROM cron.job WHERE jobname = 'stock-preview-cleanup';
+            found := concat_ws(', ',
+              CASE WHEN job.schedule IS DISTINCT FROM '*/10 * * * *' THEN 'schedule' END,
+              CASE WHEN job.command IS DISTINCT FROM 'SELECT private.stock_purge_product_previews()' THEN 'statement' END,
+              CASE WHEN job.database IS DISTINCT FROM current_database() THEN 'database' END,
+              CASE WHEN job.username IS DISTINCT FROM (SELECT pg_get_userbyid(proowner)::text FROM pg_catalog.pg_proc
+                WHERE oid = to_regprocedure('private.stock_purge_product_previews(integer)')) THEN 'owner' END);
+            -- Its last finished run, whatever it was: an older success says
+            -- nothing after a failure, and an attempt on its way says nothing yet.
+            SELECT * INTO run FROM cron.job_run_details d
+            WHERE d.jobid = job.jobid AND coalesce(d.status, '') NOT IN ('starting', 'running', 'connecting', 'sending')
+            ORDER BY d.runid DESC LIMIT 1;
+            fault := CASE
+              WHEN found <> '' THEN format('the job stock-preview-cleanup is not the one of maintenance/preview-cleanup.sql: %s. Remove it with cron.unschedule and run that file, as the owner of the database objects', found)
+              WHEN job.active IS NOT TRUE THEN 'the job stock-preview-cleanup is off. Remove it with cron.unschedule and run maintenance/preview-cleanup.sql'
+              WHEN run.runid IS NULL THEN 'the job has not finished a run yet. Wait for the next one, at most 10 minutes, and check again'
+              WHEN (run.database, run.username, run.command) IS DISTINCT FROM (job.database, job.username, job.command)
+                THEN 'the last run was not of this job as it is now. Wait for the next one, at most 10 minutes, and check again'
+              WHEN run.status = 'failed' THEN 'the last run failed. Find out why in cron.job_run_details, correct it, and check again after a later run succeeds'
+              WHEN run.status IS DISTINCT FROM 'succeeded' THEN 'the last run did not succeed. Look at it in cron.job_run_details, and check again after a later run succeeds'
+              WHEN run.end_time IS NULL THEN 'the last run does not say when it ended. Wait for the next one, at most 10 minutes, and check again'
+              WHEN run.end_time > now() THEN 'the last run ended in the future. Check again after the next one; if it says the same, look at the clock of the server'
+              WHEN run.end_time < now() - interval '20 minutes' THEN 'the last run succeeded too long ago: more than 20 minutes, and it runs every 10. Find out why the scheduler stopped, and check again after a run succeeds'
+            END;
+          END IF;
+        END IF;
+      EXCEPTION WHEN insufficient_privilege OR undefined_table OR undefined_column THEN
+        fault := 'pg_cron''s jobs and runs cannot be read completely. Run this check as the owner of the database objects';
+      END;
+      IF fault IS NULL THEN
+        RAISE NOTICE 'ok   clean-up: every 10 minutes; the last run succeeded at %', to_char(run.end_time AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI "UTC"');
       ELSE
-        RAISE NOTICE 'ok   clean-up: every 10 minutes; %', coalesce('last run ' || job.last_run, 'it has not run yet: look again in 10 minutes');
+        stops := stops || ('clean-up: ' || fault);
       END IF;
     END IF;
     SELECT count(*) INTO overdue FROM private.stock_product_previews WHERE expires_at < now() - interval '1 hour';
