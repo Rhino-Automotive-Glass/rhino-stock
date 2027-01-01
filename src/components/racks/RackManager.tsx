@@ -14,6 +14,8 @@ import {
   type RackStock,
   type StockByRack,
 } from "@/app/lib/racks/stock";
+import { matchesStockSearch } from "@/app/lib/inventory/search";
+import { StockSearch } from "@/components/inventory/StockSearch";
 import { Inventory } from "@/components/access/InventoryGuard";
 import { ErrorMessage } from "@/components/pieces/ErrorMessage";
 import { RackDialog, type RackMoving } from "./RackDialog";
@@ -23,7 +25,7 @@ import { PencilIcon, RackIcon, SearchIcon, WarehouseIcon } from "./icons";
 const secondaryButton = "btn px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white";
 const deleteButton = "btn px-4 py-2 border border-gray-200 dark:border-gray-700 text-red-600 dark:text-red-400";
 const iconButton =
-  "btn flex-none p-2 text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-white dark:hover:bg-gray-700";
+  "btn min-h-11 min-w-11 flex-none p-2 text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-white dark:hover:bg-gray-700";
 
 /** Products listed under a rack; the drawing shows all of them. */
 const MOST_PRODUCTS = 4;
@@ -84,10 +86,16 @@ export function RackManager({
   // One at a time: "area-3" or "rack-12".
   const [editing, setEditing] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [locationQuery, setLocationQuery] = useState("");
   const [lookingIn, setLookingIn] = useState<Rack | null>(null);
   const stopEditing = () => setEditing(null);
   // An area with no racks is only there to add some.
   const areas = canManage ? allAreas : allAreas.filter(({ racks }) => racks.length > 0);
+  // Location search works even for staff who can scan but cannot see stock contents.
+  const visibleAreas = locationQuery.trim() ? areas.map((area) => ({
+    ...area,
+    racks: area.racks.filter((rack) => matchesStockSearch(locationQuery, rack.name, area.name)),
+  })).filter((area) => area.racks.length > 0 || matchesStockSearch(locationQuery, area.name)) : areas;
   const stockOf = (rack: Rack) => stock?.[rack.name] ?? EMPTY;
 
   const rackCount = areas.reduce((sum, area) => sum + area.racks.length, 0);
@@ -130,6 +138,14 @@ export function RackManager({
         )}
       </div>
 
+      <div className="flex flex-wrap items-center gap-3">
+        <StockSearch query={locationQuery} onChange={setLocationQuery} placeholder="Buscar rack o área" />
+        {locationQuery.trim() && <p role="status" className="text-sm text-gray-600 dark:text-gray-400">{plural(visibleAreas.reduce((sum, area) => sum + area.racks.length, 0), "rack encontrado", "racks encontrados")}</p>}
+      </div>
+      {visibleAreas.length === 0 && locationQuery.trim() && (
+        <p className="rounded-lg border border-dashed border-gray-300 p-5 text-center text-gray-600 dark:border-gray-600 dark:text-gray-400">No hay racks o áreas con ese nombre. Prueba otra búsqueda.</p>
+      )}
+
       {stock && (
         <div className="sticky top-0 z-10 -mx-4 px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 bg-background/90 backdrop-blur border-b border-gray-200 dark:border-gray-700">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -162,12 +178,13 @@ export function RackManager({
         </div>
       )}
 
-      {areas.map((area) => {
-        const areaPieces = area.racks.reduce((sum, rack) => sum + totalOf(stockOf(rack)), 0);
+      {visibleAreas.map((area) => {
+        const fullArea = areas.find(({ id }) => id === area.id)!;
+        const areaPieces = fullArea.racks.reduce((sum, rack) => sum + totalOf(stockOf(rack)), 0);
         return (
           <section key={area.id} aria-label={`Área ${area.name}`} className="card p-4 sm:p-6 space-y-5">
             {editing === `area-${area.id}` ? (
-              <AreaForm area={area} onDone={stopEditing} />
+              <AreaForm area={fullArea} onDone={stopEditing} />
             ) : (
               <div className="flex items-center gap-3">
                 <span className="flex h-11 w-11 flex-none items-center justify-center rounded-lg bg-sky-100 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300">
@@ -179,10 +196,10 @@ export function RackManager({
                     <p className="text-sm tabular-nums text-gray-500 dark:text-gray-400">
                       {stock ? (
                         <Inventory as="span">
-                          {countPieces(areaPieces)} en {plural(area.racks.length, "rack", "racks")}
+                          {countPieces(areaPieces)} en {plural(fullArea.racks.length, "rack", "racks")}
                         </Inventory>
                       ) : (
-                        plural(area.racks.length, "rack", "racks")
+                        plural(fullArea.racks.length, "rack", "racks")
                       )}
                     </p>
                   )}
@@ -203,7 +220,7 @@ export function RackManager({
 
             {area.racks.length === 0 ? (
               <p className="rounded-lg border-2 border-dashed border-gray-200 dark:border-gray-700 px-4 py-6 text-center text-gray-600 dark:text-gray-400">
-                Todavía no tiene racks. Agrégalos abajo.
+                {locationQuery.trim() && fullArea.racks.length > 0 ? "No hay racks que coincidan en esta área." : "Todavía no tiene racks. Agrégalos abajo."}
               </p>
             ) : (
               <ul className="grid gap-2 sm:gap-3 [grid-template-columns:repeat(auto-fill,minmax(8.5rem,1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(15rem,1fr))]">

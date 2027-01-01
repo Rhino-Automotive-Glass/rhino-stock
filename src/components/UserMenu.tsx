@@ -13,11 +13,12 @@ const accessHref = installation.accessOrigin ? `${installation.accessOrigin}/` :
 const accessName = branding.name ? `${branding.name} Access` : "Access";
 
 const itemClass =
-  "block w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors";
+  "flex min-h-11 items-center w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors";
 
 export function UserMenu() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -25,18 +26,31 @@ export function UserMenu() {
         setMenuOpen(false);
       }
     }
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape" && menuOpen) {
+        setMenuOpen(false);
+        triggerRef.current?.focus();
+      }
+    }
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [menuOpen]);
 
   return (
     <div className="flex items-center gap-2">
       <ThemeToggle />
       <div className="relative" ref={menuRef}>
         <button
+          ref={triggerRef}
+          type="button"
           onClick={() => setMenuOpen(!menuOpen)}
-          className="flex items-center justify-center w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
-          aria-label="User menu"
+          className="flex items-center justify-center w-11 h-11 rounded-full bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
+          aria-label="Menú de usuario"
+          aria-expanded={menuOpen}
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -74,7 +88,7 @@ export function UserMenu() {
               }}
               className={itemClass}
             >
-              Sign Out
+              Cerrar sesión
             </button>
           </div>
         )}

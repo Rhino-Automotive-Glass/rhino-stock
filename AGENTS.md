@@ -15,3 +15,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Product UI polish skill
+
+When refining web interfaces, improving UI consistency, reducing UX friction, auditing UX/UI, or raising visual and interaction quality, read and apply [product-ui-polish](.claude/skills/product-ui-polish/SKILL.md) in full before making changes. This is the shared source for Codex and Claude Code; requests to use `product-ui-polish` explicitly also require loading it. Preserve the existing product design system and project-specific requirements.

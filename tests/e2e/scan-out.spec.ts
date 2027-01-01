@@ -50,7 +50,7 @@ test('sold pieces leave the stock only when the button is pressed', async () => 
     expect(states()).toBe('sold,sold,in_rack@A14')
 
     await page.goto('/lista-inventario')
-    await expect(page.getByText('1 pieza en racks')).toBeVisible()
+    await expect(page.getByRole('tabpanel').locator('dl > div').filter({ hasText: 'En racks' })).toHaveText('En racks1')
   })
 })
 

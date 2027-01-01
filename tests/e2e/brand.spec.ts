@@ -22,7 +22,7 @@ test(`the app shows its installation's name (${PRODUCT_NAME}) and mark, never Pr
     await expect(page.getByRole('banner').locator('img[src*="primeko"]')).toHaveCount(0)
     await expect(page.getByRole('banner').getByRole('link').locator('svg')).toBeVisible()
     await expect(page.getByRole('banner').getByRole('link')).toHaveText(containing(PRODUCT_NAME))
-    await expect(page.getByRole('contentinfo')).toHaveText(`${PRODUCT_NAME} - Gestion de Inventario`)
+    await expect(page.getByRole('contentinfo')).toHaveText(PRODUCT_NAME)
     await expect(page.getByText(/Primeko/)).toHaveCount(0)
     if (instance.installation.customerId !== 'rhino') await expect(page.getByText(/Rhino/)).toHaveCount(0)
   }

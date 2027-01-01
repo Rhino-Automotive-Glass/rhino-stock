@@ -172,7 +172,8 @@ test('a piece in a hand shows where it is in Inventario, Etiquetas and its own p
   await signInAs(context, 'editor')
 
   await page.goto('/lista-inventario')
-  await expect(page.getByText('1 pieza en racks, 1 en mano')).toBeVisible()
+  await expect(page.getByRole('tabpanel').locator('dl > div').filter({ hasText: 'En racks' })).toHaveText('En racks1')
+  await expect(page.getByRole('tabpanel').locator('dl > div').filter({ hasText: 'En mano' })).toHaveText('En mano1')
   await expect(page.getByRole('row', { name: new RegExp(PRODUCT.code) })).toHaveText([
     new RegExp(`${PRODUCT.code}\\s*B35\\s*1`),
     new RegExp(`${PRODUCT.code}\\s*En mano de editor@example.test\\s*1`),

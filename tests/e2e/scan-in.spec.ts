@@ -459,13 +459,13 @@ test('signing out with unsaved scans asks first, and nobody else gets them', asy
   await expect(scans(page)).toHaveText([/No guardado/])
 
   const signOut = async () => {
-    await page.getByRole('button', { name: 'User menu' }).click()
-    await page.getByRole('button', { name: 'Sign Out' }).click()
+    await page.getByRole('button', { name: 'Menú de usuario' }).click()
+    await page.getByRole('button', { name: 'Cerrar sesión' }).click()
   }
   page.once('dialog', (question) => question.dismiss())
   await signOut()
   await expect(page).toHaveURL(at('/racks'))
-  await page.getByRole('button', { name: 'User menu' }).click() // closes it
+  await page.getByRole('button', { name: 'Menú de usuario' }).click() // closes it
   page.once('dialog', (question) => question.accept())
   await signOut()
   await expect(page).toHaveURL(/\/login/)
@@ -580,8 +580,23 @@ test('the list counts pieces per product and rack, next to the typed list', asyn
   const rows = page.getByRole('tabpanel').getByRole('row')
   await expect(rows.nth(1)).toHaveText(/RQ00003GT\s*A14\s*2/)
   await expect(rows.nth(2)).toHaveText(/RQ00003GT\s*B35\s*1/)
-  await expect(page.getByText('3 piezas en racks')).toBeVisible()
-  await page.getByRole('tab', { name: 'Conteo manual' }).click()
+  await expect(page.getByRole('tabpanel').locator('dl > div').filter({ hasText: 'En racks' })).toHaveText('En racks3')
+  const search = page.getByRole('searchbox', { name: 'Buscar producto, rack o persona' })
+  await search.fill('rq000 b35')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.nth(1)).toContainText('B35')
+  await expect(page.getByRole('tabpanel').locator('dl > div').filter({ hasText: 'En racks' })).toHaveText('En racks3')
+  await search.fill('no-such-product')
+  await expect(page.getByText('No hay coincidencias.', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'Limpiar', exact: true }).click()
+  await expect(rows).toHaveCount(3)
+  await page.getByRole('tab', { name: 'Piezas con QR' }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('tab', { name: 'Conteo manual' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('cell', { name: 'RS00170GT' })).toBeVisible()
+  await page.getByRole('searchbox', { name: 'Buscar producto o ubicación' }).fill('no-such-product')
+  await expect(page.getByText('No hay coincidencias.', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'Limpiar', exact: true }).click()
   await expect(page.getByRole('cell', { name: 'RS00170GT' })).toBeVisible()
 })
 

@@ -45,7 +45,7 @@ export function MovePieces(props: MoveProps) {
   // Load this user's pending request before enabling any move.
   const ready = useSyncExternalStore(never, () => true, () => false);
   // Its messages name racks and people: a new list when the permission changes.
-  return ready ? <MoveList key={`${props.userId} ${props.stock !== null}`} {...props} /> : null;
+  return ready ? <MoveList key={`${props.userId} ${props.stock !== null}`} {...props} /> : <p role="status" className="text-sm text-gray-600 dark:text-gray-400">Preparando movimiento…</p>;
 }
 
 interface MoveProps {

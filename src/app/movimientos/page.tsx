@@ -54,7 +54,7 @@ export default async function MovementsPage({
     loadHands(supabase),
     loadChoices(supabase),
   ]);
-  const hasFailed = choices.failed || list.failed || handsFailed;
+  const hasFailed = choices.failed || list.failed;
   const search = filtersToSearch(filters);
   const last = list.rows.at(-1);
 
@@ -65,7 +65,7 @@ export default async function MovementsPage({
           Todo lo que pasó con las piezas con etiqueta: qué, de dónde, a dónde, quién y cuándo.
         </PageTitle>
         <div className="space-y-6">
-          <HandsNow hands={hands} now={now} />
+          {handsFailed ? <ErrorMessage>No se pudo comprobar quién tiene piezas en mano. Recarga la página.</ErrorMessage> : <HandsNow hands={hands} now={now} />}
 
           <div className="card space-y-4 p-4 md:p-6">
             <div className="flex flex-wrap items-end justify-between gap-3">

@@ -2,7 +2,7 @@ import { loadManualCounts } from "@/app/lib/inventory/load";
 import { InventoryListClient, InventoryTabs } from "@/components/inventory";
 import { InventoryGuard } from "@/components/access/InventoryGuard";
 import { NoAccess } from "@/components/access/NoAccess";
-import { PageShell } from "@/components/PageShell";
+import { PageShell, PageTitle } from "@/components/PageShell";
 import { ErrorMessage } from "@/components/pieces/ErrorMessage";
 import { PiecesTable } from "@/components/pieces/PiecesTable";
 import { createClient } from "@/app/lib/supabase/server";
@@ -89,13 +89,11 @@ export default async function ListaInventario() {
   return (
     <PageShell permissions={permissions} welcome={{ email: currentUserEmail, role }}>
       <InventoryGuard access={access}>
-        <div className="card p-6 md:p-8">
-          <h2 className="mb-6 text-2xl font-semibold text-gray-900 dark:text-white">
-            Lista de Inventario
-          </h2>
+        <PageTitle title="Lista de Inventario">Consulta las existencias por producto, rack o persona. Los conteos manuales se gestionan por separado.</PageTitle>
+        <div className="card p-4 sm:p-6">
           <InventoryTabs
             // Until the first piece is scanned there is nothing to see in the other tab.
-            initial={pieceCounts.length > 0 ? "pieces" : "manual"}
+            initial={pieceCountsFailed || pieceCounts.length > 0 ? "pieces" : "manual"}
             pieces={
               pieceCountsFailed ? (
                 <ErrorMessage>No se pudieron cargar las piezas con QR.</ErrorMessage>
@@ -107,11 +105,6 @@ export default async function ListaInventario() {
               <ErrorMessage>No se pudo cargar el conteo manual. Recarga la página.</ErrorMessage>
             ) : (
               <>
-                <div className="mb-6">
-                  <p className="text-gray-600 dark:text-gray-400">
-                    {inventory.length} {inventory.length === 1 ? "registro" : "registros"} en total
-                  </p>
-                </div>
                 <InventoryListClient
                   // It keeps its rows, and whose counts they have depends on this permission.
                   key={String(permissions.canConfirm)}

@@ -24,7 +24,7 @@ export async function InHandLink({ canView }: { canView: boolean }) {
   return (
     <Link
       href="/racks?modo=mover"
-      className="flex items-center gap-1.5 rounded-full border-2 border-dashed border-amber-400 bg-amber-50 px-2.5 py-1 text-sm font-semibold whitespace-nowrap text-amber-900 hover:bg-amber-100 sm:px-3 dark:border-amber-400/60 dark:bg-amber-400/10 dark:text-amber-200 dark:hover:bg-amber-400/20"
+      className="flex min-h-11 items-center gap-1.5 rounded-lg border-2 border-dashed border-amber-400 bg-amber-50 px-2.5 py-1 text-sm font-semibold whitespace-nowrap text-amber-900 hover:bg-amber-100 sm:px-3 dark:border-amber-400/60 dark:bg-amber-400/10 dark:text-amber-200 dark:hover:bg-amber-400/20"
     >
       {/* On a phone the header has room for the mark and the number only. */}
       <svg className="h-4 w-4 sm:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
