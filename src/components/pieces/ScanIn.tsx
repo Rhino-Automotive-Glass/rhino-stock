@@ -185,7 +185,7 @@ export function ScanIn({
   ).size;
 
   return (
-    <div className="space-y-6">
+    <div className={isChoosingRack || rack === null ? "space-y-6" : "grid items-start gap-4 lg:grid-cols-2"}>
       {isChoosingRack || rack === null ? (
         <RackManager
           areas={areas}
@@ -198,16 +198,16 @@ export function ScanIn({
           }}
         />
       ) : (
-        <div className="space-y-6 max-w-xl">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-lg font-semibold text-gray-900 dark:text-white">Rack: {rack}</p>
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-800 dark:bg-blue-900/20 lg:col-span-2">
+            <p className="text-lg font-semibold break-words text-gray-900 dark:text-white">Rack: {rack}</p>
             <div className="flex gap-2">
               {canView && rackId !== undefined && (
                 <button
                   type="button"
                   aria-label={`Ver lo que hay en ${rack}`}
                   onClick={() => setIsLookingIn(true)}
-                  className="btn px-4 py-2 text-sm border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"
+                  className="btn min-h-11 px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"
                 >
                   Ver contenido
                 </button>
@@ -218,7 +218,7 @@ export function ScanIn({
                   setIsChoosingRack(true);
                   router.refresh(); // racks added or renamed, and pieces added, since the page was opened
                 }}
-                className="btn px-4 py-2 text-sm border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"
+                className="btn min-h-11 px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"
               >
                 Cambiar
               </button>
@@ -228,11 +228,11 @@ export function ScanIn({
             <RackDialog rackId={rackId} name={rack} canView={canView} onClose={() => setIsLookingIn(false)} />
           )}
           {canPrint && <NewPiece key={`${userId}:${rack}`} rack={rack} userId={userId} />}
-        </div>
+        </>
       )}
 
       {rack !== null && (
-        <section aria-labelledby="ya-etiquetada" className={isChoosingRack ? "hidden" : "space-y-4 max-w-xl"}>
+        <section aria-labelledby="ya-etiquetada" className={isChoosingRack ? "hidden" : `card min-w-0 space-y-4 p-4 sm:p-5 ${canPrint ? "" : "lg:col-span-2"}`}>
           <div>
             <h3 id="ya-etiquetada" className="font-semibold text-gray-900 dark:text-white">
               ¿Ya tiene etiqueta? Escanéala
@@ -257,13 +257,14 @@ export function ScanIn({
       )}
 
       {(rack !== null || scans.length > 0) && (
-        <section className="max-w-xl">
+        <section className="card min-w-0 p-4 sm:p-5 lg:col-span-2">
           <h3 id="escaneadas" className="text-sm font-medium text-gray-700 dark:text-gray-200">
             Escaneadas
           </h3>
-          <p className="text-sm text-gray-500 dark:text-gray-400">
+          <p role="status" className="mt-1 font-medium tabular-nums text-gray-700 dark:text-gray-200">
             {savedCount} {savedCount === 1 ? "pieza guardada" : "piezas guardadas"}
           </p>
+          {scans.length === 0 && <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">Aún no has escaneado etiquetas en esta sesión.</p>}
           <ul aria-labelledby="escaneadas" className="mt-2 divide-y divide-gray-200 dark:divide-gray-700">
             {scans.map((scan) => {
               const { tone, text } = describeScan(scan);

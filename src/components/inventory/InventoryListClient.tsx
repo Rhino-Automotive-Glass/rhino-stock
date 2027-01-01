@@ -7,6 +7,8 @@ import type { StockPermissions } from "@/app/lib/auth/permissions";
 import type { Area } from "@/app/lib/racks/areas";
 import { useInventoryCheck } from "@/components/access/InventoryGuard";
 import { InventoryTable } from "./InventoryTable";
+import { StockSearch } from "./StockSearch";
+import { matchesStockSearch } from "@/app/lib/inventory/search";
 
 interface InventoryListClientProps {
   initialItems: InventoryItem[];
@@ -19,6 +21,8 @@ export function InventoryListClient({ initialItems, areas, currentUserEmail, per
   const router = useRouter();
   const checkAccess = useInventoryCheck();
   const [items, setItems] = useState<InventoryItem[]>(initialItems);
+  const [query, setQuery] = useState("");
+  const shown = items.filter(({ etiquetado, ubicacion }) => matchesStockSearch(query, etiquetado, ubicacion));
 
   const handleUpdate = async (id: string, data: Partial<InventoryItem>) => {
     const response = await fetch(`/api/inventory/${id}`, {
@@ -74,14 +78,26 @@ export function InventoryListClient({ initialItems, areas, currentUserEmail, per
   };
 
   return (
-    <InventoryTable
-      items={items}
-      areas={areas}
-      currentUserEmail={currentUserEmail}
-      permissions={permissions}
-      onUpdate={handleUpdate}
-      onDelete={handleDelete}
-      onToggleVerified={handleToggleVerified}
-    />
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <StockSearch query={query} onChange={setQuery} />
+        <p role="status" className="text-sm tabular-nums text-gray-600 dark:text-gray-400">
+          {query.trim() ? `${shown.length} de ${items.length} registros` : `${items.length} registros en total`}
+        </p>
+      </div>
+      {items.length > 0 && shown.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-gray-300 p-6 text-center text-gray-600 dark:border-gray-600 dark:text-gray-400">No hay coincidencias. Prueba con otro producto o ubicación.</p>
+      ) : (
+        <InventoryTable
+          items={shown}
+          areas={areas}
+          currentUserEmail={currentUserEmail}
+          permissions={permissions}
+          onUpdate={handleUpdate}
+          onDelete={handleDelete}
+          onToggleVerified={handleToggleVerified}
+        />
+      )}
+    </div>
   );
 }

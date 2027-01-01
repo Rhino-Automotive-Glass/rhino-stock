@@ -14,7 +14,7 @@ export function useLeaveWarning(active: boolean, question: string) {
     // Links inside the app change the page without unloading it.
     const handleClick = (event: MouseEvent) => {
       const link = (event.target as Element).closest?.("a[href], [data-leaves-page]");
-      if (!link || link.getAttribute("target") === "_blank" || confirm(question)) return;
+      if (!link || link.getAttribute("href")?.startsWith("#") || link.getAttribute("target") === "_blank" || confirm(question)) return;
       event.preventDefault();
       event.stopPropagation();
     };

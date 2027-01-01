@@ -8,9 +8,9 @@ they appear. What you see depends on your role (see "Who can do what" in the [RE
 Open <https://stock.app.rhinoautoglass.mx> and sign in with the email and password of your Rhino account
 (the same one as the other Rhino apps). Accounts are by invitation; there is no sign-up.
 
-The bar under the header has the sections you can use: **Racks**, **Etiquetas QR**, **Inventario**,
+The sidebar on large screens (navigation under the header on phones) has the sections you can use: **Racks**, **Etiquetas QR**, **Inventario**,
 **Movimientos**, and **Productos** where the company keeps its own catalog (see below). If you are carrying pieces, the header shows **En mano: N** on every page; tap it to go
-to Mover.
+to Mover. If you can scan, **Entrada**, **Mover** and **Salida** are also available directly from any page.
 
 ### If your account cannot see the inventory
 
@@ -28,7 +28,7 @@ It takes effect without signing in again, and so does giving it back: go to anot
 
 ## Racks: the warehouse map
 
-**Racks** shows every area with its racks, and how many labelled pieces each rack holds.
+**Racks** shows every area with its racks, and how many labelled pieces each rack holds. Use **Buscar rack o área** to narrow the map by location, even if you do not have permission to see its contents.
 
 - **See what is in a rack:** tap it. A window lists each product with its label numbers (each one links
   to the piece), plus any manual count rows for that rack. With a mouse, hovering shows a summary.
@@ -48,7 +48,7 @@ Names are saved in capitals, up to 40 characters, and no two racks share a name,
 
 ## Entrada: putting pieces into a rack
 
-In **Racks**, tab **Entrada**, tap the rack on the map, then **"Agregar piezas a A14"**.
+Choose **Entrada** in the operations navigation, tap the rack on the map, then **"Agregar piezas a A14"**.
 
 **A new piece with no label yet — "Pieza nueva":** type the product code, pick it from the list, and tap
 **"Registrar e imprimir etiqueta"**. The label is printed and the piece is placed in that rack in one step.
@@ -137,6 +137,8 @@ product, where the piece is now (rack, hand, or out), and its full history: prin
 sold, corrected, with who and when.
 
 ## Inventario
+
+Search by product or location in either list; the QR list also accepts a person’s email and shows total pieces, pieces in racks and pieces in hand. Searching does not change the totals.
 
 - **"Piezas con QR"**: totals per product and rack from the labelled pieces, for example "5 piezas en
   racks, 2 en mano".

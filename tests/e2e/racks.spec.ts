@@ -225,3 +225,17 @@ test('if the racks cannot be read, it says so instead of showing none', async ({
     sql('GRANT SELECT ON public.stock_racks TO authenticated')
   }
 })
+
+test('filter racks by name without losing the rest of the warehouse', async ({ page, context }) => {
+  await signInAs(context, 'editor')
+  await page.goto('/racks')
+  const search = page.getByRole('searchbox', { name: 'Buscar rack o área' })
+  await search.fill('A14')
+  await expect(racks(page, 'A')).toHaveCount(1)
+  await expect(area(page, 'B')).toHaveCount(0)
+  await search.fill('no-such-rack')
+  await expect(page.getByText('No hay racks o áreas con ese nombre.', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'Limpiar', exact: true }).click()
+  await expect(racks(page, 'A')).toHaveCount(2)
+  await expect(racks(page, 'B')).toHaveCount(2)
+})

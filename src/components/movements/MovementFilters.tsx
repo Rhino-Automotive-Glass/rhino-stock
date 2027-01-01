@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -12,7 +13,7 @@ import {
 } from "@/app/lib/movements/movements";
 
 const control =
-  "rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white";
+  "min-h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white";
 
 /**
  * The filters of Movimientos. Each one changes the URL, so a view can be shared;
@@ -56,7 +57,7 @@ export function MovementFilters({
         {PERIODS.map(({ value, label }) => (
           <label
             key={value}
-            className={`flex-1 cursor-pointer whitespace-nowrap border-r border-gray-300 px-3 py-2 text-center text-sm last:border-r-0 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-600 dark:border-gray-600 ${
+            className={`flex-1 min-h-11 flex items-center justify-center cursor-pointer whitespace-nowrap border-r border-gray-300 px-1.5 py-2 sm:px-3 text-center text-sm last:border-r-0 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-600 dark:border-gray-600 ${
               periodo === value
                 ? "bg-blue-600 font-semibold text-white"
                 : "bg-white text-gray-700 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
@@ -139,6 +140,8 @@ export function MovementFilters({
         placeholder="No. de pieza o producto"
         className={`${control} w-full sm:w-56`}
       />
+      <button type="submit" className="btn min-h-11 border border-gray-300 px-4 text-sm text-gray-900 hover:bg-gray-100 dark:border-gray-600 dark:text-white dark:hover:bg-gray-700">Buscar</button>
+      <Link href="/movimientos" className="btn min-h-11 px-3 text-sm text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-900/30">Limpiar filtros</Link>
     </form>
   );
 }

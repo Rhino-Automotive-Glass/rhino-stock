@@ -115,11 +115,12 @@ test('the bar only offers what the role can do', async ({ page, context }) => {
     await page.goto('/')
     await page.waitForURL('/lista-inventario')
     await expect(bar(page).getByRole('link')).toHaveText([...links])
+    await expect(page.getByRole('navigation', { name: 'Modo' })).toHaveCount(0)
   }
 })
 
 for (const width of [390, 1280]) {
-  test(`the bar is below the header and the welcome, ${width} px wide`, async ({ page, context }) => {
+  test(`the workspace places navigation before content on phones and beside it on desktop, ${width} px wide`, async ({ page, context }) => {
     await page.setViewportSize({ width, height: 800 })
     await signInAs(context, 'editor')
     for (const path of ['/', '/lista-inventario']) {
@@ -128,10 +129,12 @@ for (const width of [390, 1280]) {
       const header = (await page.getByRole('banner').boundingBox())!
       const nav = (await bar(page).boundingBox())!
       const main = (await page.getByRole('main').boundingBox())!
-      const welcome = (await page.getByText('Bienvenido').boundingBox())!
-      expect(welcome.y).toBeGreaterThanOrEqual(header.y + header.height)
-      expect(nav.y).toBeGreaterThanOrEqual(welcome.y + welcome.height)
-      expect(main.y).toBeGreaterThanOrEqual(nav.y + nav.height)
+      const modes = page.getByRole('navigation', { name: 'Modo' })
+      await expect(modes.getByRole('link')).toHaveText(['Entrada', 'Mover', 'Salida'])
+      expect(nav.y).toBeGreaterThanOrEqual(header.y + header.height)
+      if (width >= 1280) expect(main.x).toBeGreaterThanOrEqual(nav.x + nav.width)
+      else expect(main.y).toBeGreaterThanOrEqual(nav.y + nav.height)
+      await expect(page.getByText('Bienvenido')).toBeVisible()
     }
   })
 }
@@ -159,3 +162,19 @@ for (const width of [320, 390]) {
     }
   })
 }
+
+test('daily operations are available directly from inventory and reflect the active task', async ({ page, context }) => {
+  await signInAs(context, 'editor')
+  await page.goto('/lista-inventario')
+  const modes = page.getByRole('navigation', { name: 'Modo' })
+  await expect(modes.locator('[aria-current="page"]')).toHaveCount(0)
+  await modes.getByRole('link', { name: 'Salida' }).click()
+  await page.waitForURL('/racks?modo=salida')
+  await expect(modes.getByRole('link', { name: 'Salida' })).toHaveAttribute('aria-current', 'page')
+  await modes.getByRole('link', { name: 'Mover' }).click()
+  await page.waitForURL('/racks?modo=mover')
+  await expect(modes.getByRole('link', { name: 'Mover' })).toHaveAttribute('aria-current', 'page')
+  await modes.getByRole('link', { name: 'Entrada' }).click()
+  await page.waitForURL('/racks')
+  await expect(modes.getByRole('link', { name: 'Entrada' })).toHaveAttribute('aria-current', 'page')
+})

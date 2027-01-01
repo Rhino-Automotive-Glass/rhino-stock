@@ -34,11 +34,12 @@ export function TypedPiece({
           inputMode="numeric"
           autoComplete="off"
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => { setText(event.target.value); setIsInvalid(false); }}
           placeholder="000123"
           aria-invalid={isInvalid}
+          aria-describedby={isInvalid ? "numero-error" : undefined}
           disabled={disabled}
-          className="input-base"
+          className="input-base min-w-0"
         />
         <button
           type="submit"
@@ -49,7 +50,7 @@ export function TypedPiece({
         </button>
       </div>
       {isInvalid && (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <p id="numero-error" role="alert" className="text-sm text-red-600 dark:text-red-400">
           Escribe solo el número, por ejemplo 000123
         </p>
       )}

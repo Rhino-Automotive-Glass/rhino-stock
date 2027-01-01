@@ -45,9 +45,9 @@ interface StoredList {
 const never = () => () => {};
 
 export function ScanOut({ userId, canView }: { userId: string; canView: boolean }) {
-  // The list kept in the browser is unknown to the server, so it draws nothing.
+  // Wait for the browser’s saved list before displaying the form.
   const isInBrowser = useSyncExternalStore(never, () => true, () => false);
-  return isInBrowser ? <ScanOutList key={`${userId} ${canView}`} userId={userId} canView={canView} /> : null;
+  return isInBrowser ? <ScanOutList key={`${userId} ${canView}`} userId={userId} canView={canView} /> : <p role="status" className="text-sm text-gray-600 dark:text-gray-400">Preparando salida…</p>;
 }
 
 function ScanOutList({ userId, canView }: { userId: string; canView: boolean }) {
@@ -168,7 +168,7 @@ function ScanOutList({ userId, canView }: { userId: string; canView: boolean }) 
   };
 
   return (
-    <div className="space-y-6 max-w-xl">
+    <div className="card max-w-2xl space-y-6 p-4 sm:p-6">
       <fieldset disabled={isSaving || isUncertain} className="flex gap-3">
         <legend className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-200">¿Por qué salen?</legend>
         {reasons.map(({ value, label }) => (
@@ -183,6 +183,8 @@ function ScanOutList({ userId, canView }: { userId: string; canView: boolean }) 
           </label>
         ))}
       </fieldset>
+
+      {reason === null && <p className="text-sm text-gray-600 dark:text-gray-400">Elige el motivo de salida para comenzar a escanear.</p>}
 
       {notice && (
         <p
@@ -206,6 +208,7 @@ function ScanOutList({ userId, canView }: { userId: string; canView: boolean }) 
             <h3 id="por-salir" className="text-sm font-medium text-gray-700 dark:text-gray-200">
               Por salir
             </h3>
+            {pieces.length === 0 && <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">Escanea o escribe el número de una etiqueta para agregarla a la salida.</p>}
             <ul aria-labelledby="por-salir" className="mt-2 divide-y divide-gray-200 dark:divide-gray-700">
               {pieces.map((piece) => {
                 const problem = problems.get(piece.id);

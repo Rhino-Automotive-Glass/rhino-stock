@@ -7,7 +7,7 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
-  --shadow-soft: 0 2px 15px -3px rgba(0, 0, 0, 0.07), 0 10px 20px -2px rgba(0, 0, 0, 0.04);
+  --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 .dark {
@@ -25,7 +25,7 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
 
 /* Component Utilities */
@@ -175,4 +175,17 @@ body {
 .pane-counted.pane-found {
   background: linear-gradient(90deg, var(--color-amber-100), var(--color-amber-300) 45%, var(--color-amber-500));
   border-color: var(--color-amber-500);
+}
+
+/* Visible keyboard focus on controls that do not use the shared button utility. */
+:where(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+.dark :where(a, button, input, select, textarea):focus-visible {
+  outline-color: #93c5fd;
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn, .input-base { transition: none; }
+  .animate-fade-in { animation: none; }
 }

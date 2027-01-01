@@ -23,7 +23,7 @@ test('a viewer is shown with the viewer role', async ({ page, context }) => {
 test('the user menu links to this installation\'s Access, when it has one', async ({ page, context }) => {
   await signInAs(context, 'editor')
   await page.goto('/lista-inventario')
-  await page.getByRole('button', { name: 'User menu' }).click()
+  await page.getByRole('button', { name: 'Menú de usuario' }).click()
   const access = page.getByRole('link', { name: /^Ir a .*Access$/ })
   if (instance.installation.accessOrigin) {
     await expect(access).toHaveAttribute('href', `${instance.installation.accessOrigin}/`)

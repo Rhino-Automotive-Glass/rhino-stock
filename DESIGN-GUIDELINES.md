@@ -6,12 +6,23 @@ Reference document for layout spacing and structure conventions shared across Rh
 
 ## Page Structure
 
-Every page follows this skeleton:
+Stock's signed-in pages share `PageShell`. On screens at least 1280px wide,
+it uses a 14rem sidebar next to a flexible, min-width-zero workspace within
+the shared 1600px container. On narrower screens navigation is above content.
+The permission-aware sections are grouped by function; Entrada, Mover and
+Salida are direct links from all pages for scanning staff. The account controls
+and in-hand reminder remain in the header. Print media hides the navigation,
+header and footer and removes the workspace padding.
+
+The conceptual page skeleton remains:
 
 ```tsx
 <div className="min-h-screen bg-background">
   <header>...</header>
-  <main>...</main>
+  <div>
+    <aside>...</aside>
+    <main>...</main>
+  </div>
   <footer>...</footer>
 </div>
 ```

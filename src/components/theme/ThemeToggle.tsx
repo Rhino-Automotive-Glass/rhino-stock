@@ -7,14 +7,14 @@ export function ThemeToggle() {
 
   if (!mounted) {
     return (
-      <div className="w-10 h-10 rounded-lg bg-gray-200 dark:bg-gray-700 animate-pulse" />
+      <div className="w-11 h-11 rounded-lg bg-gray-200 dark:bg-gray-700 animate-pulse" />
     );
   }
 
   return (
     <button
       onClick={toggleTheme}
-      className="p-2 rounded-lg transition-all duration-300 hover:bg-gray-200 dark:hover:bg-gray-700"
+      className="min-h-11 min-w-11 p-2 rounded-lg transition-colors duration-200 motion-reduce:transition-none hover:bg-gray-200 dark:hover:bg-gray-700"
       title={theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
     >
       {theme === "dark" ? (

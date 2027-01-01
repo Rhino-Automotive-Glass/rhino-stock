@@ -44,9 +44,6 @@ export default async function RacksPage({
   const { canView } = permissions;
   const access = inventoryAccess(user);
   const welcome = { email, role };
-  const intro = canView
-    ? "Lo que hay en cada rack, y las piezas que entran y salen"
-    : "Las piezas que entran y salen de cada rack";
   const canScan = userId !== null && permissions.canScan;
 
   if (!canScan && !permissions.canManageRacks) {
@@ -70,8 +67,8 @@ export default async function RacksPage({
 
   if (canScan && modo === "salida") {
     return (
-      <PageShell permissions={permissions} welcome={welcome}>
-        <PageTitle title="Racks">{intro}</PageTitle>
+      <PageShell permissions={permissions} welcome={welcome} operationMode="out">
+        <PageTitle title="Salida">Registra las piezas vendidas o rotas que salen del inventario.</PageTitle>
         <InventoryGuard access={access} hides="parts">
           <ModeLinks mode="out">
             <ScanOut userId={userId} canView={canView} />
@@ -103,8 +100,8 @@ export default async function RacksPage({
 
   if (isMoving) {
     return (
-      <PageShell permissions={permissions} welcome={welcome}>
-        <PageTitle title="Racks">{intro}</PageTitle>
+      <PageShell permissions={permissions} welcome={welcome} operationMode="move">
+        <PageTitle title="Mover piezas">Levanta piezas y déjalas en el rack de destino cuando llegues.</PageTitle>
         <InventoryGuard access={access} hides="parts">
           <ModeLinks mode="move">
             {hasFailed ? (
@@ -127,10 +124,10 @@ export default async function RacksPage({
   }
 
   return (
-    <PageShell permissions={permissions} welcome={welcome}>
+    <PageShell permissions={permissions} welcome={welcome} operationMode={canScan ? "in" : undefined}>
       <PageTitle title="Racks">
         {canScan
-          ? intro
+          ? (canView ? "Elige un rack para consultar su contenido o registrar una entrada." : "Elige el rack donde vas a registrar una entrada.")
           : canView
             ? "Las áreas del almacén, sus racks y lo que hay en cada uno"
             : "Las áreas del almacén y sus racks"}
