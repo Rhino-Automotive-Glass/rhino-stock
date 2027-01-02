@@ -139,7 +139,7 @@ The page lists:
 - **"Libres para usar"**: printed, not yet on a piece in a rack.
 - **"Asignadas"**: on a piece in a rack or in somebody's hand ("en mano").
 
-Search by label number (`123` or `000123`) or product code. Tap a label to:
+Search by label number (`123` or `000123`) or product code. Tap a label to see its scannable QR code, identical to the printed label. You can also:
 
 - **"Reimprimir"**: a damaged label, same number.
 - **"Corregir producto"**: the label says the wrong product. Recorded in the history with both products.
