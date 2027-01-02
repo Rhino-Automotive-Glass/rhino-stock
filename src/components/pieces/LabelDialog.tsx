@@ -10,6 +10,7 @@ import { useInventoryTrust } from "@/components/access/InventoryGuard";
 import { CancelLabel } from "./CancelLabel";
 import { CorrectionPanel } from "./CorrectionPanel";
 import { ReprintButton } from "./ReprintButton";
+import { LabelQrPreview } from "./LabelQrPreview";
 
 export type ListedLabel = Pick<
   StockPiece,
@@ -62,6 +63,8 @@ export function LabelDialog({ label, onClose }: { label: ListedLabel; onClose: (
             {" · "}impresa el {formatDate(label.created_at)}
           </p>
         </div>
+
+        {!isCorrecting && <LabelQrPreview pieceId={label.id} />}
 
         {isCorrecting ? (
           <CorrectionPanel piece={label} />

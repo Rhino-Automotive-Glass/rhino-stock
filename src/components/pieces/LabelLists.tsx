@@ -258,9 +258,10 @@ function List({
                       type="button"
                       onClick={() => inSelection ? toggle([id]) : onOpen(byId.get(id)!)}
                       aria-pressed={inSelection ? chosen.has(id) : undefined}
+                      aria-haspopup={inSelection ? undefined : "dialog"}
                       disabled={inSelection && busy}
                       aria-label={place ? `${number}, ${place}` : number}
-                      className={`flex items-center gap-1.5 rounded-md border px-2 py-1 text-sm tabular-nums disabled:opacity-60 ${inSelection ? "min-h-11" : ""} ${
+                      className={`flex items-center gap-1.5 min-h-11 rounded-md border px-2 py-1 text-sm tabular-nums disabled:opacity-60 ${
                         inSelection && chosen.has(id)
                           ? "border-blue-600 bg-blue-600 text-white"
                           : "border-gray-200 bg-white text-gray-800 hover:border-blue-400 dark:border-gray-600 dark:bg-gray-900/40 dark:text-gray-100 dark:hover:border-blue-400"

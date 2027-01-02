@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { formatPieceNumber } from '../../src/app/lib/pieces/labels.ts'
 import { OTHER_PRODUCT, PRODUCT, asRole, printLabels, sql } from '../api/fixtures.ts'
-import { signInAs } from './helpers.ts'
+import { labelOf } from '../api/session.ts'
+import { readQrCodes, signInAs } from './helpers.ts'
 
 const no = (id: number) => `No. ${formatPieceNumber(id)}`
 const free = (page: Page) => page.getByRole('region', { name: 'Libres para usar' })
@@ -93,6 +94,29 @@ test('a label opens in a window with what can be done with it', async ({ page, c
   await expect(label.getByRole('link', { name: 'Ver historial' })).toHaveAttribute('href', `/p/${id}`)
   await page.keyboard.press('Escape')
   await expect(label).toHaveCount(0)
+})
+
+test('free and assigned labels display their own scannable QR without a reprint', async ({ page, context }) => {
+  const [first, second] = printLabels(2)
+  putIn(second, 'A14')
+  await signInAs(context, 'editor')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/etiquetas')
+
+  await chips(free(page)).first().click()
+  const dialog = page.getByRole('dialog')
+  const firstQr = dialog.getByRole('img', { name: `Código QR de la etiqueta ${no(first)}` })
+  await expect(firstQr).toBeVisible()
+  expect(await readQrCodes(await firstQr.screenshot())).toEqual([labelOf(first)])
+  await dialog.getByRole('button', { name: 'Cerrar' }).click()
+
+  await page.getByRole('tab', { name: 'Asignadas (1)' }).click()
+  await chips(used(page)).first().click()
+  const secondQr = dialog.getByRole('img', { name: `Código QR de la etiqueta ${no(second)}` })
+  await expect(secondQr).toBeVisible()
+  expect(await readQrCodes(await secondQr.screenshot())).toEqual([labelOf(second)])
+  expect(history(first)).toBe('printed')
+  expect(history(second)).toBe('printed,scanned_in')
 })
 
 test('correcting the product of a label, then printing it again', async ({ page, context }) => {
