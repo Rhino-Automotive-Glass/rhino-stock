@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 
 export const secondaryButton =
-  "btn btn-md border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white";
+  "btn btn-md btn-secondary";
 
 /**
  * A window over the catalog. Escape, the Back gesture and a tap outside ask to

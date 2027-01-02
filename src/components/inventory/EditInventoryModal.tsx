@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
-import { createPortal } from "react-dom";
+import { useState, useCallback, useLayoutEffect, useRef } from "react";
 import type { InventoryItem } from "@/types/inventory";
 import { normalizeRack } from "@/app/lib/pieces/labels";
 import type { Area } from "@/app/lib/racks/areas";
@@ -42,6 +41,12 @@ export function EditInventoryModal({
   const isSamePlace = place === initialPlace && (place !== OTHER_PLACE || otherPlace === item.ubicacion);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    return () => element.close();
+  }, []);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value, type, checked } = e.target;
@@ -87,180 +92,180 @@ export function EditInventoryModal({
     ubicacion !== "" &&
     formData.countValue > 0;
 
-  const modalContent = (
-    <div className="fixed inset-0 z-50 overflow-y-auto">
-      <div
-        className="fixed inset-0 bg-black/50 transition-opacity"
-        onClick={onClose}
-      />
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby="edit-inventory-title"
+      className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl border border-gray-200 bg-white p-0 text-gray-900 shadow-xl backdrop:bg-gray-950/60 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => {
+        if (event.target !== dialog.current) return;
+        const bounds = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose();
+      }}
+    >
+      <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-700 px-4 py-3 sm:px-6">
+        <h3 id="edit-inventory-title" className="text-lg font-semibold text-gray-900 dark:text-white">
+          Editar Registro
+        </h3>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Cerrar"
+          className="btn size-11 text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700"
+        >
+          <svg
+            className="w-6 h-6"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M6 18L18 6M6 6l12 12"
+            />
+          </svg>
+        </button>
+      </div>
 
-      <div className="flex min-h-full items-center justify-center p-4">
-        <div className="relative w-full max-w-lg transform rounded-xl bg-white dark:bg-gray-800 shadow-xl transition-all">
-          <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-700 px-6 py-4">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-              Editar Registro
-            </h3>
-            <button
-              onClick={onClose}
-              className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
-            >
-              <svg
-                className="w-6 h-6"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              </svg>
-            </button>
+      <form onSubmit={handleSubmit} className="space-y-4 p-4 sm:p-6">
+        {error && (
+          <div role="alert" className="p-3 rounded-lg bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800">
+            <span className="text-sm text-red-700 dark:text-red-300">
+              {error}
+            </span>
           </div>
+        )}
 
-          <form onSubmit={handleSubmit} className="p-6 space-y-4">
-            {error && (
-              <div className="p-3 rounded-lg bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800">
-                <span className="text-sm text-red-700 dark:text-red-300">
-                  {error}
-                </span>
-              </div>
-            )}
+        <div className="space-y-2">
+          <label
+            htmlFor="edit-etiquetado"
+            className="block text-sm font-medium text-gray-700 dark:text-gray-200"
+          >
+            Producto
+          </label>
+          <EtiquetadoSearch
+            value={formData.etiquetado}
+            onChange={handleEtiquetadoChange}
+            placeholder="Ej: FW04491"
+            id="edit-etiquetado"
+            name="edit-etiquetado"
+          />
+        </div>
 
-            <div className="space-y-2">
-              <label
-                htmlFor="edit-etiquetado"
-                className="block text-sm font-medium text-gray-700 dark:text-gray-200"
-              >
-                Producto
-              </label>
-              <EtiquetadoSearch
-                value={formData.etiquetado}
-                onChange={handleEtiquetadoChange}
-                placeholder="Ej: FW04491"
-                id="edit-etiquetado"
-                name="edit-etiquetado"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label
-                htmlFor="edit-ubicacion"
-                className="block text-sm font-medium text-gray-700 dark:text-gray-200"
-              >
-                Ubicación
-              </label>
-              <select
-                id="edit-ubicacion"
-                value={place}
-                onChange={(event) => setPlace(event.target.value)}
-                className="input-base"
-              >
-                {areas
-                  .filter(({ racks }) => racks.length > 0)
-                  .map((area) => (
-                    <optgroup key={area.id} label={`Área ${area.name}`}>
-                      {area.racks.map(({ id, name }) => (
-                        <option key={id} value={name}>
-                          {name}
-                        </option>
-                      ))}
-                    </optgroup>
+        <div className="space-y-2">
+          <label
+            htmlFor="edit-ubicacion"
+            className="block text-sm font-medium text-gray-700 dark:text-gray-200"
+          >
+            Ubicación
+          </label>
+          <select
+            id="edit-ubicacion"
+            value={place}
+            onChange={(event) => setPlace(event.target.value)}
+            className="input-base"
+          >
+            {areas
+              .filter(({ racks }) => racks.length > 0)
+              .map((area) => (
+                <optgroup key={area.id} label={`Área ${area.name}`}>
+                  {area.racks.map(({ id, name }) => (
+                    <option key={id} value={name}>
+                      {name}
+                    </option>
                   ))}
-                <option value={OTHER_PLACE}>Otro lugar…</option>
-              </select>
-              {place === OTHER_PLACE && (
-                <div className="space-y-1">
-                  <label htmlFor="edit-otro-lugar" className="block text-sm text-gray-600 dark:text-gray-300">
-                    Otro lugar
-                  </label>
-                  <input
-                    type="text"
-                    id="edit-otro-lugar"
-                    value={otherPlace}
-                    maxLength={100}
-                    onChange={(event) => setOtherPlace(event.target.value)}
-                    placeholder="Ej: piso 2"
-                    className="input-base"
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <label
-                htmlFor="edit-countValue"
-                className="block text-sm font-medium text-gray-700 dark:text-gray-200"
-              >
-                {isCreator ? "Unidades (tu conteo)" : "Unidades (tu conteo)"}
+                </optgroup>
+              ))}
+            <option value={OTHER_PLACE}>Otro lugar…</option>
+          </select>
+          {place === OTHER_PLACE && (
+            <div className="space-y-1">
+              <label htmlFor="edit-otro-lugar" className="block text-sm text-gray-600 dark:text-gray-300">
+                Otro lugar
               </label>
               <input
-                type="number"
-                id="edit-countValue"
-                name="countValue"
-                value={formData.countValue}
-                onChange={handleChange}
-                min="0"
+                type="text"
+                id="edit-otro-lugar"
+                value={otherPlace}
+                maxLength={100}
+                onChange={(event) => setOtherPlace(event.target.value)}
+                placeholder="Ej: piso 2"
                 className="input-base"
               />
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                {isCreator
-                  ? "Este es tu conteo original"
-                  : "Ingresa tu conteo independiente"}
-              </p>
             </div>
-
-            <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-200 dark:border-gray-700">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={!isFormValid || isSaving}
-                className="btn btn-primary btn-md"
-              >
-                {isSaving ? (
-                  <div className="flex items-center gap-2">
-                    <svg
-                      className="animate-spin h-4 w-4 text-white"
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                    >
-                      <circle
-                        className="opacity-25"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        stroke="currentColor"
-                        strokeWidth="4"
-                      />
-                      <path
-                        className="opacity-75"
-                        fill="currentColor"
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                      />
-                    </svg>
-                    <span>Guardando...</span>
-                  </div>
-                ) : (
-                  "Guardar Cambios"
-                )}
-              </button>
-            </div>
-          </form>
+          )}
         </div>
-      </div>
-    </div>
+
+        <div className="space-y-2">
+          <label
+            htmlFor="edit-countValue"
+            className="block text-sm font-medium text-gray-700 dark:text-gray-200"
+          >
+            {isCreator ? "Unidades (tu conteo)" : "Unidades (tu conteo)"}
+          </label>
+          <input
+            type="number"
+            id="edit-countValue"
+            name="countValue"
+            value={formData.countValue}
+            onChange={handleChange}
+            min="0"
+            className="input-base"
+          />
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            {isCreator
+              ? "Este es tu conteo original"
+              : "Ingresa tu conteo independiente"}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-gray-200 pt-4 dark:border-gray-700">
+          <button
+            type="button"
+            onClick={onClose}
+            className="btn btn-secondary btn-md"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            disabled={!isFormValid || isSaving}
+            className="btn btn-primary btn-md"
+          >
+            {isSaving ? (
+              <div className="flex items-center gap-2">
+                <svg
+                  className="animate-spin h-4 w-4 text-white"
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                >
+                  <circle
+                    className="opacity-25"
+                    cx="12"
+                    cy="12"
+                    r="10"
+                    stroke="currentColor"
+                    strokeWidth="4"
+                  />
+                  <path
+                    className="opacity-75"
+                    fill="currentColor"
+                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                  />
+                </svg>
+                <span>Guardando...</span>
+              </div>
+            ) : (
+              "Guardar Cambios"
+            )}
+          </button>
+        </div>
+      </form>
+    </dialog>
   );
-
-  if (typeof document === "undefined") return null;
-
-  return createPortal(modalContent, document.body);
 }

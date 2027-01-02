@@ -272,7 +272,7 @@ function MoveList({ userId, hand: known, areas, stock, elsewhere, canManageRacks
           {hand.length > MAX_MOVE && (
             <div className="space-y-2 text-sm">
               <p>Elegiste {checked.size} de {hand.length}. Máximo {MAX_MOVE} a la vez.</p>
-              <button type="button" className="btn btn-md border" disabled={isSaving || !!pending}
+              <button type="button" className="btn btn-md btn-secondary" disabled={isSaving || !!pending}
                 onClick={() => setSelected(ticked.length ? new Set() : null)}>
                 {ticked.length ? "Desmarcar todas" : `Primeras ${MAX_MOVE}`}
               </button>
@@ -313,7 +313,7 @@ function MoveList({ userId, hand: known, areas, stock, elsewhere, canManageRacks
             type="button"
             onClick={() => putDown(null)}
             disabled={isSaving || !!pending || ticked.length === 0}
-            className="btn btn-md border border-gray-300 bg-white text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+            className="btn btn-md btn-secondary"
           >
             Regresarlas a su rack
           </button>
@@ -351,7 +351,7 @@ function MoveList({ userId, hand: known, areas, stock, elsewhere, canManageRacks
                       <button
                         type="button"
                         onClick={() => getQueue().retry(scan.scanId)}
-                        className="btn px-3 py-1 text-sm border border-gray-300 text-gray-900 dark:border-gray-600 dark:text-white"
+                        className="btn px-3 py-1 text-sm btn-secondary"
                       >
                         Reintentar
                       </button>

@@ -44,7 +44,7 @@ export function TypedPiece({
         <button
           type="submit"
           disabled={disabled}
-          className="btn btn-md border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"
+          className="btn btn-md btn-secondary"
         >
           Agregar
         </button>

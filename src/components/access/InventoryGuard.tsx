@@ -151,7 +151,7 @@ export function InventoryGuard({
           <button
             type="button"
             onClick={trust === "unsure" ? checkAgain : () => window.location.reload()}
-            className="btn btn-md border border-gray-300 text-gray-900 dark:border-gray-600 dark:text-white"
+            className="btn btn-md btn-secondary"
           >
             {trust === "unsure" ? "Reintentar" : "Recargar la página"}
           </button>

@@ -56,7 +56,7 @@ export function ScanAlert({
             <button
               type="button"
               onClick={secondary.onClick}
-              className="btn btn-md w-full border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"
+              className="btn btn-md w-full btn-secondary"
             >
               {secondary.label}
             </button>
@@ -65,7 +65,7 @@ export function ScanAlert({
             type="button"
             autoFocus
             onClick={onClose}
-            className="btn btn-md w-full border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"
+            className="btn btn-md w-full btn-secondary"
           >
             {closeLabel}
           </button>

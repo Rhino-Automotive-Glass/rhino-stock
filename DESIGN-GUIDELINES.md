@@ -131,12 +131,10 @@ Title and subtitle sit outside any card, directly inside main before the card:
 Outline/secondary buttons next to the page title:
 
 ```
-px-4 py-2 text-sm font-medium
-text-gray-700 dark:text-gray-200
-hover:text-gray-900 dark:hover:text-white
-transition-colors flex items-center gap-2
-border border-gray-200 dark:border-gray-700 rounded-lg
+btn btn-secondary btn-md
 ```
+
+Use `btn btn-danger btn-md` for explicit destructive confirmations. Buttons and inputs have a 44px minimum touch target, visible keyboard focus, and reduced-motion support. For text fields and selects use `input-base`, with responsive width utilities as needed.
 
 Primary action buttons (e.g., "Agregar"):
 
@@ -148,7 +146,7 @@ btn btn-primary btn-md flex items-center gap-2
 
 ## Cards
 
-Cards use the shared `.card` CSS class. Internal padding is `p-6 md:p-8`.
+Cards use the shared Tailwind component recipe `.card` (defined with `@apply` in `globals.css`). Internal padding is `p-6 md:p-8`; individual Tailwind utilities can override shared defaults.
 
 ```tsx
 <div className="card p-6 md:p-8">
@@ -157,8 +155,8 @@ Cards use the shared `.card` CSS class. Internal padding is `p-6 md:p-8`.
 ```
 
 Card styles (in globals.css):
-- Light: `bg-white`, `border: 1px solid #e2e8f0`, soft box-shadow
-- Dark: `bg-gray-800` (stock) / `bg-gray-700` (origin), `border-color: #374151`
+- Light: `bg-white border border-gray-200 shadow-xs`
+- Dark: `dark:bg-gray-800 dark:border-gray-700`
 
 ---
 
@@ -171,7 +169,7 @@ Consistent border palette across the app:
 | Header/footer borders | `border-gray-200` | `dark:border-gray-700` |
 | Card borders | via `.card` class | via `.dark .card` |
 | Section dividers (`<hr>`) | `border-gray-200` | `dark:border-gray-700` |
-| Input borders | `border-gray-300` (via `.input-base`) | `dark:border-gray-600` |
+| Input borders | `border-gray-400` (via `.input-base`) | `dark:border-gray-500` |
 
 ---
 

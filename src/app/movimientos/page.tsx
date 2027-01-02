@@ -78,7 +78,7 @@ export default async function MovementsPage({
               <a
                 href={`/movimientos/csv${filtersToSearch(filters, { antes: null })}`}
                 download
-                className="btn btn-md border border-gray-300 text-gray-900 dark:border-gray-600 dark:text-white"
+                className="btn btn-md btn-secondary"
               >
                 Descargar CSV
               </a>
@@ -102,7 +102,7 @@ export default async function MovementsPage({
               <div className="text-center">
                 <Link
                   href={`/movimientos${filtersToSearch(filters, { antes: last.id })}`}
-                  className="btn btn-md border border-gray-300 text-gray-900 dark:border-gray-600 dark:text-white"
+                  className="btn btn-md btn-secondary"
                 >
                   Ver más antiguos
                 </Link>

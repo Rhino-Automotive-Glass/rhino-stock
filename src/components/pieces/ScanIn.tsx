@@ -207,7 +207,7 @@ export function ScanIn({
                   type="button"
                   aria-label={`Ver lo que hay en ${rack}`}
                   onClick={() => setIsLookingIn(true)}
-                  className="btn min-h-11 px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"
+                  className="btn min-h-11 px-3 py-2 text-sm btn-secondary"
                 >
                   Ver contenido
                 </button>
@@ -218,7 +218,7 @@ export function ScanIn({
                   setIsChoosingRack(true);
                   router.refresh(); // racks added or renamed, and pieces added, since the page was opened
                 }}
-                className="btn min-h-11 px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"
+                className="btn min-h-11 px-3 py-2 text-sm btn-secondary"
               >
                 Cambiar
               </button>

@@ -113,7 +113,7 @@ export function InventoryTable({
         </div>
       )}
 
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
         <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
           <thead className="bg-gray-50 dark:bg-gray-800">
             <tr>
@@ -139,7 +139,7 @@ export function InventoryTable({
                 scope="col"
                 className="px-6 py-3 text-center text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider"
               >
-                Verified
+                Verificado
               </th>
               <th
                 scope="col"
@@ -158,7 +158,7 @@ export function InventoryTable({
                   scope="col"
                   className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider"
                 >
-                  Actions
+                  Acciones
                 </th>
               )}
             </tr>
@@ -300,7 +300,7 @@ export function InventoryTable({
                       {canEditItem && (
                         <button
                           onClick={() => setEditingItem(item)}
-                          className="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 transition-colors"
+                          className="btn size-11 text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-900/30"
                           aria-label="Edit item"
                         >
                           <svg
@@ -317,7 +317,7 @@ export function InventoryTable({
                         <button
                           onClick={() => handleDelete(item.id)}
                           disabled={deletingId === item.id}
-                          className="text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 transition-colors disabled:opacity-50"
+                          className="btn size-11 text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-900/30"
                           aria-label="Delete item"
                         >
                           {deletingId === item.id ? (

@@ -13,7 +13,7 @@ import {
 } from "@/app/lib/movements/movements";
 
 const control =
-  "min-h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white";
+  "input-base min-w-0 px-3 py-2 sm:text-sm";
 
 /**
  * The filters of Movimientos. Each one changes the URL, so a view can be shared;
@@ -140,7 +140,7 @@ export function MovementFilters({
         placeholder="No. de pieza o producto"
         className={`${control} w-full sm:w-56`}
       />
-      <button type="submit" className="btn min-h-11 border border-gray-300 px-4 text-sm text-gray-900 hover:bg-gray-100 dark:border-gray-600 dark:text-white dark:hover:bg-gray-700">Buscar</button>
+      <button type="submit" className="btn btn-secondary px-4 text-sm">Buscar</button>
       <Link href="/movimientos" className="btn min-h-11 px-3 text-sm text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-900/30">Limpiar filtros</Link>
     </form>
   );

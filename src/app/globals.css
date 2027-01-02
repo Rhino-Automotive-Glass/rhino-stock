@@ -7,7 +7,6 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
-  --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 .dark {
@@ -28,100 +27,55 @@ body {
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
 
-/* Component Utilities */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 0.5rem;
-  font-weight: 500;
-  transition: all 0.2s;
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-}
+/* Shared Tailwind recipes. Component-layer defaults let utility classes on
+   individual controls override spacing, sizing and colors intentionally. */
+@layer components {
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg
+      font-medium text-center transition-colors duration-150
+      motion-reduce:transition-none cursor-pointer
+      disabled:opacity-50 disabled:cursor-not-allowed
+      aria-disabled:opacity-50 aria-disabled:cursor-not-allowed;
+  }
 
-.btn:focus {
-  outline: 2px solid;
-  outline-offset: 2px;
-}
+  .btn-primary {
+    @apply border border-transparent bg-blue-600 text-white shadow-xs
+      hover:bg-blue-700 active:bg-blue-800
+      disabled:hover:bg-blue-600 aria-disabled:hover:bg-blue-600;
+  }
 
-.btn:disabled {
-  opacity: 0.5;
-  pointer-events: none;
-}
+  .btn-secondary {
+    @apply border border-gray-300 bg-white text-gray-900 shadow-xs
+      hover:bg-gray-50 active:bg-gray-100
+      dark:border-gray-600 dark:bg-gray-800 dark:text-white
+      dark:hover:bg-gray-700 dark:active:bg-gray-600;
+  }
 
-.btn-primary {
-  background-color: #2563eb;
-  color: white;
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-}
+  .btn-danger {
+    @apply border border-transparent bg-red-700 text-white
+      hover:bg-red-800 active:bg-red-900;
+  }
 
-.btn-primary:hover {
-  background-color: #1d4ed8;
-}
+  .btn-md {
+    @apply px-4 py-2.5 text-sm sm:text-base;
+  }
 
-.btn-primary:focus {
-  outline-color: #3b82f6;
-}
+  .card {
+    @apply min-w-0 rounded-xl border border-gray-200 bg-white shadow-xs
+      dark:border-gray-700 dark:bg-gray-800;
+  }
 
-.btn-md {
-  padding: 0.625rem 1rem;
-  font-size: 1rem;
-  line-height: 1.5rem;
-}
-
-.card {
-  background-color: white;
-  border-radius: 0.75rem;
-  border: 1px solid #e2e8f0;
-  box-shadow: var(--shadow-soft);
-}
-
-.dark .card {
-  background-color: #1f2937;
-  border-color: #374151;
-}
-
-.input-base {
-  width: 100%;
-  padding: 0.625rem 1rem;
-  font-size: 1rem;
-  line-height: 1.5rem;
-  background-color: white;
-  color: #1e293b;
-  border: 1px solid #cbd5e1;
-  border-radius: 0.5rem;
-  transition: all 0.2s;
-}
-
-.dark .input-base {
-  background-color: #374151;
-  color: #f3f4f6;
-  border-color: #4b5563;
-}
-
-.input-base::placeholder {
-  color: #94a3b8;
-}
-
-.dark .input-base::placeholder {
-  color: #9ca3af;
-}
-
-.input-base:focus {
-  outline: 2px solid #3b82f6;
-  outline-offset: 2px;
-  border-color: transparent;
-}
-
-.input-base:disabled {
-  background-color: #f8fafc;
-  color: #64748b;
-}
-
-.dark .input-base:disabled {
-  background-color: #1f2937;
-  color: #6b7280;
+  .input-base {
+    @apply min-h-11 w-full rounded-lg border border-gray-400 bg-white
+      px-3 py-2.5 text-base text-gray-900
+      placeholder:text-gray-500 transition-colors duration-150
+      motion-reduce:transition-none
+      hover:border-gray-500 focus:border-blue-600
+      disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-600
+      dark:border-gray-500 dark:bg-gray-800 dark:text-white
+      dark:placeholder:text-gray-400 dark:hover:border-gray-400
+      dark:focus:border-blue-400 dark:disabled:bg-gray-900 dark:disabled:text-gray-400;
+  }
 }
 
 /* Hide scrollbar for progress bar on mobile */
@@ -177,15 +131,16 @@ body {
   border-color: var(--color-amber-500);
 }
 
-/* Visible keyboard focus on controls that do not use the shared button utility. */
-:where(a, button, input, select, textarea):focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: 2px;
-}
-.dark :where(a, button, input, select, textarea):focus-visible {
-  outline-color: #93c5fd;
+/* A shared, visible focus treatment, with local utilities able to override it. */
+@layer base {
+  :where(a, button, input, select, textarea):focus-visible {
+    @apply outline-2 outline-offset-2 outline-blue-600 dark:outline-blue-300;
+  }
+
+  :where(input[type="checkbox"], input[type="radio"]) {
+    @apply accent-blue-600;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .btn, .input-base { transition: none; }
   .animate-fade-in { animation: none; }
 }

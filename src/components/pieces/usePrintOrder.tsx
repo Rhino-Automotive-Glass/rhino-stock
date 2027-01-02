@@ -79,7 +79,7 @@ export function usePrintOrder(userId: string, rack: string | null) {
   const recovery = !busy && pending.map((order) => (
     <div key={order.id} className="space-y-2 text-sm text-amber-800 dark:text-amber-200">
       <p>Impresión pendiente de {order.product.code} {rack ? `en ${rack}` : `(×${order.quantity})`}. Retoma la solicitud para evitar duplicados.</p>
-      <button type="button" className="btn btn-md border" onClick={() => submit(order.product, order.quantity)}>
+      <button type="button" className="btn btn-md btn-secondary" onClick={() => submit(order.product, order.quantity)}>
         Retomar impresión
       </button>
     </div>

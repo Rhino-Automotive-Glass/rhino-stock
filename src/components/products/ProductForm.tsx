@@ -220,7 +220,7 @@ export function ProductForm({
               ))}
             </ul>
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={send} className="btn btn-md bg-red-700 text-white hover:bg-red-800">
+              <button type="button" onClick={send} className="btn btn-md btn-danger">
                 Sí, borrar y guardar
               </button>
               <button type="button" onClick={() => setClearing([])} className={secondaryButton}>

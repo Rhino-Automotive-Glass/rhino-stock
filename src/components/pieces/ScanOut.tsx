@@ -237,7 +237,7 @@ function ScanOutList({ userId, canView }: { userId: string; canView: boolean }) 
                       onClick={() => handleRemove(piece.id)}
                       disabled={isSaving || isUncertain}
                       aria-label={`Quitar ${describeNumber(piece.id)}`}
-                      className="btn px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"
+                      className="btn px-3 py-2 text-sm btn-secondary"
                     >
                       Quitar
                     </button>

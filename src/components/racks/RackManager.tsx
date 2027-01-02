@@ -22,7 +22,7 @@ import { RackDialog, type RackMoving } from "./RackDialog";
 import { RackDrawing } from "./RackDrawing";
 import { PencilIcon, RackIcon, SearchIcon, WarehouseIcon } from "./icons";
 
-const secondaryButton = "btn px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white";
+const secondaryButton = "btn px-4 py-2 btn-secondary";
 const deleteButton = "btn px-4 py-2 border border-gray-200 dark:border-gray-700 text-red-600 dark:text-red-400";
 const iconButton =
   "btn min-h-11 min-w-11 flex-none p-2 text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-white dark:hover:bg-gray-700";

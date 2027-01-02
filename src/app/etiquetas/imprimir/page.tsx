@@ -55,7 +55,7 @@ export default async function PrintLabelsPage({
           {userId && pieces.length > 0 && <PrintButton userId={userId} batchId={pieces[0].batch_id} />}
           <Link
             href={fromRack === null ? "/etiquetas" : `/racks?rack=${encodeURIComponent(fromRack)}`}
-            className="btn btn-md border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white"
+            className="btn btn-md btn-secondary"
           >
             {fromRack === null ? "Volver a etiquetas" : `Volver al rack ${fromRack}`}
           </Link>

@@ -146,6 +146,7 @@ export function EtiquetadoSearch({
           }
           break;
         case "Escape":
+          e.preventDefault();
           setIsOpen(false);
           break;
       }
