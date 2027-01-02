@@ -43,3 +43,26 @@ test('a stale edit keeps the newer count and shows it on reopening', async ({ pa
     resetRacks()
   }
 })
+
+test('inventory edit controls fit a phone and the dialog restores keyboard focus', async ({ page, context }) => {
+  resetRacks()
+  await page.setViewportSize({ width: 390, height: 800 })
+  await signInAs(context, 'admin')
+  await page.goto('/lista-inventario')
+  const edit = page.getByRole('button', { name: 'Edit item' }).first()
+  await edit.click()
+  const dialog = page.getByRole('dialog', { name: 'Editar Registro' })
+  await expect(dialog).toBeVisible()
+  const count = dialog.getByLabel('Unidades (tu conteo)')
+  const save = dialog.getByRole('button', { name: 'Guardar Cambios' })
+  for (const control of [count, save, dialog.getByRole('button', { name: 'Cerrar' })]) {
+    const box = (await control.boundingBox())!
+    expect(box.height).toBeGreaterThanOrEqual(44)
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(390)
+  }
+  await count.focus()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(edit).toBeFocused()
+})

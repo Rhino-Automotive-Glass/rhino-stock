@@ -53,7 +53,7 @@ export function PieceCorrection({ piece }: { piece: LabelToCorrect }) {
     <button
       type="button"
       onClick={() => setIsOpen(true)}
-      className="btn btn-md border border-gray-300 text-gray-900 dark:border-gray-600 dark:text-white"
+      className="btn btn-md btn-secondary"
     >
       Corregir producto
     </button>

@@ -16,7 +16,7 @@ export type ListedLabel = Pick<
   "id" | "etiquetado" | "product_code_id" | "status" | "ubicacion" | "holder" | "created_at"
 >;
 
-const secondary = "btn btn-md border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white";
+const secondary = "btn btn-md btn-secondary";
 
 /** One label: what it is and where, and what can be done with it. */
 export function LabelDialog({ label, onClose }: { label: ListedLabel; onClose: () => void }) {

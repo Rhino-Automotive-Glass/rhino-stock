@@ -72,7 +72,7 @@ export default async function LabelsPage({ searchParams }: { searchParams: Promi
                   placeholder="Su número, ej. 123"
                   className="input-base min-w-0 flex-auto sm:max-w-xs"
                 />
-                <button type="submit" className="btn btn-md border border-gray-300 text-gray-900 dark:border-gray-600 dark:text-white">
+                <button type="submit" className="btn btn-md btn-secondary">
                   Abrir
                 </button>
               </div>
@@ -135,7 +135,7 @@ export default async function LabelsPage({ searchParams }: { searchParams: Promi
                 style={{ paddingLeft: "2.5rem" }}
               />
             </div>
-            <button type="submit" className="btn btn-md border border-gray-300 text-gray-900 dark:border-gray-600 dark:text-white">
+            <button type="submit" className="btn btn-md btn-secondary">
               Buscar
             </button>
             {search && (

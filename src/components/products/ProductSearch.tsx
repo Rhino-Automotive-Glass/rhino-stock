@@ -67,7 +67,7 @@ export function ProductSearch({
         />
         <button
           type="submit"
-          className="btn btn-md border border-gray-300 text-gray-900 dark:border-gray-600 dark:text-white"
+          className="btn btn-md btn-secondary"
         >
           Buscar
         </button>
@@ -77,7 +77,7 @@ export function ProductSearch({
         {STATUSES.map(({ value, label }) => (
           <label
             key={value}
-            className={`flex flex-1 cursor-pointer items-center justify-center whitespace-nowrap border-r border-gray-300 px-4 py-2 text-sm last:border-r-0 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-blue-600 dark:border-gray-600 ${
+            className={`flex min-h-11 flex-1 cursor-pointer items-center justify-center whitespace-nowrap border-r border-gray-300 px-2 py-2 text-sm sm:px-4 last:border-r-0 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-blue-600 dark:border-gray-600 ${
               estado === value
                 ? "bg-blue-600 font-semibold text-white has-[:focus-visible]:outline-white"
                 : "bg-white text-gray-700 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"

@@ -150,7 +150,7 @@ export function RackDialog({
                   disabled={isBusy}
                   aria-pressed={isAllChosen}
                   onClick={() => setChosen(isAllChosen ? new Set() : new Set(batch))}
-                  className="btn px-3 py-1.5 text-sm border border-gray-300 text-gray-900 dark:border-gray-600 dark:text-white"
+                  className="btn px-3 py-1.5 text-sm btn-secondary"
                 >
                   {all.length > MAX_MOVE ? `Primeras ${MAX_MOVE}` : `Todas (${all.length})`}
                 </button>
@@ -215,7 +215,7 @@ export function RackDialog({
           <button
             type="button"
             onClick={onClose}
-            className="btn btn-md border border-gray-300 text-gray-900 dark:border-gray-600 dark:text-white"
+            className="btn btn-md btn-secondary"
           >
             Cerrar
           </button>
@@ -230,7 +230,7 @@ export function RackDialog({
               type="button"
               disabled={isBusy}
               onClick={() => run(moving.onPutDown)}
-              className={`btn btn-md ${chosen.size > 0 ? "border border-gray-300 text-gray-900 dark:border-gray-600 dark:text-white" : "btn-primary"}`}
+              className={`btn btn-md ${chosen.size > 0 ? "btn-secondary" : "btn-primary"}`}
             >
               Dejar {countPieces(moving.handCount)} aquí
             </button>
