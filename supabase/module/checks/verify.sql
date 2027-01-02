@@ -86,6 +86,7 @@ BEGIN
       -- 20261228000001, the same.
       'public.discard_stock_product_preview(uuid)',
       -- 20261228000002: seeing the inventory needs stock.view.inventory.
+      'public.check_stock_scans(bigint[])', 'public.apply_stock_scan_batch(jsonb,text,uuid,jsonb)',
       'public.stock_own_hand()', 'public.stock_labels_to_print(uuid,bigint)',
       'private.stock_can_view()', 'private.stock_scan_answer(jsonb)',
       'private.stock_label_answer(public.stock_pieces,boolean)']) f

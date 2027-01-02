@@ -142,7 +142,9 @@ constraint public.stock_racks stock_racks_area_id_fkey FOREIGN KEY (area_id) REF
 constraint public.stock_racks stock_racks_name_check CHECK (((length(name) >= 1) AND (length(name) <= 40)))
 constraint public.stock_racks stock_racks_name_key UNIQUE (name)
 constraint public.stock_racks stock_racks_pkey PRIMARY KEY (id)
+execute apply_stock_scan_batch(jsonb,text,uuid,jsonb) authenticated
 execute cancel_stock_label(bigint,uuid) authenticated
+execute check_stock_scans(bigint[]) authenticated
 execute confirm_stock_product_batch(uuid,uuid,text) authenticated
 execute correct_stock_piece_product(bigint,uuid,uuid) authenticated
 execute create_stock_product(uuid,text,text,text,boolean) authenticated
@@ -163,7 +165,9 @@ execute stock_manual_counts() authenticated
 execute stock_own_hand() authenticated
 execute stock_product_admin_capabilities() authenticated
 execute update_stock_product(uuid,uuid,text,text,text,boolean) authenticated
+function apply_stock_scan_batch(jsonb,text,uuid,jsonb) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=c4758501560cbd0ded32a590a6498673
 function cancel_stock_label(bigint,uuid) returns=stock_pieces lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=74b3d491348c22eebe30d37be8796455
+function check_stock_scans(bigint[]) returns=jsonb lang=plpgsql secdef=t volatile=s config=search_path="" body_md5=adb18a274ecca42801e43acaa11e436f
 function confirm_stock_product_batch(uuid,uuid,text) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=4cab65bef9800bd7f42c2f2f0371738e
 function correct_stock_piece_product(bigint,uuid,uuid) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=3bce2c192c2e75cacd07b7468af522b6
 function create_stock_product(uuid,text,text,text,boolean) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=4f743f800c60f697c02496775256f53c
@@ -207,7 +211,7 @@ function put_down_stock_pieces(bigint[],text,uuid) returns=jsonb lang=plpgsql se
 function register_stock_piece(uuid,text,uuid,uuid) returns=stock_pieces lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=12a90ee8f750430a45a0af730f3d88dc
 function reprint_stock_label(bigint,uuid) returns=stock_pieces lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=87d48e7c68b3f811922c8258f627cc41
 function scan_stock_piece_in(bigint,text,uuid,text) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=594403b7da0c72f632591a34856d3869
-function scan_stock_pieces_out(bigint[],text,uuid) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=0282e444b80d3a3d9206fc1555483e0c
+function scan_stock_pieces_out(bigint[],text,uuid) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=f6140bcce34b93eb14170195695a3fb0
 function search_stock_products(text,integer) returns=TABLE(id uuid, code text, description text, verified boolean) lang=plpgsql secdef=t volatile=s config=search_path="" body_md5=c917595c42cf166362ada005e2e6b712
 function set_stock_product_active(uuid,uuid,text,boolean) returns=jsonb lang=plpgsql secdef=t volatile=v config=search_path="" body_md5=3932be778c825b7fb5957a62e3aabe5e
 function stock_labels_to_print(uuid,bigint) returns=TABLE(id bigint, etiquetado text, created_at timestamp with time zone, batch_id uuid) lang=plpgsql secdef=t volatile=s config=search_path="" body_md5=d95fa0024ded905a8f2cfb3455b4ccb6
@@ -256,6 +260,7 @@ index public.product_stock CREATE INDEX idx_inventory_ubicado_por ON public.prod
 index public.product_stock CREATE UNIQUE INDEX inventory_pkey ON public.product_stock USING btree (id)
 index public.stock_areas CREATE UNIQUE INDEX stock_areas_name_key ON public.stock_areas USING btree (name)
 index public.stock_areas CREATE UNIQUE INDEX stock_areas_pkey ON public.stock_areas USING btree (id)
+index public.stock_piece_events CREATE INDEX stock_batch_scan_idx ON public.stock_piece_events USING btree (scan_id) WHERE (action = ANY (ARRAY['scanned_in'::text, 'moved'::text, 'put_down'::text, 'sold'::text, 'broken'::text]))
 index public.stock_piece_events CREATE INDEX stock_hand_event_idx ON public.stock_piece_events USING btree (piece_id, id DESC) WHERE (action = ANY (ARRAY['picked_up'::text, 'taken'::text]))
 index public.stock_piece_events CREATE INDEX stock_piece_events_created_idx ON public.stock_piece_events USING btree (created_at)
 index public.stock_piece_events CREATE INDEX stock_put_down_scan_idx ON public.stock_piece_events USING btree (scan_id) WHERE (action = 'put_down'::text)

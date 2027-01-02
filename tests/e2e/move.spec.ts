@@ -28,7 +28,7 @@ const openRack = (page: Page, rack: string) =>
 
 async function openMover(page: Page) {
   await page.goto('/racks')
-  await page.getByRole('navigation', { name: 'Modo' }).getByRole('link', { name: 'Mover' }).click()
+  await page.getByRole('link', { name: 'Levantar piezas' }).click()
   await expect(page).toHaveURL(/\/racks\?modo=mover$/)
 }
 
@@ -128,11 +128,12 @@ test('Salida takes a piece out of a hand', async ({ page, context }) => {
   holdAs('editor', [id])
   await signInAs(context, 'editor')
   await page.goto('/racks?modo=salida')
-  await page.getByRole('radio', { name: 'Vendida' }).check()
   await type(page, id)
-  await expect(page.getByRole('list', { name: 'Por salir' })).toContainText('En mano de editor@example.test')
-  await page.getByRole('button', { name: 'Registrar salida (1)' }).click()
-  await expect(page.getByText('Salida registrada: 1 pieza (vendida)')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Etiquetas escaneadas' })).toContainText('En mano de editor@example.test')
+  await page.getByRole('button', { name: 'Salida (1)' }).click()
+  await page.getByRole('radio', { name: 'Vendida' }).check()
+  await page.getByRole('button', { name: 'Confirmar salida' }).click()
+  await expect(page.getByText('Salida registrada: 1 pieza por venta')).toBeVisible()
   expect(states()).toBe('sold')
 })
 
@@ -157,7 +158,7 @@ test('what cannot be picked up says why, and stays where it is', async ({ page, 
 test('who cannot scan has no Mover tab', async ({ page, context }) => {
   await signInAs(context, 'super_admin')
   await page.goto('/racks')
-  await expect(page.getByRole('navigation', { name: 'Modo' }).getByRole('link')).toHaveText(['Entrada', 'Mover', 'Salida'])
+  await expect(page.getByRole('navigation', { name: 'Modo' }).getByRole('link')).toHaveText(['Escanear'])
   await signInAs(context, 'viewer')
   await page.goto('/racks?modo=mover')
   await expect(page.getByRole('navigation', { name: 'Modo' })).toHaveCount(0)

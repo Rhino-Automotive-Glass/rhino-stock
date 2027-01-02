@@ -136,3 +136,31 @@ test('one piece can be looked up', async () => {
     assert.deepEqual([none.status, await none.json()], [404, { error: 'Esta etiqueta no existe' }])
   }
 })
+
+test('batch scans classify without writing and reject an ineligible group even when posted directly', async () => {
+  const editor = await signIn('editor')
+  const [fresh, existing] = printLabels(2)
+  rack(existing)
+  const endpoint = '/api/pieces/batch'
+  const actor_id = actorId()
+  const check = { actor_id, action: 'check', ids: [existing, fresh] }
+  const read = await editor(endpoint, post(check))
+  assert.equal(read.status, 200)
+  assert.match(read.headers.get('cache-control') ?? '', /no-store/)
+  const [stock, printed] = await read.json()
+  assert.deepEqual([stock.id, stock.result, printed.id, printed.result], [existing, 'stock', fresh, 'new'])
+  assert.equal(states([fresh, existing]), 'printed,in_rack@A14')
+  const versions = { [fresh]: printed.version, [existing]: stock.version }
+  const exit = { actor_id, versions, action: 'sold', destination: null, scan_id: randomUUID() }
+  const conflict = await editor(endpoint, post(exit))
+  assert.deepEqual(await conflict.json(), { result: 'changed', pieces: [{ id: fresh }] })
+  assert.equal((await editor('/api/pieces/out', scanOut([fresh, existing]))).status, 409)
+  assert.equal(states([fresh, existing]), 'printed,in_rack@A14')
+  assert.equal((await editor(endpoint, post({ ...check, ids: [fresh, fresh] }))).status, 400)
+  assert.equal((await editor(endpoint, post({ ...exit, actor_id: actorId('admin') }))).status, 409)
+  assert.equal((await (await signIn('viewer'))(endpoint, post(check))).status, 403)
+  const sale = post({ ...exit, versions: { [existing]: stock.version } })
+  for (let i = 0; i < 2; i++) assert.deepEqual(await (await editor(endpoint, sale)).json(), { result: 'saved' })
+  assert.equal(states([fresh, existing]), 'printed,sold')
+  assert.equal(sql(`SELECT count(*) FROM public.stock_piece_events WHERE piece_id = ${existing} AND action = 'sold'`), '1')
+})

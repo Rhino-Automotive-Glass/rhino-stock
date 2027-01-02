@@ -10,7 +10,7 @@ Open <https://stock.app.rhinoautoglass.mx> and sign in with the email and passwo
 
 The sidebar on large screens (navigation under the header on phones) has the sections you can use: **Racks**, **Etiquetas QR**, **Inventario**,
 **Movimientos**, and **Productos** where the company keeps its own catalog (see below). If you are carrying pieces, the header shows **En mano: N** on every page; tap it to go
-to Mover. If you can scan, **Entrada**, **Mover** and **Salida** are also available directly from any page.
+to your in-hand list. If you can scan, **Escanear** is available from any page.
 
 ### If your account cannot see the inventory
 
@@ -25,6 +25,30 @@ An administrator can take away the permission to see the inventory and leave the
 
 It takes effect without signing in again, and so does giving it back: go to another tab and return, or reload. If the screen says
 **"No se pudo comprobar tu acceso al inventario"**, the connection failed and nobody took anything away: tap **"Reintentar"**.
+
+## Escanear
+
+Choose **Escanear**, then **Empezar a escanear**. Scan one label after another or type the label
+number and tap **Agregar**. The list holds up to 200 unique labels in scan order. **Cancelar escaneo**
+turns off the camera and keeps the list. **Quitar** removes a label from the list without changing stock.
+
+Choose an action below the list. Its count tells you how many pieces qualify.
+
+| Action | Pieces you can select | Before confirming |
+| --- | --- | --- |
+| **Entrada** | New labels that have never entered stock | Choose an area and a rack |
+| **Mover** | Pieces in a rack or in someone's hand | Choose the destination area and rack. Deselect pieces already there |
+| **Salida** | Pieces in a rack or in someone's hand | Choose **Vendida** for a sale or **Rota** for breakage |
+
+Check the product and location against the physical piece when these details are available. Uncheck any
+label that belongs to a different group. **Cancelar** keeps the original list. Confirming records the
+selected pieces in **Movimientos** and leaves the rest for the next action. For example, if two pieces
+were sold and one broke, confirm **Vendida** for the first two, then **Rota** for the last one.
+
+Remove unknown, cancelled or previously exited labels. If a product is mislabeled, set it aside for
+correction in **Etiquetas QR**. If another operator changes a piece during review, the entire selected
+group stays pending. Review the updated list before trying again. If a confirmation loses its connection,
+use **Reintentar** in the same browser tab with the same account.
 
 ## Racks: the warehouse map
 
@@ -46,9 +70,9 @@ It takes effect without signing in again, and so does giving it back: go to anot
 
 Names are saved in capitals, up to 40 characters, and no two racks share a name, even in different areas.
 
-## Entrada: putting pieces into a rack
+## Registering an individual piece from Racks
 
-Choose **Entrada** in the operations navigation, tap the rack on the map, then **"Agregar piezas a A14"**.
+Choose **Racks**, tap the rack on the map, then **"Agregar piezas a A14"**.
 
 **A new piece with no label yet — "Pieza nueva":** type the product code, pick it from the list, and tap
 **"Registrar e imprimir etiqueta"**. The label is printed and the piece is placed in that rack in one step.
@@ -76,18 +100,17 @@ Each scan appears in a list with ✓ when it is saved. A scan is never counted t
 | "La etiqueta … está cancelada" / "… no existe" | Do not use this label. |
 | "… No guardado …, se reintentará solo" | No connection. The app keeps it and retries; do not close the page ("Hay piezas sin guardar"). |
 
-If somebody is carrying the piece (it is in their hand), scanning it in Entrada puts it down in this rack
+If somebody is carrying the piece (it is in their hand), scanning it from a selected rack puts it down in this rack
 without asking.
 
-## Mover: moving pieces
+## Carrying pieces between racks
 
-Every move goes through a person's hand: you pick pieces up, carry them, and put them down. You do not
-need to know where they are going when you pick them up.
+Use **Racks** → **Levantar piezas** when you need to record who is carrying pieces before the
+destination is known. For a direct transfer use **Escanear** → **Mover**.
 
-**Pick up by scanning:** tab **Mover**, then scan the pieces. Each one goes into your hand ("✓ … levantada
-de A14"). No question is asked.
+**Pick up by scanning:** scan the pieces. Each one goes into your hand immediately.
 
-**Pick up from a rack (a few pieces or the whole rack):** in **Mover**, tap the rack, tap the pieces you
+**Pick up from a rack (a few pieces or the whole rack):** in **Levantar piezas**, tap the rack, tap the pieces you
 take, or **"Todas (N)"**, then **"Levantar N piezas"**. For more than 200 pieces, use
 **"Primeras 200"** and repeat in batches.
 
@@ -100,17 +123,11 @@ If you lose the response, tap **"Reintentar movimiento"** to check the same piec
 before moving anything else. The pending move survives a reload in the same browser tab.
 
 **Between warehouses or between people:** the pieces stay in your hand while they travel. Whoever receives
-them scans them: in **Mover** they pass to that person's hand ("tomada de …"), in **Entrada** they go
+them scans them: in **Levantar piezas** they pass to that person's hand. In **Escanear** → **Mover** they go
 straight into the chosen rack. Pieces that never arrived still show in the sender's hand, with the time.
 
 If a scan says "… está en la mano de …" from a rack window, somebody else picked it up first; nothing
 changes. "… todavía no está en un rack" means the label was never registered: use Entrada.
-
-## Salida: pieces that leave
-
-Tab **Salida**: scan the pieces that leave (they can be in a rack or in a hand), check the list ("Quitar"
-removes one), answer **"¿Por qué salen?"** with **"Vendida"** or **"Rota"**, and tap
-**"Registrar salida (N)"**. Salida beeps like Entrada, backwards.
 
 ## Etiquetas QR: printing and fixing labels
 

@@ -46,15 +46,16 @@ somebody scans them into a rack or into their own hand.
 
 | Section | Address | What it is for | Who sees it |
 | --- | --- | --- | --- |
-| **Racks** | `/racks` | The warehouse map. Tabs **Entrada** (pieces into a rack), **Mover** (pick up and put down) and **Salida** (sold or broken). Areas and racks are managed here. | Whoever scans or manages racks |
+| **Escanear** | `/escanear` | Scan up to 200 labels, review eligible pieces and confirm **Entrada**, **Mover** or **Salida**. Unselected pieces stay on the list. | Whoever scans |
+| **Racks** | `/racks` | The warehouse map, area and rack management, individual registration and **Levantar piezas** for in-hand transfers. | Whoever scans or manages racks |
 | **Etiquetas QR** | `/etiquetas` | Print labels in batches; lists of free labels and labels in use; correct a label's product, reprint, cancel. | Whoever prints |
 | **Inventario** | `/lista-inventario` | Totals per product and rack: **Piezas con QR** and **Conteo manual**. | Everybody |
 | **Productos** | `/productos`, `/productos/importar` | The catalog: search, add, edit, deactivate, import a CSV or Excel file ([instructions](docs/importar-productos.md)). Only in an installation with its own products (never Rhino). | Whoever manages products |
 | **Movimientos** | `/movimientos` | The audit: every print, entry, move, hand-over, exit and correction, with filters and a CSV download. **En mano ahora** lists who holds what. | Whoever confirms counts |
 | Piece page | `/p/<number>` | What a label's QR opens: the product, where it is, and its history. | Everybody signed in |
 
-The header shows **En mano: N** on every page for anyone carrying pieces. `/` and the old `/escanear`
-redirect to Racks (or to Inventario for people who cannot use Racks).
+The header shows **En mano: N** on every page for anyone carrying pieces. The old
+`/racks?modo=salida` link opens Escanear. A direct rack transfer records one movement per piece.
 
 ## Who can do what
 
@@ -113,9 +114,14 @@ and without being told what a piece is or where it was
 
 The app can only **read** the piece tables. Every change goes through a database function
 (`print_stock_labels`, `register_stock_piece`, `scan_stock_piece_in`, `pick_up_stock_pieces`, `put_down_stock_pieces`,
-`scan_stock_pieces_out`, `correct_stock_piece_product`, `reprint_stock_label`, `cancel_stock_label`).
+`scan_stock_pieces_out`, `apply_stock_scan_batch`, `correct_stock_piece_product`, `reprint_stock_label`, `cancel_stock_label`).
 Each one checks the permission, locks the pieces, and recognises a repeated request by its `scan_id`,
 so a double tap or a lost answer never counts a piece twice, even with several phones scanning at once.
+
+Apply `20270102000001_stock_scan_batch.sql` before releasing the batch scanner. The
+`/api/pieces/batch` endpoint calls `check_stock_scans` for a read-only eligibility check, then
+`apply_stock_scan_batch` on confirmation. The database locks and verifies all selected rows
+before recording the group in Movimientos. A conflict leaves the entire group pending.
 
 Manual counts are read through `stock_manual_counts()`. PostgreSQL masks each count independently and
 assigns the second counter from the signed session. Base-table reads are limited to the row ID and

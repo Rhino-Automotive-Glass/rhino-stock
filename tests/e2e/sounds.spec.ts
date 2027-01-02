@@ -12,7 +12,10 @@ const openIn = async (page: Page) => {
   await chooseRack(page, 'A14')
 }
 const openOut = async (page: Page) => {
-  await page.goto('/?modo=salida')
+  await page.goto('/escanear')
+}
+const reviewOut = async (page: Page) => {
+  await page.getByRole('button', { name: 'Salida (1)' }).click()
   await page.getByRole('radio', { name: 'Vendida' }).check()
 }
 const rising = (pitches: number[]) => pitches.every((pitch, i) => i === 0 || pitch > pitches[i - 1])
@@ -36,15 +39,16 @@ test('going out of the rack sounds like going in, backwards', async ({ page, con
 
   await openOut(page)
   await type(page, id)
-  await expect(page.getByRole('button', { name: 'Registrar salida (1)' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Salida (1)' })).toBeEnabled()
   const scannedOut = await pitches(page)
-  expect(scannedOut).toEqual(scannedIn.toReversed())
+  expect(scannedOut).toEqual(scannedIn)
 
   await type(page, id)
   await expect(page.getByText('ya está en la lista')).toBeVisible()
   expect(await pitches(page), 'a piece that is already listed makes no sound').toEqual(scannedOut)
 
-  await page.getByRole('button', { name: 'Registrar salida (1)' }).click()
+  await reviewOut(page)
+  await page.getByRole('button', { name: 'Confirmar salida' }).click()
   await expect(page.getByText('Salida registrada')).toBeVisible()
   expect((await pitches(page)).slice(scannedOut.length)).toEqual(savedIn.toReversed())
 })
@@ -57,14 +61,14 @@ test('the exit sound does not wait for the connection, and a warning is not mist
   await openOut(page)
   let answer = () => {}
   const isHeld = new Promise<void>((resolve) => { answer = resolve })
-  await page.route(`**/api/pieces/${id}`, async (route) => { await isHeld; await route.continue() })
+  await page.route('**/api/pieces/batch', async (route) => { await isHeld; await route.continue() })
   await type(page, id)
-  await expect(page.getByRole('button', { name: 'Buscando...' })).toBeVisible()
+  await expect(page.getByText('Verificando etiquetas…')).toBeVisible()
   const scanned = await pitches(page)
   expect(scanned.length).toBeGreaterThan(1)
 
   answer()
-  await expect(alert(page)).toContainText('está cancelada')
+  await expect(page.getByText('Etiqueta cancelada')).toBeVisible()
   const warning = (await pitches(page)).slice(scanned.length)
   expect(warning.length).toBeGreaterThan(1)
   expect(new Set(warning).size, 'a warning does not go up or down').toBe(1)
@@ -88,14 +92,15 @@ test('every sound is loud', async ({ page, context }) => {
 
   await openOut(page)
   await type(page, id)
-  await expect(page.getByRole('button', { name: 'Registrar salida (1)' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Salida (1)' })).toBeEnabled()
   await measure('scanned out')
-  await page.route('**/api/pieces/out', (route) => route.abort())
-  await page.getByRole('button', { name: 'Registrar salida (1)' }).click()
+  await reviewOut(page)
+  await page.route('**/api/pieces/batch', (route) => route.abort())
+  await page.getByRole('button', { name: 'Confirmar salida' }).click()
   await expect(page.getByText('Todavía no se sabe')).toBeVisible()
   await measure('warning')
-  await page.unroute('**/api/pieces/out')
-  await page.getByRole('button', { name: 'Registrar salida (1)' }).click()
+  await page.unroute('**/api/pieces/batch')
+  await page.getByRole('button', { name: 'Reintentar' }).click()
   await expect(page.getByText('Salida registrada')).toBeVisible()
   await measure('saved out')
 

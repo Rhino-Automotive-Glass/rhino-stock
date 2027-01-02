@@ -201,6 +201,11 @@ BEGIN
     '{"result": "already_out", "piece": null, "last": null}'::jsonb);
   PERFORM pg_temp.eq('denied: no such label', public.scan_stock_piece_in(999999999, 'A14', gen_random_uuid()),
     '{"result": "unknown", "piece": null, "last": null}'::jsonb);
+  answer := public.check_stock_scans(ids);
+  PERFORM pg_temp.eq('scan-only: no product, location or holder',
+    (SELECT count(*) FROM jsonb_array_elements(answer) x
+     WHERE coalesce(x ->> 'etiquetado', x ->> 'ubicacion', x ->> 'holder') IS NOT NULL), 0::bigint);
+  PERFORM pg_temp.eq('scan-only: eligible for entry', answer #>> '{6,result}', 'new');
   -- A list with a problem changes nothing, so it must not be a way to read 200 pieces.
   PERFORM pg_temp.owner();
   n := (SELECT count(*) FROM public.stock_piece_events);
@@ -211,7 +216,7 @@ BEGIN
     (SELECT string_agg(k || '=' || coalesce(v, 'null'), ' ' ORDER BY k)
      FROM (SELECT f.key AS k, string_agg(DISTINCT CASE WHEN f.key = 'id' THEN 'id' ELSE f.value END, '+') AS v
            FROM jsonb_array_elements(answer -> 'pieces') p, jsonb_each_text(p.value) f GROUP BY f.key) x),
-    'etiquetado=null id=id problem=already_out+unknown status=null ubicacion=null');
+    'etiquetado=null id=id problem=already_out+not_in_stock+unknown status=null ubicacion=null');
   answer := public.pick_up_stock_pieces(ids[1:4], gen_random_uuid(), false, 1);
   PERFORM pg_temp.eq('denied: a pick-up from a screen',
     (SELECT string_agg(concat_ws(':', p.value ->> 'result', p.value ->> 'etiquetado', p.value ->> 'rack', p.value ->> 'mano'), ' ')

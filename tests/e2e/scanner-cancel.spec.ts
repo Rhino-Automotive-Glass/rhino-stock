@@ -4,7 +4,7 @@ import { launchWithCamera } from './qr-video.ts'
 
 for (const { name, path } of [
   { name: 'Entrada', path: '/racks?rack=A14' },
-  { name: 'Salida', path: '/racks?modo=salida' },
+  { name: 'Escanear', path: '/escanear' },
   { name: 'Mover', path: '/racks?modo=mover' },
 ]) {
   test(`${name}: cancelling the scanner releases the camera and allows restarting`, async () => {
@@ -12,7 +12,6 @@ for (const { name, path } of [
       await signInAs(context, 'editor')
       const page = await context.newPage()
       await page.goto(path)
-      if (name === 'Salida') await page.getByRole('radio', { name: 'Vendida' }).check()
 
       const start = page.getByRole('button', { name: 'Empezar a escanear', exact: true })
       const cancel = page.getByRole('button', { name: 'Cancelar escaneo', exact: true })

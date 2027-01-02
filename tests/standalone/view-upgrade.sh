@@ -50,7 +50,7 @@ products=public.product_codes; [ "$src" = rhino ] || products=public.stock_produ
 business() { for t in $products public.stock_pieces public.stock_piece_events public.stock_racks public.stock_areas public.product_stock private.stock_put_down_requests auth.users public.user_roles public.connected_apps; do rows "$t"; done | tr '\n' ' '; }
 access() { for t in public.roles public.permissions public.role_permissions public.user_permissions; do rows "$t"; done | tr '\n' ' '; }
 ledgers() { rows private.stock_schema_migrations; rows private.stock_module_state; rows private.platform_migrations; }
-earlier() { q -c "SELECT version, kind, name, sha256, applied_at FROM private.stock_schema_migrations WHERE version <> '${file%%_*}' ORDER BY version" -c "SELECT * FROM private.platform_migrations WHERE NOT (module = 'stock' AND version = '${file%%_*}') ORDER BY module, version"; }
+earlier() { q -c "SELECT version, kind, name, sha256, applied_at FROM private.stock_schema_migrations WHERE version < '${file%%_*}' ORDER BY version" -c "SELECT * FROM private.platform_migrations WHERE NOT (module = 'stock' AND version >= '${file%%_*}') ORDER BY module, version"; }
 catalog() { q -v scope=stock -f supabase/module/checks/catalog.sql; }
 everything() { { business; access; ledgers; catalog; } | shasum -a 256; }
 # What a person reads: pieces, history, counts, and how many places and racks.
@@ -106,7 +106,7 @@ S new status && grep -q "${file%%_*}" "$work/log" || fail "the pending step is n
 say "PASS failed upgrade: nothing changed, the previous release still verifies, the pending step is reported"
 
 S new install || fail "retry: $(cat "$work/log")"
-grep -q '1 pending migration(s) applied' "$work/log" || fail "the migration was not applied, alone: $(cat "$work/log")"
+grep -q '2 pending migration(s) applied' "$work/log" || fail "the view and scan migrations were not applied: $(cat "$work/log")"
 for check in verify drift security; do S new $check || fail "after the upgrade: $check: $(cat "$work/log")"; done
 is "both ledgers" "$(q -c "SELECT (s.sha256 = p.checksum) || ' ' || s.sha256 || ' ' || p.name FROM private.stock_schema_migrations s
   JOIN private.platform_migrations p ON p.module = 'stock' AND p.version = s.version WHERE s.version = '${file%%_*}'")" \
@@ -119,7 +119,7 @@ is "after: a denied viewer who prints" "$(reads viewer)" 0/0/0/0/0
 is "after: an approver, whose role lost it" "$(reads approver)" 0/0/0/0/0
 is "after: a denied admin keeps the rack list" "$(reads admin)" "0/0/0/0/${all##*/}"
 is "a put-down from before the upgrade, sent again" "$(as editor "SELECT public.put_down_stock_pieces(ARRAY[$first], 'A14', '$put')")" "$stored"
-say "PASS retry: applied alone, in both ledgers, verified, no drift; records, grants and denials as they were; the denials count"
+say "PASS retry: applied with the scan migration, in both ledgers, verified, no drift; records, grants and denials as they were; the denials count"
 
 after="$(everything)"
 S new install || fail "repeat: $(cat "$work/log")"

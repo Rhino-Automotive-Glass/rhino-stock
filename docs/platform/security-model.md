@@ -44,6 +44,7 @@ even with an individual grant.
 | `product_stock` (`id`, `updated_at`), and so changing, confirming or deleting a count | May see it, and the permission of the action. Adding one: only `create` |
 | `stock_areas`, `stock_racks` (names) | May see it, or `scan.inventory`, or `manage.racks`: both have to choose a rack. Never what is in it |
 | Actions: scan in, pick up, put down, scan out, register, print, reprint, correct, cancel | Only the permission of each one, as before. To who may not see it they answer the number and the result; the rest is null |
+| `/escanear`, `POST /api/pieces/batch` | `scan.inventory` permits checking eligibility by number and confirming a group. Product, rack and holder require inventory access. Only label numbers and pending request data persist in the tab. |
 | `stock_own_hand()` | `scan.inventory` and a role: the numbers in one's own hand, nothing else |
 | `stock_labels_to_print()` | `print.labels` and a role: number, product, date and batch of the labels that this person printed or reprinted: what the sticker says |
 | `search_stock_products()`, `/api/inventory/search` | `create`, `adjust` or `print`, as before. It is the catalog, not the inventory |

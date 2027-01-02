@@ -5,7 +5,6 @@ import { MainNav, OperationNav } from "@/components/MainNav";
 import { UserMenu } from "@/components/UserMenu";
 import { BrandMark } from "@/components/BrandMark";
 import type { StockPermissions } from "@/app/lib/auth/permissions";
-import type { Mode } from "@/components/pieces/ModeLinks";
 import { roleLabel, type RoleState } from "@/app/lib/auth/role";
 import { branding } from "@/app/lib/deployment";
 
@@ -14,12 +13,10 @@ import { branding } from "@/app/lib/deployment";
 export function PageShell({
   permissions,
   welcome,
-  operationMode,
   children,
 }: {
   permissions: StockPermissions;
   welcome?: { email: string; role: RoleState };
-  operationMode?: Mode;
   children: React.ReactNode;
 }) {
   const hasNavigation = permissions.canScan || permissions.canManageRacks || permissions.canPrint || permissions.canView || permissions.canManageProducts;
@@ -47,7 +44,7 @@ export function PageShell({
         {hasNavigation && (
           <aside className="min-w-0 border-b border-gray-200 bg-white px-3 py-2 sm:px-6 xl:border-b-0 xl:border-r xl:px-4 xl:py-6 dark:border-gray-700 dark:bg-gray-800 print:hidden">
             <div className="xl:sticky xl:top-6">
-              {permissions.canScan && <OperationNav mode={operationMode} />}
+              {permissions.canScan && <OperationNav />}
               <MainNav permissions={permissions} />
             </div>
           </aside>

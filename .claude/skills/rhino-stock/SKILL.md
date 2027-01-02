@@ -20,7 +20,7 @@ Humans' docs: `README.md` (architecture, data, permissions), `docs/user-guide.md
 
 | Path | What |
 | --- | --- |
-| `src/app/<section>/page.tsx` | Pages: `racks` (Entrada, Mover, Salida, areas), `etiquetas` (+ `imprimir`), `lista-inventario`, `productos` (+ `importar`; standalone only), `movimientos` (+ `csv`), `p/[id]` (what a QR opens), `(auth)/*`, `account/password` |
+| `src/app/<section>/page.tsx` | Pages: `escanear` (batch list: Entrada, Mover, Salida), `racks` (map, one rack's Entrada, Levantar piezas, areas), `etiquetas` (+ `imprimir`), `lista-inventario`, `productos` (+ `importar`; standalone only), `movimientos` (+ `csv`), `p/[id]` (what a QR opens), `(auth)/*`, `account/password` |
 | `src/app/api/{areas,inventory,labels,pieces,products,racks}/` | Routes the pages call; `pieces/*` and `labels/*` wrap the piece RPCs |
 | `src/app/lib/{auth,pieces,movements,racks,inventory,products,supabase}/` | User + permissions; labels, scan queue, Spanish texts; Movimientos filters/periods/CSV; racks; manual counts; product administration (`docs/platform/phase-3b-handoff.md`) and its CSV/XLSX import (`products/import/`, `docs/platform/phase-3c-handoff.md`); Supabase clients and `allPages` |
 | `src/app/lib/deployment/` | Which installation this build is (`NEXT_PUBLIC_*` settings, read only in `env.ts`, validated by `next.config.ts`) and its branding |
@@ -105,7 +105,7 @@ A user with no role is shown as "Sin rol asignado" (`src/app/lib/auth/role.ts`),
 
 **Pieces are written only by database functions.** The app reads `stock_pieces` / `stock_piece_events`;
 every change is an RPC (`print_stock_labels`, `register_stock_piece` (print and place in one transaction),
-`scan_stock_piece_in`, `pick_up_stock_pieces`, `put_down_stock_pieces`, `scan_stock_pieces_out`,
+`scan_stock_piece_in`, `apply_stock_scan_batch` (a reviewed group from `/escanear`, by the versions `check_stock_scans` gave), `pick_up_stock_pieces`, `put_down_stock_pieces`, `scan_stock_pieces_out`,
 `correct_stock_piece_product`, `reprint_stock_label`, `cancel_stock_label`). A new write follows the same shape:
 
 - SQL: `SECURITY DEFINER`, `SET search_path = ''`, schema-qualified names; the caller's email from
@@ -206,7 +206,7 @@ other projects' containers, but stopping Docker would.
 | `parseScannedPiece` for a scanned code, `pieceUrl` for a new label | `readScannedCode` and `labelUrl` (`src/app/lib/pieces/qr.ts`). The Platform pins `labels.ts`, `label-lists.ts` and `movements.ts` by hash: a change there needs a new reviewed Platform candidate. |
 | A made-up anon key (`synthetic-anon`) in a test or build | `tests/app/keys.ts`: `project.ts` accepts only complete publishable or anon keys that fit the project URL. |
 | Raw SQL or `resetRacks` in a `*.readonly` test | Those run on targets that must never change: destructive helpers live in `tests/api/fixtures.ts`, which refuses there. |
-| Assuming `/escanear` or `/` is a page | Both redirect to `/racks`. |
+| Assuming `/` or `/racks?modo=salida` is a page | They redirect: `/` to Racks or Inventario, the old Salida to `/escanear`. |
 | Trusting a spec's "Status" line | Specs record the decision; the code and migration headers say what is live. |
 | Querying `product_codes` from new SQL or app code | `private.stock_product*` (SQL) or `search_stock_products` (app): standalone customers have no `product_codes`. |
 | Fixing a released migration in place | A new migration; edited applied files fail `stock-db.sh verify` on every installed customer. |

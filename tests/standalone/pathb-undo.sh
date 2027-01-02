@@ -43,6 +43,7 @@ undo_admin="$(drops 20261227000001_stock_product_admin.sql 10)"
 {
   echo 'BEGIN;'
   echo '\o /dev/null'
+  grep -vE '^(BEGIN|COMMIT);$' docs/platform/undo/20270102000001.sql
   grep -vE '^(BEGIN|COMMIT);$' "$view_undo"
   echo '\o'
   cat supabase/module/checks/catalog.sql

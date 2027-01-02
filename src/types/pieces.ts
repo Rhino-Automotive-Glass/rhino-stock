@@ -64,7 +64,7 @@ export interface ScanOutResponse {
     etiquetado: string | null
     status: PieceStatus | null
     ubicacion: string | null
-    problem: 'already_out' | 'cancelled' | 'unknown' | null
+    problem: 'not_in_stock' | 'already_out' | 'cancelled' | 'unknown' | null
   }[]
 }
 
