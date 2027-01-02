@@ -28,21 +28,21 @@ test('Registrar is part of Racks, and old links land in it', async ({ page, cont
   await expect(bar(page).locator('[aria-current="page"]')).toHaveText(['Racks'])
   await expect(page.getByRole('heading', { name: 'Racks', level: 2 })).toBeVisible()
   await expect(page.getByText('Bienvenido')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Entrada' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('link', { name: 'Escanear' })).not.toHaveAttribute('aria-current', 'page')
   // Who manages racks changes them on the same map.
   await expect(area(page, 'A').getByRole('button', { name: 'Cambiar nombre del área A' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Agregar área' })).toBeVisible()
 
   for (const [from, to] of [
     ['/?rack=A14', '/racks?rack=A14'],
-    ['/escanear', '/racks'],
-    ['/?modo=salida', '/racks?modo=salida'],
-    ['/escanear?modo=salida', '/racks?modo=salida'],
+    ['/escanear', '/escanear'],
+    ['/?modo=salida', '/escanear'],
+    ['/escanear?modo=salida', '/escanear?modo=salida'],
   ]) {
     await page.goto(from)
     await page.waitForURL(to)
   }
-  await expect(page.getByRole('link', { name: 'Salida' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('link', { name: 'Escanear' })).toHaveAttribute('aria-current', 'page')
   await page.goto('/racks?rack=A14')
   await expect(page.getByText('Rack: A14', { exact: true })).toBeVisible()
 })
@@ -148,7 +148,7 @@ test('only people who scan or manage racks get Racks; an unknown rack in the add
   await page.goto('/racks?rack=Z9')
   await expect(rackPicker(page)).toBeVisible()
   await page.goto('/racks?modo=salida')
-  await expect(page.getByRole('link', { name: 'Salida' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('link', { name: 'Escanear' })).toHaveAttribute('aria-current', 'page')
 })
 
 test('whoever confirms the manual count sees its numbers on the map, and adds from it', async ({ page, context }) => {
@@ -210,12 +210,13 @@ for (const width of [390, 1280]) {
     for (const [path, open] of [
       ['/racks', 'Entrada'],
       ['/racks?modo=mover', 'Mover'],
-      ['/racks?modo=salida', 'Salida'],
+      ['/racks?modo=salida', 'Lector de etiquetas'],
     ]) {
       await page.goto(path)
       const tabs = page.getByRole('navigation', { name: 'Modo' })
       await expect(page.getByRole('region', { name: open })).toBeVisible()
-      await expect(tabs.locator('[aria-current="page"]')).toHaveText(open)
+      await expect(tabs.getByRole('link')).toHaveText(['Escanear'])
+      await expect(tabs.locator('[aria-current="page"]')).toHaveCount(open === 'Lector de etiquetas' ? 1 : 0)
       for (const link of await tabs.getByRole('link').all()) {
         const box = (await link.boundingBox())!
         expect(box.height).toBeGreaterThanOrEqual(44)

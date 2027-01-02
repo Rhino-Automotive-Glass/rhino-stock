@@ -72,7 +72,7 @@ test('from a new label to the stock list', async ({ page, context }) => {
   await expect(page.getByRole('tabpanel').getByRole('row').nth(1)).toHaveText(/RQ00003GT\s*A14\s*1/)
 })
 
-test('nothing links to the old scanner address; the bar leads to Racks', async ({ page, context }) => {
+test('Escanear is available throughout the workspace only to scanners', async ({ page, context }) => {
   const [id] = printLabels(1)
   const toScanner = page.locator('a[href^="/escanear"]')
   const hint = page.getByText('Escanéala al ponerla en un rack')
@@ -83,7 +83,7 @@ test('nothing links to the old scanner address; the bar leads to Racks', async (
       await page.goto(path)
       if (path === '/lista-inventario') await page.getByRole('tab', { name: 'Piezas con QR' }).click()
       await expect(bar(page).getByRole('link', { name: 'Racks' })).toBeVisible()
-      await expect(toScanner, path).toHaveCount(0)
+      await expect(toScanner, path).toHaveCount(1)
     }
   }
 
@@ -131,7 +131,7 @@ for (const width of [390, 1280]) {
       const nav = (await bar(page).boundingBox())!
       const main = (await page.getByRole('main').boundingBox())!
       const modes = page.getByRole('navigation', { name: 'Modo' })
-      await expect(modes.getByRole('link')).toHaveText(['Entrada', 'Mover', 'Salida'])
+      await expect(modes.getByRole('link')).toHaveText(['Escanear'])
       expect(nav.y).toBeGreaterThanOrEqual(header.y + header.height)
       if (width >= 1280) expect(main.x).toBeGreaterThanOrEqual(nav.x + nav.width)
       else expect(main.y).toBeGreaterThanOrEqual(nav.y + nav.height)
@@ -169,13 +169,10 @@ test('daily operations are available directly from inventory and reflect the act
   await page.goto('/lista-inventario')
   const modes = page.getByRole('navigation', { name: 'Modo' })
   await expect(modes.locator('[aria-current="page"]')).toHaveCount(0)
-  await modes.getByRole('link', { name: 'Salida' }).click()
-  await page.waitForURL('/racks?modo=salida')
-  await expect(modes.getByRole('link', { name: 'Salida' })).toHaveAttribute('aria-current', 'page')
-  await modes.getByRole('link', { name: 'Mover' }).click()
-  await page.waitForURL('/racks?modo=mover')
-  await expect(modes.getByRole('link', { name: 'Mover' })).toHaveAttribute('aria-current', 'page')
-  await modes.getByRole('link', { name: 'Entrada' }).click()
-  await page.waitForURL('/racks')
-  await expect(modes.getByRole('link', { name: 'Entrada' })).toHaveAttribute('aria-current', 'page')
+  await modes.getByRole('link', { name: 'Escanear' }).click()
+  await page.waitForURL('/escanear')
+  await expect(modes.getByRole('link', { name: 'Escanear' })).toHaveAttribute('aria-current', 'page')
+  for (const name of ['Entrada', 'Mover', 'Salida']) {
+    await expect(page.getByRole('button', { name: name + ' (0)' })).toBeDisabled()
+  }
 })

@@ -100,13 +100,13 @@ S new status && grep -q '20261227000001' "$work/log" && grep -q '20261228000001'
 say "PASS failed upgrade: nothing changed, the previous release still verifies, the pending steps are reported"
 
 S new install || fail "resuming: $(cat "$work/log")"
-grep -q '3 pending migration(s) applied' "$work/log" || fail "the migrations were not applied"
+grep -q '4 pending migration(s) applied' "$work/log" || fail "the migrations were not applied"
 complete() { # this release, whole: objects, catalog, security, and both files in both ledgers
   S new verify || fail "$1: $(cat "$work/log")"
   S new drift || fail "$1: the catalog is not the expected one: $(cat "$work/log")"
   S new security || fail "$1: security: $(cat "$work/log")"
   local f
-  for f in "$file" "$discard" "$view"; do
+  for f in "$file" "$discard" "$view" "20270102000001_stock_scan_batch.sql"; do
     is "$1: both ledgers" "$(q -c "SELECT (s.sha256 = p.checksum) || ' ' || s.sha256 || ' ' || p.name FROM private.stock_schema_migrations s
       JOIN private.platform_migrations p ON p.module = 'stock' AND p.version = s.version WHERE s.version = '${f%%_*}'")" \
       "true $(shasum -a 256 "supabase/migrations/$f" | cut -d' ' -f1) $f"
@@ -185,7 +185,7 @@ before_business="$(business)"; before_config="$(config)"
 say "PASS stopped in between: the first migration is in, whole and in use; the second left nothing"
 
 S new install || fail "resuming in between: $(cat "$work/log")"
-grep -q '2 pending migration(s) applied' "$work/log" || fail "the second migration and the one behind it were not applied"
+grep -q '3 pending migration(s) applied' "$work/log" || fail "the second migration and the one behind it were not applied"
 complete "after the second migration"
 is "customer data after the second migration" "$(business)" "$before_business"
 is "own choices after the second migration" "$(config)" "$before_config"

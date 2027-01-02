@@ -3,7 +3,6 @@
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import type { StockPermissions } from "@/app/lib/auth/permissions";
-import type { Mode } from "@/components/pieces/ModeLinks";
 
 type Section = {
   href: string;
@@ -60,25 +59,15 @@ export function MainNav({ permissions }: { permissions: StockPermissions }) {
   );
 }
 
-const OPERATIONS: { mode: Mode; href: string; label: string; icon: string }[] = [
-  { mode: "in", href: "/racks", label: "Entrada", icon: "M12 3v12m-4-4 4 4 4-4M4 15v5h16v-5" },
-  { mode: "move", href: "/racks?modo=mover", label: "Mover", icon: "M3 8h18m-4-4 4 4-4 4M21 16H3m4-4-4 4 4 4" },
-  { mode: "out", href: "/racks?modo=salida", label: "Salida", icon: "M12 15V3m-4 4 4-4 4 4M4 15v5h16v-5" },
-];
-
-/** Direct, real links preserve the scan queue's existing leave-page warning. */
-export function OperationNav({ mode }: { mode?: Mode }) {
+export function OperationNav() {
+  const active = usePathname() === "/escanear";
   return (
     <nav aria-label="Modo" className="mb-2 border-b border-gray-200 pb-2 xl:mb-5 xl:pb-4 dark:border-gray-700">
-      <p className="hidden px-3 pb-2 text-xs font-semibold text-gray-500 dark:text-gray-400 xl:block">Operaciones</p>
-      <div className="grid grid-cols-3 gap-1 xl:grid-cols-1">
-        {OPERATIONS.map(({ href, label, icon, mode: id }) => (
-          <Link key={id} href={href} aria-current={mode === id ? "page" : undefined}
-            className={`${linkClass} flex min-w-0 items-center justify-center gap-2 px-2 py-2 text-sm xl:justify-start xl:px-3 ${mode === id ? activeClass : inactiveClass}`}>
-            <SectionIcon path={icon} />{label}
-          </Link>
-        ))}
-      </div>
+      <Link href="/escanear" aria-current={active ? "page" : undefined}
+        className="btn btn-primary btn-md w-full">
+        <SectionIcon path="M4 9V5a1 1 0 0 1 1-1h4m6 0h4a1 1 0 0 1 1 1v4m0 6v4a1 1 0 0 1-1 1h-4m-6 0H5a1 1 0 0 1-1-1v-4M3 12h18" />
+        Escanear
+      </Link>
     </nav>
   );
 }

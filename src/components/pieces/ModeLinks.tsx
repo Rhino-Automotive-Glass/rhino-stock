@@ -1,8 +1,8 @@
-export type Mode = "in" | "move" | "out";
+type Mode = "in" | "move";
 
-const LABELS: Record<Mode, string> = { in: "Entrada", move: "Mover", out: "Salida" };
+const LABELS: Record<Mode, string> = { in: "Entrada", move: "Mover" };
 
-/** The actual task stays in one workspace; task links now live in PageShell on every page. */
+/** Named sections for rack-specific placement and in-hand work. */
 export function ModeLinks({ mode, children }: { mode: Mode; children: React.ReactNode }) {
   return (
     <section aria-label={LABELS[mode]} className="min-w-0">

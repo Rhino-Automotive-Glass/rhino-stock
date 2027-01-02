@@ -199,7 +199,11 @@ BEGIN
   PERFORM public.scan_stock_piece_in(ps[1], 'A14', gen_random_uuid());
   PERFORM public.scan_stock_piece_in(ps[2], 'A14', gen_random_uuid());
 
-  -- Two in a rack and one that never reached it; the list repeats one.
+  -- An older client cannot take a never-stocked piece out.
+  r := public.scan_stock_pieces_out(ps[1:3], 'sold', gen_random_uuid());
+  PERFORM pg_temp.eq('never stocked', r #>> '{pieces,2,problem}', 'not_in_stock');
+  PERFORM pg_temp.eq('no partial exit', pg_temp.state(ps[1]), 'in_rack@A14');
+  PERFORM public.scan_stock_piece_in(ps[3], 'A14', gen_random_uuid());
   r := public.scan_stock_pieces_out(ps[1:3] || ps[1], 'sold', scan);
   PERFORM pg_temp.eq('sell three', r ->> 'result', 'saved');
   PERFORM pg_temp.eq('three in the answer', jsonb_array_length(r -> 'pieces'), 3);
@@ -229,6 +233,45 @@ BEGIN
   PERFORM pg_temp.fails('no reason', format('SELECT public.scan_stock_pieces_out(ARRAY[%s]::bigint[], NULL, gen_random_uuid())', ps[1]), '22023');
   PERFORM pg_temp.fails('empty list', 'SELECT public.scan_stock_pieces_out(ARRAY[]::bigint[], ''sold'', gen_random_uuid())', '22023');
   PERFORM pg_temp.fails('201 pieces', 'SELECT public.scan_stock_pieces_out((SELECT array_agg(g) FROM generate_series(1, 201) g), ''sold'', gen_random_uuid())', '22023');
+END $$;
+
+-- Scan first: no writes before confirmation, only the reviewed group changes.
+CREATE FUNCTION pg_temp.versions(ids bigint[]) RETURNS jsonb LANGUAGE sql AS $$
+  SELECT jsonb_object_agg(x ->> 'id', x -> 'version') FROM jsonb_array_elements(public.check_stock_scans(ids)) x;
+$$;
+
+DO $$
+DECLARE
+  ps bigint[]; dest jsonb; checked jsonb; scan uuid := gen_random_uuid(); r jsonb;
+BEGIN
+  PERFORM pg_temp.act_as('editor');
+  ps := pg_temp.print(3);
+  PERFORM public.scan_stock_piece_in(ps[2], 'A14', gen_random_uuid());
+  PERFORM public.scan_stock_piece_in(ps[3], 'A14', gen_random_uuid());
+  SELECT jsonb_build_object('areaId', a.id, 'area', a.name, 'id', b.id, 'name', b.name)
+    INTO dest FROM public.stock_areas a JOIN public.stock_racks b ON b.area_id = a.id WHERE b.name = 'B35';
+  checked := pg_temp.versions(ps);
+  PERFORM pg_temp.eq('mixed entry blocked', public.apply_stock_scan_batch(checked,'in',scan,dest)->>'result','changed');
+  PERFORM pg_temp.eq('mixed move blocked', public.apply_stock_scan_batch(checked,'move',scan,dest)->>'result','changed');
+  PERFORM pg_temp.eq('mixed exit blocked', public.apply_stock_scan_batch(checked,'sold',scan,NULL)->>'result','changed');
+  PERFORM pg_temp.eq('no entry yet', pg_temp.history(ps[1]), 'printed');
+  PERFORM pg_temp.eq('no move yet', pg_temp.history(ps[2]), 'printed,scanned_in');
+  checked := pg_temp.versions(ps[1:1]);
+  PERFORM pg_temp.eq('destination changed', public.apply_stock_scan_batch(checked,'in',scan,dest || '{"area":"renamed"}')->>'result','unknown_rack');
+  PERFORM pg_temp.eq('new group', public.apply_stock_scan_batch(checked,'in',scan,dest)->>'result','saved');
+  PERFORM pg_temp.eq('retry', public.apply_stock_scan_batch(checked,'in',scan,dest)->>'result','saved');
+  PERFORM pg_temp.eq('entry once', pg_temp.history(ps[1]), 'printed,scanned_in');
+  checked := pg_temp.versions(ps[2:3]);
+  PERFORM pg_temp.eq('move', public.apply_stock_scan_batch(pg_temp.versions(ps[2:2]),'move',gen_random_uuid(),dest)->>'result','saved');
+  PERFORM pg_temp.eq('move recorded', pg_temp.history(ps[2]), 'printed,scanned_in,moved');
+  PERFORM pg_temp.eq('no-op move', public.apply_stock_scan_batch(pg_temp.versions(ps[2:2]),'move',gen_random_uuid(),dest)->>'result','same_rack');
+  PERFORM pg_temp.eq('stale group', public.apply_stock_scan_batch(checked,'sold',gen_random_uuid(),NULL)->>'result','changed');
+  PERFORM pg_temp.eq('no partial sale', pg_temp.state(ps[3]), 'in_rack@A14');
+  r := public.apply_stock_scan_batch(pg_temp.versions(ps[3:3]),'broken',gen_random_uuid(),NULL);
+  PERFORM pg_temp.eq('exit', r->>'result', 'saved');
+  PERFORM pg_temp.eq('broken recorded', pg_temp.history(ps[3]), 'printed,scanned_in,broken');
+  PERFORM pg_temp.act_as('viewer');
+  PERFORM pg_temp.fails('no scanner access', 'SELECT public.check_stock_scans(ARRAY[1]::bigint[])', '42501');
 END $$;
 
 ROLLBACK;

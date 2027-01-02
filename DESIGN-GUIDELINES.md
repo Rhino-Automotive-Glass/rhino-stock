@@ -9,8 +9,9 @@ Reference document for layout spacing and structure conventions shared across Rh
 Stock's signed-in pages share `PageShell`. On screens at least 1280px wide,
 it uses a 14rem sidebar next to a flexible, min-width-zero workspace within
 the shared 1600px container. On narrower screens navigation is above content.
-The permission-aware sections are grouped by function; Entrada, Mover and
-Salida are direct links from all pages for scanning staff. The account controls
+The permission-aware sections are grouped by function; Escanear opens a shared batch list for scanning staff.
+Entrada, Mover and Salida appear below the list, with a review of eligible
+labels before confirmation. The account controls
 and in-hand reminder remain in the header. Print media hides the navigation,
 header and footer and removes the workspace padding.
 

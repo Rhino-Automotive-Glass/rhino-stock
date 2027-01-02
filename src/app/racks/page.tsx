@@ -8,7 +8,7 @@ import { ErrorMessage } from "@/components/pieces/ErrorMessage";
 import { ModeLinks } from "@/components/pieces/ModeLinks";
 import { MovePieces } from "@/components/pieces/MovePieces";
 import { ScanIn } from "@/components/pieces/ScanIn";
-import { ScanOut } from "@/components/pieces/ScanOut";
+import { redirect } from "next/navigation";
 import { RackManager } from "@/components/racks/RackManager";
 import { createClient } from "@/app/lib/supabase/server";
 import { inventoryAccess } from "@/app/lib/auth/inventory-access";
@@ -27,10 +27,10 @@ export const metadata: Metadata = { title: pageTitle(branding, "Racks") };
 /**
  * Racks: the warehouse map, where pieces go into racks (Entrada: a new piece
  * with its label printed, or one already labelled, scanned), from rack to rack
- * through a person's hand (Mover) and out of them (Salida). Who manages racks
+ * through a person's hand (Mover). Batch scans live at /escanear. Who manages racks
  * also changes them here. What the racks hold is for who may see the inventory;
  * scanning and managing racks work without it, by number and by name.
- * ?rack=A14 opens with that rack chosen; ?modo=mover opens Mover; ?modo=salida opens Salida.
+ * ?rack=A14 opens with that rack chosen; ?modo=mover opens Mover; ?modo=salida opens Escanear.
  */
 export default async function RacksPage({
   searchParams,
@@ -65,18 +65,7 @@ export default async function RacksPage({
     );
   }
 
-  if (canScan && modo === "salida") {
-    return (
-      <PageShell permissions={permissions} welcome={welcome} operationMode="out">
-        <PageTitle title="Salida">Registra las piezas vendidas o rotas que salen del inventario.</PageTitle>
-        <InventoryGuard access={access} hides="parts">
-          <ModeLinks mode="out">
-            <ScanOut userId={userId} canView={canView} />
-          </ModeLinks>
-        </InventoryGuard>
-      </PageShell>
-    );
-  }
+  if (canScan && modo === "salida") redirect("/escanear");
 
   // Without the permission nothing is asked and nothing is shown as empty.
   // The manual count is blind: only who manages racks gets it on the map, and
@@ -100,7 +89,7 @@ export default async function RacksPage({
 
   if (isMoving) {
     return (
-      <PageShell permissions={permissions} welcome={welcome} operationMode="move">
+      <PageShell permissions={permissions} welcome={welcome}>
         <PageTitle title="Mover piezas">Levanta piezas y déjalas en el rack de destino cuando llegues.</PageTitle>
         <InventoryGuard access={access} hides="parts">
           <ModeLinks mode="move">
@@ -124,14 +113,19 @@ export default async function RacksPage({
   }
 
   return (
-    <PageShell permissions={permissions} welcome={welcome} operationMode={canScan ? "in" : undefined}>
-      <PageTitle title="Racks">
-        {canScan
-          ? (canView ? "Elige un rack para consultar su contenido o registrar una entrada." : "Elige el rack donde vas a registrar una entrada.")
-          : canView
-            ? "Las áreas del almacén, sus racks y lo que hay en cada uno"
-            : "Las áreas del almacén y sus racks"}
-      </PageTitle>
+    <PageShell permissions={permissions} welcome={welcome}>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 [&>div]:mb-0">
+        <PageTitle title="Racks">
+          {canScan
+            ? (canView ? "Elige un rack para consultar su contenido o registrar una entrada." : "Elige el rack donde vas a registrar una entrada.")
+            : canView
+              ? "Las áreas del almacén, sus racks y lo que hay en cada uno"
+              : "Las áreas del almacén y sus racks"}
+        </PageTitle>
+        {canScan && (
+          <Link href="/racks?modo=mover" className="btn btn-secondary btn-md">Levantar piezas</Link>
+        )}
+      </div>
       <InventoryGuard access={access} hides="parts">
         {canScan ? (
           <ModeLinks mode="in">
