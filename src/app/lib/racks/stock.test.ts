@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { countPieces, describeRack, describeSearch, listRackContent, searchStock, summarizeStock } from './stock.ts'
+import { countPieces, describeRack, describeSearch, listRackContent, searchRackMap, searchStock, summarizeStock } from './stock.ts'
 
 const row = (etiquetado: string, ubicacion: string, unidades: number | null, unidades_2: number | null = null) =>
   ({ etiquetado, ubicacion, unidades, unidades_2 })
@@ -111,4 +111,34 @@ test('pieces in a hand are in no rack', () => {
   )
   assert.equal(byRack.A14.withQr, 1)
   assert.deepEqual(elsewhere, [])
+})
+
+
+test('one rack map query finds locations or authorized product codes without duplicates', () => {
+  const areas = [
+    { id: 1, name: 'NORTE', racks: [{ id: 1, name: 'A14' }, { id: 2, name: 'A 14' }] },
+    { id: 2, name: 'SUR', racks: [{ id: 3, name: 'B35' }, { id: 4, name: 'B36' }] },
+    { id: 3, name: 'PATIO', racks: [] },
+  ]
+  const { byRack } = summarizeStock([
+    { etiquetado: 'FW 04491', ubicacion: 'A14', piezas: 2 },
+    { etiquetado: 'FW04491', ubicacion: 'B35', piezas: 1 },
+    { etiquetado: 'A14-GLASS', ubicacion: 'B36', piezas: 1 },
+    { etiquetado: 'A14-GLASS', ubicacion: 'A14', piezas: 1 },
+  ], [], areas.flatMap(({ racks }) => racks.map(({ name }) => name)))
+  const search = (query: string, stock = byRack as typeof byRack | null) => searchRackMap(areas, stock, query)
+  const names = (result: ReturnType<typeof search>) => result.visibleAreas.flatMap(({ racks }) => racks.map(({ name }) => name))
+
+  assert.deepEqual(names(search(' fw 04491 ')), ['A14', 'B35'])
+  assert.equal(search('fw04491').found?.units, 3)
+  assert.deepEqual(names(search('A14')), ['A14', 'B36'])
+  assert.deepEqual([...search('A14').productRacks].sort(), ['A14', 'B36'])
+  assert.deepEqual(names(search('NORTE')), ['A14', 'A 14'])
+  assert.deepEqual(search('patio').visibleAreas, [areas[2]])
+  assert.deepEqual(search('nothing').visibleAreas, [])
+  assert.equal(search('  ').visibleAreas, areas)
+  assert.equal(search('  ').found, null)
+  assert.deepEqual(names(search('A14', null)), ['A14'])
+  assert.deepEqual(search('fw04491', null).visibleAreas, [])
+  assert.equal(search('fw04491', null).found, null)
 })

@@ -10,17 +10,16 @@ import {
   describeRack,
   describeSearch,
   matchesProduct,
-  searchStock,
+  searchRackMap,
   type RackStock,
   type StockByRack,
 } from "@/app/lib/racks/stock";
-import { matchesStockSearch } from "@/app/lib/inventory/search";
 import { StockSearch } from "@/components/inventory/StockSearch";
-import { Inventory } from "@/components/access/InventoryGuard";
+import { Inventory, useInventoryTrust } from "@/components/access/InventoryGuard";
 import { ErrorMessage } from "@/components/pieces/ErrorMessage";
 import { RackDialog, type RackMoving } from "./RackDialog";
 import { RackDrawing } from "./RackDrawing";
-import { PencilIcon, RackIcon, SearchIcon, WarehouseIcon } from "./icons";
+import { PencilIcon, RackIcon, WarehouseIcon } from "./icons";
 
 const secondaryButton = "btn px-4 py-2 btn-secondary";
 const deleteButton = "btn px-4 py-2 border border-gray-200 dark:border-gray-700 text-red-600 dark:text-red-400";
@@ -86,22 +85,25 @@ export function RackManager({
   // One at a time: "area-3" or "rack-12".
   const [editing, setEditing] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [locationQuery, setLocationQuery] = useState("");
   const [lookingIn, setLookingIn] = useState<Rack | null>(null);
   const stopEditing = () => setEditing(null);
   // An area with no racks is only there to add some.
   const areas = canManage ? allAreas : allAreas.filter(({ racks }) => racks.length > 0);
-  // Location search works even for staff who can scan but cannot see stock contents.
-  const visibleAreas = locationQuery.trim() ? areas.map((area) => ({
-    ...area,
-    racks: area.racks.filter((rack) => matchesStockSearch(locationQuery, rack.name, area.name)),
-  })).filter((area) => area.racks.length > 0 || matchesStockSearch(locationQuery, area.name)) : areas;
+  // Product matches must not reveal stock while access is being rechecked.
+  const trusted = useInventoryTrust();
+  const searchableStock = trusted ? stock : null;
+  const { visibleAreas, found, productRacks } = searchRackMap(areas, searchableStock, query);
+  const visibleRackCount = visibleAreas.reduce((sum, area) => sum + area.racks.length, 0);
+  const hasProductMatches = productRacks.size > 0;
+  const searchLabel = stock ? "Buscar rack, área o producto" : "Buscar rack o área";
+  const resultCount = visibleRackCount > 0
+    ? plural(visibleRackCount, "rack encontrado", "racks encontrados")
+    : plural(visibleAreas.length, "área encontrada", "áreas encontradas");
   const stockOf = (rack: Rack) => stock?.[rack.name] ?? EMPTY;
 
   const rackCount = areas.reduce((sum, area) => sum + area.racks.length, 0);
   const pieceCount = Object.values(stock ?? {}).reduce((sum, rack) => sum + totalOf(rack), 0);
   const elsewhereCount = elsewhere.reduce((sum, { units }) => sum + units, 0);
-  const found = stock && searchStock(stock, query);
   const rackTotal = `${plural(rackCount, "rack", "racks")} ${stock ? "de" : "en"} ${plural(areas.length, "área", "áreas")}`;
 
   if (!canManage && areas.length === 0) {
@@ -138,44 +140,26 @@ export function RackManager({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <StockSearch query={locationQuery} onChange={setLocationQuery} placeholder="Buscar rack o área" />
-        {locationQuery.trim() && <p role="status" className="text-sm text-gray-600 dark:text-gray-400">{plural(visibleAreas.reduce((sum, area) => sum + area.racks.length, 0), "rack encontrado", "racks encontrados")}</p>}
-      </div>
-      {visibleAreas.length === 0 && locationQuery.trim() && (
-        <p className="rounded-lg border border-dashed border-gray-300 p-5 text-center text-gray-600 dark:border-gray-600 dark:text-gray-400">No hay racks o áreas con ese nombre. Prueba otra búsqueda.</p>
-      )}
-
-      {stock && (
-        <div className="sticky top-0 z-10 -mx-4 px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 bg-background/90 backdrop-blur border-b border-gray-200 dark:border-gray-700">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div className="relative w-full md:max-w-sm">
-              <label htmlFor="rack-search" className="sr-only">
-                Buscar un producto
-              </label>
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
-              <input
-                id="rack-search"
-                type="search"
-                autoComplete="off"
-                autoCapitalize="characters"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Buscar un producto, ej: FW04491"
-                className="input-base"
-                style={{ paddingLeft: "2.5rem" }}
-              />
-            </div>
-            <Legend isSearching={found !== null} withCount={canManage} />
-          </div>
-          {found && (
-            <Inventory>
-              <p role="status" className="mt-2 text-sm font-medium text-amber-700 dark:text-amber-300">
-                {describeSearch(found)}
-              </p>
-            </Inventory>
-          )}
+      <div className="sticky top-0 z-10 -mx-4 space-y-2 px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 bg-background/90 backdrop-blur border-b border-gray-200 dark:border-gray-700">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <StockSearch query={query} onChange={setQuery} placeholder={searchLabel} />
+          {stock && <Legend isSearching={hasProductMatches} withCount={canManage} />}
         </div>
+        {query.trim() && visibleAreas.length > 0 && (
+          <p role="status" className="text-sm text-gray-600 dark:text-gray-400">
+            {(!hasProductMatches || visibleRackCount !== productRacks.size) && resultCount}
+            {found && hasProductMatches && (
+              <span className="font-medium text-amber-700 dark:text-amber-300">
+                {visibleRackCount !== productRacks.size && " · "}{describeSearch(found)}
+              </span>
+            )}
+          </p>
+        )}
+      </div>
+      {query.trim() && visibleAreas.length === 0 && (
+        <p role="status" className="rounded-lg border border-dashed border-gray-300 p-5 text-center text-gray-600 dark:border-gray-600 dark:text-gray-400">
+          {searchableStock ? "No hay racks, áreas o productos que coincidan." : "No hay racks o áreas que coincidan."} Prueba otra búsqueda.
+        </p>
       )}
 
       {visibleAreas.map((area) => {
@@ -220,13 +204,13 @@ export function RackManager({
 
             {area.racks.length === 0 ? (
               <p className="rounded-lg border-2 border-dashed border-gray-200 dark:border-gray-700 px-4 py-6 text-center text-gray-600 dark:text-gray-400">
-                {locationQuery.trim() && fullArea.racks.length > 0 ? "No hay racks que coincidan en esta área." : "Todavía no tiene racks. Agrégalos abajo."}
+                Todavía no tiene racks. Agrégalos abajo.
               </p>
             ) : (
               <ul className="grid gap-2 sm:gap-3 [grid-template-columns:repeat(auto-fill,minmax(8.5rem,1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(15rem,1fr))]">
                 {area.racks.map((rack) => {
                   const inRack = stockOf(rack);
-                  const foundHere = found?.racks.find(({ name }) => name === rack.name);
+                  const foundHere = productRacks.has(rack.name);
                   return (
                     <li
                       key={rack.id}
@@ -236,7 +220,6 @@ export function RackManager({
                         foundHere
                           ? "border-amber-400 ring-1 ring-amber-400 dark:border-amber-400/80"
                           : "border-gray-200 dark:border-gray-700",
-                        found && !foundHere ? "opacity-60" : "",
                       ].join(" ")}
                     >
                       {editing === `rack-${rack.id}` ? (
@@ -251,7 +234,7 @@ export function RackManager({
                         <RackCard
                           rack={rack}
                           stock={stock && inRack}
-                          query={query}
+                          query={foundHere ? query : ""}
                           onEdit={canManage ? () => setEditing(`rack-${rack.id}`) : undefined}
                           // Without the contents, the window is only for its buttons.
                           onOpen={stock || onChoose || moving ? () => setLookingIn(rack) : undefined}
@@ -379,9 +362,13 @@ function RackCard({
   onOpen?: () => void;
 }) {
   const products = stock?.products ?? [];
-  const shown = products.slice(0, MOST_PRODUCTS);
-  const more = products.length - shown.length;
   const isSearching = query.trim() !== "";
+  // Show matching codes first, even when they would fall outside the usual preview.
+  const ordered = isSearching ? [...products].sort((a, b) =>
+    Number(matchesProduct(b.etiquetado, query)) - Number(matchesProduct(a.etiquetado, query))
+  ) : products;
+  const shown = ordered.slice(0, MOST_PRODUCTS);
+  const more = products.length - shown.length;
 
   // The whole card opens the rack: its labels, and adding pieces to it.
   return (

@@ -28,11 +28,11 @@ It takes effect without signing in again, and so does giving it back: go to anot
 
 ## Racks: the warehouse map
 
-**Racks** shows every area with its racks, and how many labelled pieces each rack holds. Use **Buscar rack o área** to narrow the map by location, even if you do not have permission to see its contents.
+**Racks** shows every area with its racks, and how many labelled pieces each rack holds. Use **Buscar rack, área o producto** to narrow the map. Without permission to see the contents, the same box is **Buscar rack o área** and finds locations only.
 
 - **See what is in a rack:** tap it. A window lists each product with its label numbers (each one links
   to the piece), plus any manual count rows for that rack. With a mouse, hovering shows a summary.
-- **Find a product:** type its code in "Buscar un producto, ej: FW04491". The racks that hold it stand out.
+- **Find a product:** type its code in the same search box. Only the racks that hold it stay on the map, with its pieces marked.
 - **"Cómo leer los racks"** explains the drawing.
 
 ### Managing areas and racks (super_admin, admin)
@@ -114,7 +114,7 @@ removes one), answer **"¿Por qué salen?"** with **"Vendida"** or **"Rota"**, a
 
 ## Etiquetas QR: printing and fixing labels
 
-**Print a batch:** type the product, pick it, set **Cantidad** (up to 100), **"Imprimir"**. The print page
+**Print a batch:** tap **"Imprimir etiquetas nuevas"**, type the product, pick it, set **Cantidad** (up to 100), **"Imprimir"**. The print page
 shows the labels at 60 × 30 mm; print them from the browser on the label printer.
 
 The page lists:
@@ -128,6 +128,10 @@ Search by label number (`123` or `000123`) or product code. Tap a label to:
 - **"Corregir producto"**: the label says the wrong product. Recorded in the history with both products.
 - **"Cancelar"**: free labels only; it can never be used again.
 - **"Ver historial"**: the piece page.
+
+**Cancel several free labels:** in "Libres para usar" tap **"Seleccionar etiquetas"**, choose them one by one, by
+product or all at once, and tap **"Cancelar seleccionadas (N)"**. They can never be used again. A label that was put
+on a piece in the meantime is not cancelled: the list says which ones were not, and why.
 
 ## The piece page
 

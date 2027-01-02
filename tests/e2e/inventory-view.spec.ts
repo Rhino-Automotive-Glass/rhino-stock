@@ -149,7 +149,7 @@ test('without a connection nobody can tell: hidden, not lost, and never called a
   await expect(page.getByText('No se pudo comprobar tu acceso al inventario.')).toBeVisible()
   await expect(product(page)).toHaveCount(0)
   await expect(page.getByText(NO_VIEW)).toHaveCount(0)
-  await expect(page.getByLabel('Producto')).toBeVisible()
+  await expect(button(page, 'Imprimir etiquetas nuevas')).toBeVisible()
 
   await page.unroute('**/api/access')
   await button(page, 'Reintentar').click()
@@ -263,6 +263,7 @@ test('printing still works: the labels just printed, and nobody else\'s', async 
   deny('editor')
   await signInAs(context, 'editor')
   await page.goto('/etiquetas')
+  await page.getByRole('button', { name: 'Imprimir etiquetas nuevas', exact: true }).click()
   await page.getByLabel('Producto').fill('RQ0000')
   await page.getByRole('option', { name: /RQ00003GT/ }).click()
   await button(page, 'Imprimir').click()
@@ -290,6 +291,15 @@ test('scanning in by number: the map says where, never what or that it is empty'
   await expect(page.getByText(/Vacío|\d+ piezas? en|conteo manual|con QR/)).toHaveCount(0)
   await expect(rackPicker(page)).toHaveCount(0)
   await expect(rackButton(page, 'A14')).toHaveCount(0)
+  const search = page.getByRole('searchbox', { name: 'Buscar rack o área' })
+  await expect(page.getByRole('searchbox')).toHaveCount(1)
+  await search.fill('B35')
+  await expect(button(page, 'Elegir B35')).toBeVisible()
+  await expect(button(page, 'Elegir A14')).toHaveCount(0)
+  await search.fill('RQ00003')
+  await expect(page.getByText('No hay racks o áreas que coincidan.', { exact: false })).toBeVisible()
+  await search.fill('')
+
 
   const asked: string[] = []
   page.on('request', (request) => { if (request.method() === 'GET' && /\/api\/(pieces|racks|inventory)/.test(request.url())) asked.push(request.url()) })
@@ -326,7 +336,10 @@ test('moving and scanning out by number', async ({ page, context }) => {
   await button(page, 'Elegir B35').click()
   await page.getByRole('dialog').getByRole('button', { name: 'Dejar 1 pieza aquí' }).click()
   await expect(page.getByText('Dejaste 1 pieza en B35')).toBeVisible()
+  // The hand can show the piece before its second pick-up is saved.
+  const pickedUp = page.waitForResponse('**/api/pieces/pick-up')
   await type(page, first)
+  await pickedUp
   await expect(hand).toBeVisible()
   await button(page, 'Regresarlas a su rack').click()
   await expect(page.getByText('Regresaste 1 pieza a su rack de origen')).toBeVisible()

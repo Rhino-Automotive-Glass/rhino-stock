@@ -17,6 +17,7 @@ interface EtiquetadoSearchProps {
   placeholder?: string;
   id?: string;
   name?: string;
+  inlineResults?: boolean;
 }
 
 const DEBOUNCE_MS = 300;
@@ -29,6 +30,7 @@ export function EtiquetadoSearch({
   placeholder = "Ingrese la etiqueta del vidrio",
   id = "etiquetado",
   name = "etiquetado",
+  inlineResults = false,
 }: EtiquetadoSearchProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [results, setResults] = useState<ProductResult[]>([]);
@@ -211,7 +213,7 @@ export function EtiquetadoSearch({
 
       {/* Results dropdown */}
       {isOpen && (
-        <div className="absolute z-50 w-full mt-1 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+        <div className={`${inlineResults ? "" : "absolute z-50 shadow-lg"} w-full mt-1 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg max-h-60 overflow-y-auto`}>
           {error ? (
             <div className="px-4 py-3 text-sm text-red-600 dark:text-red-400">
               {error}

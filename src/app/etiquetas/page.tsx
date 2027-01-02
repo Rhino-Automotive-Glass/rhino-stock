@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { InventoryGuard } from "@/components/access/InventoryGuard";
+import { Inventory, InventoryGuard } from "@/components/access/InventoryGuard";
 import { NoAccess } from "@/components/access/NoAccess";
 import { PageShell, PageTitle } from "@/components/PageShell";
 import { ErrorMessage } from "@/components/pieces/ErrorMessage";
-import { LabelForm } from "@/components/pieces/LabelForm";
+import { PrintLabelsButton } from "@/components/pieces/LabelForm";
 import { LabelLists, type LabelList } from "@/components/pieces/LabelLists";
 import { SearchIcon } from "@/components/racks/icons";
 import { createClient } from "@/app/lib/supabase/server";
@@ -55,29 +55,29 @@ export default async function LabelsPage({ searchParams }: { searchParams: Promi
         <InventoryGuard access={access}>
           <PageTitle title="Etiquetas QR">Imprime una etiqueta para cada pieza que pasó la revisión</PageTitle>
           <div className="space-y-6">
-            <div className="card p-5 md:p-6">
-              <LabelForm key={userId} userId={userId} />
-            </div>
-            <Form action="/etiquetas" className="space-y-2">
+            <div className="space-y-2">
               <label htmlFor="numero-etiqueta" className="block text-sm font-medium text-gray-700 dark:text-gray-200">
                 Reimprimir, corregir o cancelar una etiqueta
               </label>
               <div className="flex flex-wrap items-center gap-2">
-                <input
-                  id="numero-etiqueta"
-                  name="q"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  defaultValue={typed}
-                  placeholder="Su número, ej. 123"
-                  className="input-base min-w-0 flex-auto sm:max-w-xs"
-                />
-                <button type="submit" className="btn btn-md btn-secondary">
-                  Abrir
-                </button>
+                <Form action="/etiquetas" className="flex min-w-0 flex-1 basis-full items-center gap-2 sm:basis-auto sm:max-w-md">
+                  <input
+                    id="numero-etiqueta"
+                    name="q"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    defaultValue={typed}
+                    placeholder="Su número, ej. 123"
+                    className="input-base min-w-0 flex-auto sm:max-w-xs"
+                  />
+                  <button type="submit" className="btn btn-md btn-secondary">
+                    Abrir
+                  </button>
+                </Form>
+                <PrintLabelsButton key={userId} userId={userId} />
               </div>
               {typed !== "" && <ErrorMessage>Escribe solo el número de la etiqueta.</ErrorMessage>}
-            </Form>
+            </div>
             <p className="text-sm text-gray-600 dark:text-gray-400">
               Tu cuenta no puede ver el inventario, así que aquí no aparecen las etiquetas impresas ni en qué piezas
               están. Si lo necesitas, pide el permiso a un administrador.
@@ -113,43 +113,48 @@ export default async function LabelsPage({ searchParams }: { searchParams: Promi
     <PageShell permissions={permissions}>
       <PageTitle title="Etiquetas QR">Imprime una etiqueta para cada pieza que pasó la revisión</PageTitle>
       <div className="space-y-6">
-        <div className="card p-5 md:p-6">
-          <LabelForm key={userId} userId={userId} />
-        </div>
-
-        <InventoryGuard access={access}>
+        <InventoryGuard access={access} hides="parts">
           <div className="space-y-6">
-          <Form action="/etiquetas" className="flex flex-wrap items-center gap-2">
-            <label htmlFor="buscar-etiqueta" className="sr-only">
-              Buscar etiqueta
-            </label>
-            <div className="relative min-w-0 flex-auto sm:max-w-md">
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
-              <input
-                id="buscar-etiqueta"
-                name="q"
-                type="search"
-                defaultValue={typed}
-                placeholder="Número o producto, ej. 123 o RQ0000"
-                className="input-base"
-                style={{ paddingLeft: "2.5rem" }}
-              />
+            <div className="flex flex-wrap items-center gap-2">
+              <Inventory className="min-w-0 flex-1 basis-full sm:basis-auto sm:max-w-lg">
+                <Form action="/etiquetas" className="flex items-center gap-2">
+                  <label htmlFor="buscar-etiqueta" className="sr-only">
+                    Buscar etiqueta
+                  </label>
+                  <div className="relative min-w-0 flex-auto sm:max-w-md">
+                    <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
+                    <input
+                      id="buscar-etiqueta"
+                      name="q"
+                      type="search"
+                      defaultValue={typed}
+                      placeholder="Buscar por producto o etiqueta"
+                      className="input-base"
+                      style={{ paddingLeft: "2.5rem" }}
+                    />
+                  </div>
+                  <button type="submit" className="btn btn-md btn-secondary">
+                    Buscar
+                  </button>
+                </Form>
+              </Inventory>
+              <PrintLabelsButton key={userId} userId={userId} />
+              {search && (
+                <Inventory>
+                  <Link href="/etiquetas" className="text-sm font-medium text-blue-600 hover:underline dark:text-blue-400">
+                    Quitar búsqueda
+                  </Link>
+                </Inventory>
+              )}
             </div>
-            <button type="submit" className="btn btn-md btn-secondary">
-              Buscar
-            </button>
-            {search && (
-              <Link href="/etiquetas" className="text-sm font-medium text-blue-600 hover:underline dark:text-blue-400">
-                Quitar búsqueda
-              </Link>
-            )}
-          </Form>
 
-          {free && used ? (
-            <LabelLists key={typed} free={free} used={used} isSearching={search !== null} loadLimit={LOAD_LIMIT} />
-          ) : (
-            <ErrorMessage>No se pudieron cargar las etiquetas. Recarga la página.</ErrorMessage>
-          )}
+            <Inventory>
+              {free && used ? (
+                <LabelLists key={`${userId}:${typed}`} userId={userId} free={free} used={used} isSearching={search !== null} loadLimit={LOAD_LIMIT} />
+              ) : (
+                <ErrorMessage>No se pudieron cargar las etiquetas. Recarga la página.</ErrorMessage>
+              )}
+            </Inventory>
           </div>
         </InventoryGuard>
       </div>

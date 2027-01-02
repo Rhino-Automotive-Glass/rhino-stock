@@ -450,6 +450,7 @@ if (!isStandalone()) {
 
     const search = async () => {
       await page.goto('/etiquetas')
+      await page.getByRole('button', { name: 'Imprimir etiquetas nuevas', exact: true }).click()
       await page.getByLabel('Producto').fill('000RU')
     }
     await search()

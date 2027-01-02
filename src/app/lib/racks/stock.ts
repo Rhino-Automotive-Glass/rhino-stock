@@ -1,4 +1,6 @@
 import { normalizeRack } from '../pieces/labels.ts'
+import { matchesStockSearch } from '../inventory/search.ts'
+import type { Area } from './areas.ts'
 
 /** A product in a rack: its pieces with a QR, and the units of the manual count. */
 export interface RackProduct {
@@ -109,6 +111,20 @@ export function searchStock(byRack: StockByRack, query: string): SearchResult | 
     .sort((a, b) => b.units - a.units || a.name.localeCompare(b.name, 'es', { numeric: true }))
 
   return { units: racks.reduce((sum, { units }) => sum + units, 0), racks }
+}
+
+/** Match locations or products in one pass. Null stock means location-only search. */
+export function searchRackMap(areas: Area[], stock: StockByRack | null, query: string) {
+  const found = stock && searchStock(stock, query)
+  const productRacks = new Set(found?.racks.map(({ name }) => name))
+  const visibleAreas = query.trim() ? areas.map((area) => ({
+    ...area,
+    racks: area.racks.filter((rack) =>
+      matchesStockSearch(query, rack.name, area.name) || productRacks.has(rack.name)
+    ),
+  })).filter((area) => area.racks.length > 0 || matchesStockSearch(query, area.name)) : areas
+
+  return { visibleAreas, found, productRacks }
 }
 
 export function describeSearch({ units, racks }: SearchResult) {
