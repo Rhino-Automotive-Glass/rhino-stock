@@ -86,4 +86,4 @@ export async function chooseRack(page: Page, rack: string) {
 }
 
 /** The Racks map, where a rack is chosen. */
-export const rackPicker = (page: Page) => page.getByRole('searchbox', { name: 'Buscar un producto' })
+export const rackPicker = (page: Page) => page.getByRole('searchbox', { name: 'Buscar rack, área o producto' })

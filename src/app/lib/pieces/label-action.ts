@@ -5,6 +5,7 @@ import {
   databaseError,
   forbidden,
   notFound,
+  sessionChanged,
   unauthorized,
 } from '@/app/lib/inventory/responses'
 import { parseTypedPiece } from '@/app/lib/pieces/labels'
@@ -29,7 +30,8 @@ export function labelAction(
       const pieceId = parseTypedPiece((await params).id)
       if (pieceId === null) return notFound(NOT_FOUND)
 
-      const { scan_id } = await request.json()
+      const { scan_id, actor_id } = await request.json()
+      if (actor_id !== undefined && actor_id !== userId) return sessionChanged()
       if (!isUuid(scan_id)) return badRequest()
 
       const { data, error } = await supabase.rpc(action, { p_piece_id: pieceId, p_scan_id: scan_id })

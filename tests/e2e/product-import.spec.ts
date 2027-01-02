@@ -702,6 +702,7 @@ if (!isStandalone()) {
     await expect(receipt(page)).toBeVisible()
 
     await page.goto('/etiquetas')
+    await page.getByRole('button', { name: 'Imprimir etiquetas nuevas', exact: true }).click()
     await page.getByLabel('Producto').fill('000RU')
     await expect(page.getByRole('option')).toHaveCount(1)
     await page.getByRole('option', { name: /000RUTA/ }).click()

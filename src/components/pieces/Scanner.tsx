@@ -190,18 +190,6 @@ export function Scanner({ paused, onScan, onUnknown }: ScannerProps) {
     };
   }, [state]);
 
-  if (state === "on") {
-    return (
-      <div className="relative overflow-hidden rounded-lg bg-black aspect-[4/3] max-h-[50vh] w-full">
-        <video ref={videoRef} muted playsInline className="h-full w-full object-cover" />
-        <div
-          style={{ inset: `${FRAME_INSET * 100}%` }}
-          className="pointer-events-none absolute rounded-lg border-2 border-white/80"
-        />
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-4">
       {state === "failed" && (
@@ -216,13 +204,26 @@ export function Scanner({ paused, onScan, onUnknown }: ScannerProps) {
       <button
         type="button"
         onClick={() => {
+          if (state === "on") {
+            setState("off");
+            return;
+          }
           wakeAudio();
           setState("on");
         }}
-        className="btn btn-primary btn-md w-full"
+        className={`btn btn-md w-full ${state === "on" ? "btn-secondary" : "btn-primary"}`}
       >
-        {state === "failed" ? "Intentar de nuevo" : "Empezar a escanear"}
+        {state === "on" ? "Cancelar escaneo" : state === "failed" ? "Intentar de nuevo" : "Empezar a escanear"}
       </button>
+      {state === "on" && (
+        <div className="relative overflow-hidden rounded-lg bg-black aspect-[4/3] max-h-[50vh] w-full">
+          <video ref={videoRef} muted playsInline className="h-full w-full object-cover" />
+          <div
+            style={{ inset: `${FRAME_INSET * 100}%` }}
+            className="pointer-events-none absolute rounded-lg border-2 border-white/80"
+          />
+        </div>
+      )}
     </div>
   );
 }

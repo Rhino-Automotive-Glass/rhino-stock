@@ -173,3 +173,13 @@ test('only roles that print can correct a label', async () => {
   assert.equal(corrections(piece), '2')
 })
 
+
+test('cancellation requests bound to another account cannot cancel a label', async () => {
+  const editor = await signIn('editor')
+  const [piece] = printLabels(1)
+  const response = await editor(`/api/labels/${piece}/cancel`, post({
+    scan_id: randomUUID(), actor_id: actorId('admin'),
+  }))
+  assert.equal(response.status, 409)
+  assert.equal(sql(`SELECT status FROM public.stock_pieces WHERE id = ${piece}`), 'printed')
+})

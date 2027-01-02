@@ -164,3 +164,33 @@ test('the page of a piece corrects its product and shows it in its history', asy
     `Producto corregido: ${PRODUCT.code} → ${OTHER_PRODUCT.code}`
   )
 })
+
+test('bulk cancellation selects only free labels, including labels beyond the chip preview', async ({ page, context }) => {
+  test.setTimeout(60_000)
+  const ids = printLabels(35)
+  const assigned = ids[34]
+  putIn(assigned, 'A14')
+  await signInAs(context, 'editor')
+  await page.goto('/etiquetas')
+  await expect(page.getByPlaceholder('Buscar por producto o etiqueta')).toBeVisible()
+  await free(page).getByRole('button', { name: 'Seleccionar etiquetas' }).click()
+  await expect(chips(free(page))).toHaveCount(34)
+  await expect(used(page).getByRole('button', { name: 'Seleccionar etiquetas' })).toHaveCount(0)
+  await free(page).getByRole('button', { name: 'Seleccionar todas (34)' }).click()
+  await free(page).getByRole('button', { name: no(ids[0]), exact: true }).click()
+  const cancel = free(page).getByRole('button', { name: 'Cancelar seleccionadas (33)' })
+  page.once('dialog', (dialog) => dialog.dismiss())
+  await cancel.click()
+  expect(sql("SELECT count(*) FROM public.stock_pieces WHERE status = 'cancelled'")).toBe('0')
+  // One selected label was assigned after the page loaded; the database refuses it.
+  putIn(ids[1], 'B35')
+  page.once('dialog', (dialog) => dialog.accept())
+  await cancel.click()
+  await expect(free(page).getByText('32 etiquetas canceladas.')).toBeVisible()
+  await expect(free(page).getByRole('alert')).toContainText(no(ids[1]))
+  await expect(chips(free(page))).toHaveCount(1)
+  expect(sql("SELECT count(*) FROM public.stock_pieces WHERE status = 'cancelled'")).toBe('32')
+  expect(sql(`SELECT status FROM public.stock_pieces WHERE id = ${assigned}`)).toBe('in_rack')
+  expect(sql(`SELECT status FROM public.stock_pieces WHERE id = ${ids[1]}`)).toBe('in_rack')
+  expect(sql(`SELECT status FROM public.stock_pieces WHERE id = ${ids[0]}`)).toBe('printed')
+})

@@ -54,9 +54,10 @@ test('the print sheet and the page of a piece are not dead ends', async ({ page,
 test('from a new label to the stock list', async ({ page, context }) => {
   await signInAs(context, 'editor')
   await page.goto('/etiquetas')
+  await page.getByRole('button', { name: 'Imprimir etiquetas nuevas', exact: true }).click()
   await page.getByLabel('Producto').fill('RQ0000')
   await page.getByRole('option', { name: /RQ00003GT/ }).click()
-  await page.getByRole('button', { name: 'Imprimir' }).click()
+  await page.getByRole('button', { name: 'Imprimir', exact: true }).click()
   await page.waitForURL(/\/etiquetas\/imprimir/)
 
   await bar(page).getByRole('link', { name: 'Racks' }).click()
